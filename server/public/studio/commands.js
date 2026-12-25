@@ -23,6 +23,7 @@
 //   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
 //   wall       under this field stands the wall read off the scan (wallread.js); sheet: beside the surface chosen, not of the whole scan
+//   uses       the engine's tools an action stands for: without them it is left out, and they stand under it, not under "All tools"
 //   choose     fields of which the engine takes but one, chosen by its word: { label, of: [{ key, label, without: the fields not for that one }] }
 //   rows       the words of a field's rows, where there are always so many: { field: [word, …] }
 //   off        fields that are not this use of the kind, hidden in a feature opened again too, where it is of this use
@@ -44,6 +45,7 @@ export const TABS = [
   { id: 'main', label: mark('Main') },
   { id: 'scan', label: mark('Scan') },
   { id: 'regions', label: mark('Regions') },
+  { id: 'mesh', label: mark('Mesh') },
   { id: 'reference', label: mark('Reference') },
   { id: 'sketch', label: mark('Sketch') },
   { id: 'solid', label: mark('Solid') },
@@ -58,6 +60,9 @@ const FIND = mark('Find')
 const SELECT = mark('Select')
 const SELECTED = mark('The selection')
 const REGIONS = mark('Regions')
+const REPAIR = mark('Repair')
+const RESHAPE = mark('Even out')
+const PARTED = mark('Edges and parts')
 const FIT = mark('Fit to the scan')
 const MAKE = mark('Make')
 const NEW = mark('New sketches')
@@ -163,16 +168,16 @@ export const COMMANDS = [
   { id: 'tube', tab: 'scan', group: FIND, label: mark('Tube centreline'), icon: 'tube', tool: 'reverse_scan_tube_trace', first: ['start', 'dir', 'both'], labels: { dir: mark('Along the tube') }, tip: mark('Follows a bent tube through the scan and reads its middle line.') },
 
   // ---- Regions: what is selected on the scan's triangles, and its faces (regions.js, regiontools.js)
-  { id: 'select-flood', tab: 'regions', group: SELECT, label: mark('Flood'), icon: 'flood', action: 'select', do: 'flood', tip: mark('A click selects the face it is on, up to its creases.') },
-  { id: 'select-brush', tab: 'regions', group: SELECT, label: mark('Brush'), icon: 'brush', action: 'select', do: 'brush', tip: mark('Selects what you paint over.') },
-  { id: 'select-rect', tab: 'regions', group: SELECT, label: mark('Rectangle'), icon: 'rectangle', action: 'select', do: 'rect', tip: mark('Selects what lies in a rectangle you drag.') },
-  { id: 'select-lasso', tab: 'regions', group: SELECT, label: mark('Lasso'), icon: 'lasso', action: 'select', do: 'lasso', tip: mark('Selects what lies in a line you draw.') },
-  { id: 'select-polygon', tab: 'regions', group: SELECT, label: mark('Polygon'), icon: 'polygon', action: 'select', do: 'polygon', tip: mark('Selects what lies between corners you click.') },
-  { id: 'select-piece', tab: 'regions', group: SELECT, label: mark('Piece'), icon: 'piece', action: 'select', do: 'piece', tip: mark('Selects all that hangs together with the triangle you click.') },
-  { id: 'select-grow', tab: 'regions', group: SELECTED, label: mark('Grow'), icon: 'grow', action: 'region', do: 'grow', tip: mark('The selection a ring of triangles larger.') },
-  { id: 'select-shrink', tab: 'regions', group: SELECTED, label: mark('Shrink'), icon: 'shrink', action: 'region', do: 'shrink', tip: mark('The selection a ring of triangles smaller.') },
-  { id: 'select-invert', tab: 'regions', group: SELECTED, label: mark('Invert'), icon: 'invert', action: 'region', do: 'invert', tip: mark('Selects what is not selected, and the other way round.') },
-  { id: 'select-none', tab: 'regions', group: SELECTED, label: mark('Clear'), icon: 'close', action: 'region', do: 'none', tip: mark('Nothing selected.') },
+  { id: 'select-flood', tab: 'regions', group: SELECT, also: ['mesh'], label: mark('Flood'), icon: 'flood', action: 'select', do: 'flood', tip: mark('A click selects the face it is on, up to its creases.') },
+  { id: 'select-brush', tab: 'regions', group: SELECT, also: ['mesh'], label: mark('Brush'), icon: 'brush', action: 'select', do: 'brush', tip: mark('Selects what you paint over.') },
+  { id: 'select-rect', tab: 'regions', group: SELECT, also: ['mesh'], label: mark('Rectangle'), icon: 'rectangle', action: 'select', do: 'rect', tip: mark('Selects what lies in a rectangle you drag.') },
+  { id: 'select-lasso', tab: 'regions', group: SELECT, also: ['mesh'], label: mark('Lasso'), icon: 'lasso', action: 'select', do: 'lasso', tip: mark('Selects what lies in a line you draw.') },
+  { id: 'select-polygon', tab: 'regions', group: SELECT, also: ['mesh'], label: mark('Polygon'), icon: 'polygon', action: 'select', do: 'polygon', tip: mark('Selects what lies between corners you click.') },
+  { id: 'select-piece', tab: 'regions', group: SELECT, also: ['mesh'], label: mark('Piece'), icon: 'piece', action: 'select', do: 'piece', tip: mark('Selects all that hangs together with the triangle you click.') },
+  { id: 'select-grow', tab: 'regions', group: SELECTED, also: ['mesh'], label: mark('Grow'), icon: 'grow', action: 'region', do: 'grow', tip: mark('The selection a ring of triangles larger.') },
+  { id: 'select-shrink', tab: 'regions', group: SELECTED, also: ['mesh'], label: mark('Shrink'), icon: 'shrink', action: 'region', do: 'shrink', tip: mark('The selection a ring of triangles smaller.') },
+  { id: 'select-invert', tab: 'regions', group: SELECTED, also: ['mesh'], label: mark('Invert'), icon: 'invert', action: 'region', do: 'invert', tip: mark('Selects what is not selected, and the other way round.') },
+  { id: 'select-none', tab: 'regions', group: SELECTED, also: ['mesh'], label: mark('Clear'), icon: 'close', action: 'region', do: 'none', tip: mark('Nothing selected.') },
   { id: 'region-new', tab: 'regions', group: REGIONS, label: mark('New region'), icon: 'regionNew', action: 'region', do: 'new', tip: mark('The selection, as a region of its own.') },
   { id: 'region-add', tab: 'regions', group: REGIONS, label: mark('Add to it'), icon: 'regionAdd', action: 'region', do: 'add', tip: mark('The selection goes to the region picked.') },
   { id: 'region-take', tab: 'regions', group: REGIONS, label: mark('Take from it'), icon: 'regionTake', action: 'region', do: 'take', tip: mark('The selection is taken out of the region picked.') },
@@ -182,6 +187,22 @@ export const COMMANDS = [
   { id: 'region-smaller', tab: 'regions', group: REGIONS, label: mark('Smaller'), icon: 'shrink', action: 'region', do: 'smaller', tip: mark('The region picked a ring of triangles smaller.') },
   { id: 'region-kind', tab: 'regions', group: REGIONS, label: mark('Set its kind'), icon: 'region', action: 'region', do: 'kind', tip: mark('Says what the region picked is, where the app took it for something else.') },
   { id: 'region-delete', tab: 'regions', group: REGIONS, label: mark('Delete region'), icon: 'delete', action: 'region', do: 'delete', tip: mark('Its triangles belong to no region.') },
+
+  // ---- Mesh: the scan's triangles edited (meshform.js, src/studiomesh.js); what is selected with the Regions tab's tools
+  { id: 'mesh-fill', tab: 'mesh', group: REPAIR, label: mark('Fill holes'), icon: 'meshFill', action: 'mesh-fill', uses: ['mesh_fill_holes', 'mesh_fill_holes_preview'], tip: mark('Closes the holes of the scan up to a size, or the one you click.') },
+  { id: 'mesh-repair', tab: 'mesh', group: REPAIR, label: mark('Repair'), icon: 'faults', action: 'mesh-repair', uses: ['mesh_repair'], tip: mark('Mends what is wrong with the triangles themselves: more than two on an edge, doubled, without a size, or facing the wrong way. The shape stays.') },
+  { id: 'mesh-islands', tab: 'mesh', group: REPAIR, label: mark('Remove islands'), icon: 'islands', action: 'mesh-islands', uses: ['mesh_remove_islands'], tip: mark('Takes away the loose pieces up to a size.') },
+  { id: 'mesh-flip', tab: 'mesh', group: REPAIR, label: mark('Flip'), icon: 'flip', action: 'mesh-flip', uses: ['mesh_flip_normals'], tip: mark('Turns the triangles over, where the scan is inside out: the selection, or all of them.') },
+  { id: 'mesh-delete', tab: 'mesh', group: REPAIR, label: mark('Delete'), icon: 'delete', action: 'mesh-delete', uses: ['mesh_delete_marked'], tip: mark('Deletes the triangles selected on the scan and leaves the place open.') },
+  { id: 'mesh-smooth', tab: 'mesh', group: RESHAPE, label: mark('Smooth'), icon: 'smooth', action: 'mesh-smooth', uses: ['mesh_smooth'], tip: mark('Takes bumps up to a size out of the selection, or of the whole scan; no point moves further than you say.') },
+  { id: 'mesh-brush', tab: 'mesh', group: RESHAPE, label: mark('Smooth brush'), icon: 'smoothBrush', action: 'mesh-brush', uses: ['mesh_smooth'], tip: mark('Smooths the scan where you paint, each stroke as you let go.') },
+  { id: 'mesh-defeature', tab: 'mesh', group: RESHAPE, label: mark('Take a feature off'), icon: 'defeature', action: 'mesh-defeature', uses: ['mesh_defeature'], tip: mark('Takes off the boss, dent or lettering selected on the scan and carries the surface round it across.') },
+  { id: 'mesh-remesh', tab: 'mesh', group: RESHAPE, label: mark('Remesh evenly'), icon: 'remesh', action: 'mesh-remesh', uses: ['mesh_remesh'], tip: mark('Lays triangles of one size over the same surface, its edges kept.') },
+  { id: 'mesh-reduce', tab: 'mesh', group: RESHAPE, label: mark('Reduce'), icon: 'reduce', action: 'mesh-reduce', uses: ['mesh_reduce', 'mesh_apply_reduced'], tip: mark('Fewer triangles, within a distance of the scan as it is.') },
+  { id: 'mesh-sharpen', tab: 'mesh', group: PARTED, label: mark('Sharpen'), icon: 'sharpen', action: 'mesh-sharpen', uses: ['mesh_sharpen'], tip: mark('Makes the edge between two faces sharp, where the scanner rounded it over.') },
+  { id: 'mesh-rim', tab: 'mesh', group: PARTED, label: mark('Open edge'), icon: 'rim', action: 'mesh-rim', uses: ['mesh_edit_rim'], tip: mark('Puts an open edge of the scan right: smooth, a circle, straight between two places, or carried on further.') },
+  { id: 'mesh-cut', tab: 'mesh', group: PARTED, label: mark('Cut'), icon: 'cutMesh', action: 'mesh-cut', uses: ['mesh_cut'], tip: mark('Cuts the scan at a plane and takes one side away, closed flat or open.') },
+  { id: 'mesh-split', tab: 'mesh', group: PARTED, label: mark('Part the mesh'), icon: 'splitMesh', action: 'mesh-split', uses: ['mesh_split'], tip: mark('Parts the scan at a plane or along a line you click on it, all pieces kept or one.') },
 
   // ---- Reference
   { id: 'fit-plane', tab: 'reference', group: FIT, also: ['main'], mainGroup: mark('Reference'), label: mark('Fit a plane'), icon: 'refPlane', tool: 'element_fit', preset: { kind: 'plane' }, hide: [...FIT_HIDE, 'side', 'radius', 'axis', 'knownDiameter', 'assumed'], places: { at: 1 }, need: ['at'], labels: { at: mark('On the scan') }, first: ['at'], again: true, start: true, tip: mark('Click a flat place on the scan: a plane is fitted to it.') },
@@ -208,6 +229,7 @@ export const COMMANDS = [
   { id: 'sketch-new', tab: 'sketch', group: NEW, also: ['main'], mainGroup: mark('Sketch'), label: mark('New sketch'), icon: 'sketchNew', kind: 'sketch', preset: { plane: 'XY' }, reshape: planeOnly, draws: true, first: ['plane', 'name'], needs: 'face', takes: ['plane'], tip: mark('A new sketch on a plane or a flat face, opened to draw in.') },
   { id: 'slices', tab: 'sketch', group: NEW, label: mark('Slices at several heights'), icon: 'slices', tool: 'reverse_section_stack', preset: { plane: 'XY' }, first: ['plane', 'offsets', 'axis'], labels: { offsets: mark('Heights') }, tip: mark('Cuts the scan at several heights and sets the cuts side by side.') },
   { id: 'sketch-edit', tab: 'sketch', group: CHANGE, label: mark('Edit the sketch'), icon: 'sketchEdit', action: 'sketch', needs: 'sketch', tip: mark('Opens a sketch to draw in it and to change its sizes.') },
+  { id: 'sketch-refit', tab: 'sketch', group: CHANGE, label: mark('Fit the sketch again'), icon: 'refit', action: 'sketch-refit', needs: 'sketch', tip: mark('Traces a sketch to the scan’s cut anew, as after the scan’s mesh was edited there; what is built on it follows.') },
   { id: 'candidates', tab: 'sketch', group: CHANGE, label: mark('Suggest relations'), icon: 'candidates', tool: 'reverse_sketch_candidates', needs: 'sketch', tip: mark('Reads which lines of a sketch are nearly level, parallel, equal and so on.') },
 
   // ---- Solid
@@ -289,6 +311,7 @@ export const COMMANDS = [
 /** Whether this engine can do an entry: its tool or its kind is listed, or it needs neither. While nothing is open yet, all are. */
 export function available(entry) {
   if (entry.tool) return !session.tools?.length || session.tools.some((x) => x.name === entry.tool)
+  if (entry.uses) return !session.tools?.length || entry.uses.every((n) => session.tools.some((x) => x.name === n))
   if (entry.kind) return !session.kinds?.length || session.kinds.includes(entry.kind)
   return true
 }

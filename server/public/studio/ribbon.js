@@ -111,7 +111,7 @@ function drawTools() {
 }
 
 function drawAll(el) {
-  const listed = new Set(COMMANDS.filter(available).map((c) => c.tool))
+  const listed = new Set(COMMANDS.filter(available).flatMap((c) => [c.tool, ...(c.uses ?? [])]))
   const groups = new Map()
   for (const x of session.tools) {
     if (listed.has(x.name)) continue
@@ -128,7 +128,7 @@ function drawAll(el) {
         b.onclick = () => {
           const own = items.filter((x) => !changesScan(x))
           const scan = items.filter(changesScan)
-          popMenu(b, [...own.map(item), ...(scan.length ? [...(own.length ? [{ line: true }] : []), { say: t('These change the scan: what the part is measured against in this session.') }, ...scan.map(item)] : [])], { label: name })
+          popMenu(b, [...own.map(item), ...(scan.length ? [...(own.length ? [{ line: true }] : []), { say: t('These change the scan’s mesh, in a copy: “Use the edited mesh” takes it into use. The scan as opened is kept.') }, ...scan.map(item)] : [])], { label: name })
         }
         return b
       }),
@@ -141,7 +141,7 @@ function sync() {
   const now = openNow()
   for (const b of document.querySelectorAll('#st-tools [data-command]')) {
     const c = commandOf(b.dataset.command)
-    b.setAttribute('aria-pressed', String(now?.id === b.dataset.command || (c?.action === 'select' && !now && held.tool === c.do)))
+    b.setAttribute('aria-pressed', String(now?.id === b.dataset.command || (c?.action === 'select' && (!now || /^mesh-/.test(now.id)) && !held.done && held.tool === c.do)))
     b.disabled = session.busy || !session.state || Boolean(session.ended)
     // One that works on a body, while there is none: it opens and says so, and says so here before it is pressed.
     const wants = c && wantsBody(c)

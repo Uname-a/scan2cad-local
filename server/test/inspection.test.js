@@ -52,6 +52,14 @@ test('the inspection report: verdict, numbers, the colour map with its callouts,
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
+test('a scan whose mesh was edited in Studio: the sheet says it measures against the scan as opened (PARITY.md X34)', () => {
+  const edits = ['Smooth the mesh: bumps up to 6 mm, no point moved over 1 mm', 'Fill holes: up to 5 mm']
+  const html = renderInspection({ ...result, meshEdited: { edits, at: 'then' } }, { outDir: os.tmpdir(), base: 'none-such' })
+  assert.match(html, /<b>Measured against the scan as opened\.<\/b> Its mesh was edited in Studio to model from; the edited mesh is not used here\./)
+  assert.ok(html.includes(`Mesh edited in Studio, for modelling only: ${edits.join('; ')}.`))
+  assert.doesNotMatch(renderInspection(result, { outDir: os.tmpdir(), base: 'none-such' }), /as opened/)
+})
+
 test('no place over tolerance: no map, said so; the built-in route named', () => {
   const r = { ...result, status: 'done', agent: null, review: { ...result.review, places: [], target: null } }
   const html = renderInspection(r, { outDir: os.tmpdir(), base: 'none-such' })

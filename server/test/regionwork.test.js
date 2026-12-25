@@ -277,3 +277,65 @@ test('a large mesh is cut roughly at first: colours alone, and a cut overtaken b
   assert.deepEqual(work.label, label)
   assert.equal(again.regions.length, list.regions.length)
 })
+
+test('a side of an edge to be sharpened: the flat face alone, what a flood took of the rounding left out; a round wall whole (PARITY.md X35)', () => {
+  // A flat face 10 wide that goes over into a quarter round of 2, in ten steps.
+  const at = [...Array.from({ length: 11 }, (_, i) => [i, 0]), ...Array.from({ length: 10 }, (_, i) => ((i + 1) * Math.PI) / 20).map((a) => [10 + 2 * Math.sin(a), 2 * Math.cos(a) - 2])]
+  const P = []
+  for (let i = 0; i + 1 < at.length; i++) for (let y = 0; y < 10; y++) {
+    const [a, b, c, d] = [[at[i], y], [at[i + 1], y], [at[i + 1], y + 1], [at[i], y + 1]].map(([[x, z], v]) => [x, v, z])
+    P.push(...a, ...b, ...c, ...a, ...c, ...d)
+  }
+  const work = new RegionWork(pickMesh(Float32Array.from(P)))
+  const cloud = Float32Array.from(at.flatMap(([x, z]) => Array.from({ length: 11 }, (_, y) => [x, y, z]).flat()))
+  const widest = (vertices) => Math.max(...vertices.map((v) => cloud[3 * v]))
+  work.mask.fill(1)
+  assert.equal(work.vertices(null, cloud, 1e9).length, 21 * 11)
+  assert.ok(widest(work.vertices(null, cloud, 1e9, true)) < 10.4)
+  // The quarter round alone is no flat face.
+  for (let t = 0; t < 200; t++) work.mask[t] = 0
+  assert.equal(work.vertices(null, cloud, 1e9, true).length, 11 * 11)
+})
+
+test('regions over an edit of the scan’s mesh: the same triangles moved keep them; with some gone the others do; another part’s are refused (PARITY.md X34)', () => {
+  const P = scanOf('plate').P
+  const before = fresh('plate')
+  const list = before.segment({ fine: 0.5, T: 0.1 })
+  const had = { meta: before.kept(), labels: before.label.slice(), P: P.slice() }
+
+  // Smoothed: every triangle still there, moved a little.
+  const smoothed = new RegionWork(pickMesh(P.map((v, i) => v + 0.01 * Math.sin(i))))
+  assert.equal(smoothed.carry(had), true)
+  assert.deepEqual(smoothed.label, before.label)
+  assert.deepEqual(smoothed.list().regions.map((r) => r.id), list.regions.map((r) => r.id))
+
+  // As the engine lays them after an edit: moved, and in another order.
+  const n = P.length / 9
+  const mixed = Array.from({ length: n }, (_, i) => (i * 7919) % n)
+  assert.equal(new Set(mixed).size, n)
+  const turned = new RegionWork(pickMesh(Float32Array.from(mixed.flatMap((i) => [...P.subarray(9 * i, 9 * i + 9)]))))
+  assert.equal(turned.take(had.meta, had.labels), false, 'not by the number alone')
+  assert.equal(turned.carry(had), true)
+  assert.deepEqual([...turned.label], mixed.map((i) => before.label[i]))
+  // And opened again, by the middles kept.
+  const again = new RegionWork(pickMesh(Float32Array.from(mixed.flatMap((i) => [...P.subarray(9 * i, 9 * i + 9)]))))
+  assert.equal(again.carry({ meta: had.meta, labels: had.labels, middles: Float32Array.from(before.middles(null), (v) => v / 100) }), true)
+  const right = mixed.filter((i, k) => again.label[k] === before.label[i]).length
+  assert.ok(right > 0.999 * n, `${right} of ${n}`)
+
+  // One triangle in ten taken out: each left has the region it had.
+  const kept = Array.from({ length: P.length / 9 }, (_, i) => i).filter((i) => i % 10)
+  const cut = new RegionWork(pickMesh(Float32Array.from(kept.flatMap((i) => [...P.subarray(9 * i, 9 * i + 9)]))))
+  assert.equal(cut.carry(had), true)
+  const same = kept.filter((i, k) => cut.label[k] === before.label[i]).length
+  assert.ok(same > 0.999 * kept.length, `${same} of ${kept.length}`)
+
+  assert.equal(fresh('shaft').carry(had), false)
+
+  // None left after an edit: kept as none, and of this mesh as it is opened again.
+  const none = JSON.parse(JSON.stringify(new RegionWork(pickMesh(P)).kept()))
+  assert.deepEqual(none.regions, [])
+  const bare = new RegionWork(pickMesh(P))
+  assert.equal(bare.take(none, new Int32Array(P.length / 9)), true)
+  assert.deepEqual(bare.list().regions, [])
+})

@@ -13,7 +13,7 @@ import { areaNum, len, unitWord } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
 import { api, jobId } from './api.js'
 import { ROW } from './labels.js'
-import { back, between, columns, placed, pointed } from './rigid.js'
+import { back, before, between, columns, placed, pointed } from './rigid.js'
 import { hasTriangles, moved, scanNow, scanWhole } from './scan.js'
 import { call, emit, on, session, stepsBeside, taken } from './session.js'
 import { plainly } from './tool-run.js'
@@ -488,7 +488,11 @@ export async function placesOf(ids, most = 2000) {
 /** The engine's own points in regions (or the selection, null), spread over them. flat: of the flat face that is most of it alone, the rounding round it left out. */
 export const verticesOf = async (ids, most = 4000, flat = false) => (await work('vertices', { ids, flat, points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points`, most })).vertices
 /** The vertices that carry a region past its patch's edges: [{ place, by, reach }], a number or null each (patchmaths.js vertexPast). */
-export const verticesPast = async (edges) => (await work('past', { edges, points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points` })).vertices
+export async function verticesPast(edges) {
+  // The points lie as the scan did when it was read: an alignment since has moved the part's axes from under them.
+  const m = moved()
+  return (await work('past', { edges: edges.map((e) => ({ ...e, place: before(m, e.place) })), points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points` })).vertices
+}
 
 /** The engine's shape for a region's kind. */
 export const SHAPE = { flat: 'plane', round: 'cylinder', cone: 'cone', ball: 'sphere', ring: 'torus' }

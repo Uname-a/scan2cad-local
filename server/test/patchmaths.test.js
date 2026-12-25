@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { alongEdge, besideOf, fitPatch, flowFor, heightAt, knotsOf, layOf, netFor, netLines, reachFor, shortOf, turnTo, turnedLay, vertexPast, weigh } from '../public/studio/patchmaths.js'
+import { before, placed, pointed } from '../public/studio/rigid.js'
 
 /** A wavy sheet of 60 × 30 mm, leaned over, with a scatter that is the same every run. */
 function sheet(wave = (x, y) => 2 * Math.cos(x / 9) + 0.01 * y * y, scatter = 0) {
@@ -121,4 +122,11 @@ test('a region that ends short of the face its edge is held to is carried onto i
   // Never one that stops short, however near, nor one of the part's other skin.
   assert.equal(vertexPast(cloud, along[1], 0.4, 4), 2)
   assert.equal(vertexPast(cloud, along[1], 5, 2), null)
+  // The scan aligned since its points were read: the place is looked for where they lie.
+  const m = { r: [0, -1, 0, 1, 0, 0, 0, 0, 1], t: [5, 6, 7] }
+  const { at, normal, out } = along[1]
+  const now = { at: placed(m, at), normal: pointed(m, normal), out: pointed(m, out) }
+  assert.equal(vertexPast(cloud, now, 0.4, 4), null)
+  assert.equal(vertexPast(cloud, before(m, now), 0.4, 4), 2)
+  assert.deepEqual(before(null, along[1]), { at, normal, out })
 })

@@ -7,8 +7,9 @@
 import { GUIDE, TOOL_HELP, findSentence, searchGuide, sentencesOf, topicOf } from './guidetopics.js'
 import { t, tn } from './i18n.js'
 import { tu } from './lengths.js'
+import { everyDoc, find, openOver } from './windows.js'
 
-const $ = (s) => document.querySelector(s)
+const $ = find
 const make = (tag, props = {}, ...inside) => {
   const el = Object.assign(document.createElement(tag), props)
   el.append(...inside)
@@ -69,7 +70,7 @@ export function openSheet(title, fill, { about = '', find = false } = {}) {
   $('#guide-found').textContent = ''
   fill($('#guide-body'))
   $('#guide-about').textContent = about
-  if (!$('#guide-dlg').open) $('#guide-dlg').showModal()
+  if (!$('#guide-dlg').open) openOver($('#guide-dlg'))
   $('#guide-dlg form').scrollTop = 0
 }
 
@@ -98,8 +99,10 @@ export function initHelp(show = showGuide) {
       draw()
     }
   }
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest?.('[data-help]')
-    if (b) show({ tool: b.dataset.help })
-  })
+  everyDoc((d) =>
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-help]')
+      if (b) show({ tool: b.dataset.help })
+    }),
+  )
 }

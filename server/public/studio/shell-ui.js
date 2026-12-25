@@ -5,8 +5,10 @@
 
 import { mark, t } from '../i18n.js'
 import { hasIcon, iconEl } from '../icons.js'
+import { everyDoc, find } from '../windows.js'
 
-export const $ = (s) => document.querySelector(s)
+/** By its selector, in whichever of Studio's windows it stands (arrange.js). */
+export const $ = find
 
 /** An element: its tag, what is set on it (class, title, on… excepted), and what is in it. */
 export function make(tag, props = {}, ...inside) {
@@ -103,9 +105,9 @@ export const keepFor = (key, value) => {
 
 /**
  * An edge dragged, or moved with the arrow keys; a double click for the usual place. grip: a role="separator" element;
- * across: it moves left and right, else up and down; set(px) lays the size out; size() is it now; range() gives [least, most].
+ * across: it moves left and right, else up and down; against(): it stands at the far side, and grows the other way; set(px) lays the size out; size() is it now; range() gives [least, most]. Answers what lays it out again, in the room there is.
  */
-export function dragEdge(grip, { key, usual, across, set, size, range }) {
+export function dragEdge(grip, { key, usual, across, set, size, range, against = () => false }) {
   const lay = (px, save = true) => {
     const [least, most] = range()
     const v = Math.round(Math.max(least, Math.min(most, px)))
@@ -117,14 +119,14 @@ export function dragEdge(grip, { key, usual, across, set, size, range }) {
   }
   const again = () => lay(Number(kept(key)) || usual(), false)
   again()
-  addEventListener('resize', again)
+  everyDoc((d) => d.defaultView.addEventListener('resize', again))
   grip.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return
     e.preventDefault()
     const from = { at: across ? e.clientX : e.clientY, size: size() }
     grip.setPointerCapture(e.pointerId)
     grip.classList.add('dragging')
-    const move = (m) => lay(from.size + (across ? m.clientX : m.clientY) - from.at)
+    const move = (m) => lay(from.size + (against() ? -1 : 1) * ((across ? m.clientX : m.clientY) - from.at))
     const end = () => {
       grip.classList.remove('dragging')
       grip.removeEventListener('pointermove', move)
@@ -138,6 +140,7 @@ export function dragEdge(grip, { key, usual, across, set, size, range }) {
     const step = (across ? { ArrowLeft: -24, ArrowRight: 24 } : { ArrowUp: -24, ArrowDown: 24 })[e.key]
     if (!step) return
     e.preventDefault()
-    lay(size() + step)
+    lay(size() + (against() ? -step : step))
   })
+  return again
 }

@@ -45,7 +45,7 @@ import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
 import { noteChosen } from './chosen.js'
 import { readGroups, writeGroups } from './studiogroups.js'
-import { readVariants, variantFile, variantFiles, writeVariants } from './variants.js'
+import { readVariants, stemFor, variantFile, variantFiles, writeVariants } from './variants.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
@@ -2523,8 +2523,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
-        // Its files are named after the part and the variant: safeName takes what follows a dot for an ending.
-        if (part === 'variant') return send(res, 200, await studio.variant(id, b, { stem: `${safeName(jobs.get(id).name)}_${safeName(`${b.name}.step`)}`, schema: settings.get().pipeline.stepSchema }))
+        if (part === 'variant') return send(res, 200, await studio.variant(id, b, { stem: stemFor(jobs.get(id).name, String(b.name)), schema: settings.get().pipeline.stepSchema }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'body') return send(res, 200, await studio.body(id, b))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })

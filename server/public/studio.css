@@ -282,9 +282,9 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
   #st-unkept { display: none; }
   .sk-in .sk-side { width: 240px; }
   /* With the accuracy panel open a box over the view left next to nothing of it: it stands over the lists instead. */
-  body.st-docked .st-view:has(#st-toolbox:not(:empty)) { overflow: visible; }
-  body.st-docked .st-view:has(#st-toolbox:not(:empty)) .st-top { left: 60px; }
-  body.st-docked #st-toolbox:not(:empty) { left: calc(1px - var(--st-side, 290px)); }
+  body:is(.st-docked:not(.st-arranged), .st-squeezed) .st-view:has(#st-toolbox:not(:empty)) { overflow: visible; }
+  body:is(.st-docked:not(.st-arranged), .st-squeezed) .st-view:has(#st-toolbox:not(:empty)) .st-top { left: 60px; }
+  body:is(.st-docked:not(.st-arranged), .st-squeezed) .st-view > #st-toolbox:not(:empty) { left: var(--st-over, calc(1px - var(--st-side, 290px))); }
 }
 @media (prefers-reduced-motion: reduce) {
   .st-spin, .st-wait::before { animation-duration: 4s; }

@@ -4,7 +4,9 @@
 // yes or no, notify() for a message that goes by itself, menu() for a button
 // that opens a list.
 
-const $ = (s) => document.querySelector(s)
+import { everyDoc, find, openOver, hostNow } from './windows.js'
+
+const $ = find
 
 /**
  * Ask a question in the app's dialog: resolves true for yes. ok names the yes
@@ -52,7 +54,7 @@ function askNow(text, { ok, cancel, danger = false, input, inputType = 'text', s
     })
   }
   dlg.returnValue = ''
-  dlg.showModal()
+  openOver(dlg)
   if (input !== undefined) {
     box.focus()
     box.select()
@@ -72,7 +74,7 @@ export function notify(text, { bad = false, action = null, ms } = {}) {
   // Over a dialog, the message goes into it: left in the page it sat under the dialog's backdrop, dimmed, its buttons
   // out of reach (AUDIT-2026-11-30 U10). The last dialog open in the page's order is the one on top (Settings, the
   // sketch editor and the question come in that order).
-  const host = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1) ?? document.body
+  const host = hostNow()
   if (el.parentElement !== host) host.append(el)
   el.className = `toast${bad ? ' bad' : ''}`
   el.innerHTML = ''
@@ -102,13 +104,15 @@ export function notify(text, { bad = false, action = null, ms } = {}) {
   toastTimer = setTimeout(() => (el.hidden = true), ms ?? (bad ? 12000 : action ? 10000 : 5000))
 }
 // A dialog closing with the message in it hands it back to the page, still showing for the rest of its time.
-document.addEventListener(
-  'close',
-  (e) => {
-    const el = $('#toast')
-    if (el && e.target instanceof HTMLDialogElement && e.target.contains(el)) document.body.append(el)
-  },
-  true,
+everyDoc((d) =>
+  d.addEventListener(
+    'close',
+    (e) => {
+      const el = $('#toast')
+      if (el && e.target.matches?.('dialog') && e.target.contains(el)) d.body.append(el)
+    },
+    true,
+  ),
 )
 
 /** An error, as a message; none for one marked quiet (said another way already: a stale token, AUDIT R11). */

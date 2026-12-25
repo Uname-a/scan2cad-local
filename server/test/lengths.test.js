@@ -114,6 +114,27 @@ class Input {
   setAttribute(k, v) {
     this.#a[k] = String(v)
   }
+  style = {}
+  offsetWidth = 80
+  #heard = {}
+  addEventListener(k, fn) {
+    this.#heard[k] = fn
+  }
+  dispatchEvent(e) {
+    this.#heard[e.type]?.(e)
+  }
+  ownerDocument = { getSelection: () => '' }
+  setRangeText(s, from) {
+    this.#v = this.#v.slice(0, from) + s
+  }
+  /** Key by key, as the browser does: a number box takes no sign that is of no number. */
+  key(keys) {
+    for (const data of keys) {
+      let kept = true
+      this.#heard.beforeinput?.({ data, preventDefault: () => (kept = false) })
+      if (kept && (this.type === 'text' || /[\d.]/.test(data))) this.#v += data
+    }
+  }
   /** What the person sees, and types. */
   get shown() {
     return this.#v
@@ -145,6 +166,15 @@ test('a box shows and takes inches, and is in mm to the code; one left alone ans
     el.value = ''
     assert.equal(el.shown, '')
     assert.ok(Number.isNaN(el.valueAsNumber))
+    // 1/8 is an eighth, not eighteen: a text box while it is typed, a number's again once it is left.
+    el.key('1/8')
+    assert.deepEqual([el.type, el.value], ['text', '3.175'])
+    el.dispatchEvent({ type: 'blur' })
+    assert.deepEqual([el.type, el.value, el.shown], ['number', '3.175', '0.1250'])
+    el.type_('')
+    el.key('1/')
+    el.dispatchEvent({ type: 'blur' })
+    assert.deepEqual([el.type, el.value, el.shown], ['number', '3.175', '0.1250'], 'what is no length leaves it as it was')
     // A formula stays one.
     const f = lengthField(new Input('text', 'width / 2'))
     assert.equal(f.shown, 'width / 2')

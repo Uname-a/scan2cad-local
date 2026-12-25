@@ -13,6 +13,7 @@
 // length with its unit written behind it.
 
 import { MM_PER_INCH, inches, sizes } from './lengths.js'
+import { everyDoc } from './windows.js'
 
 const MARK = '[data-mm]'
 const native = (el, key) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), key)
@@ -91,6 +92,8 @@ export function lengthField(el) {
     const now = value.get.call(el)
     if (now === shown) return given
     const typed = own.typed(now)
+    // Half a fraction in a number's box (fractions): the box is as it was.
+    if (!typed && !isText && now.trim()) return given
     // A formula, a name, a fraction in mm: for who asked, as it was typed.
     if (!typed || (!own.inches && !typed.own)) return now
     return String(typed.mm)
@@ -118,7 +121,31 @@ export function lengthField(el) {
   lay()
   attrsOf(el)
   put(given)
+  if (!isText) fractions(el, () => value.get.call(el), () => put(read()))
   return el
+}
+/**
+ * A number box drops the "/" of 1/8, and 18 was taken: from there on it is a text box, until it is left. text(): what stands
+ * in it; settle(): that as a number again.
+ */
+function fractions(el, text, settle) {
+  el.addEventListener('beforeinput', (e) => {
+    if (el.type !== 'number' || !/[/ "″]/.test(e.data ?? '')) return
+    e.preventDefault()
+    // A number box does not say where its caret is: all of it is replaced, or its end added to.
+    const from = el.ownerDocument.getSelection().toString() === text() ? 0 : text().length
+    // As wide as it stands: some pages give a number box a width of its own.
+    el.style.width = `${el.offsetWidth}px`
+    el.type = 'text'
+    el.setRangeText(e.data, from, text().length, 'end')
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  el.addEventListener('blur', () => {
+    if (el.type === 'number') return
+    settle()
+    el.type = 'number'
+    el.style.width = ''
+  })
 }
 
 function bring(el) {
@@ -136,8 +163,11 @@ export function lengthFields(root) {
 
 /** The page's: those it has, and those drawn later, before they are seen. After the page is in its language. */
 export function watchLengths() {
-  lengthFields(document.body)
-  new MutationObserver((list) => {
+  const seen = new MutationObserver((list) => {
     for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) lengthFields(n)
-  }).observe(document.body, { childList: true, subtree: true })
+  })
+  everyDoc((d) => {
+    lengthFields(d.body)
+    seen.observe(d.body, { childList: true, subtree: true })
+  })
 }

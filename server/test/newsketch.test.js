@@ -47,7 +47,7 @@ test('made: two construction lines to draw on, the steps played, added away from
   assert.deepEqual(done, ['added Boss (by hand 2), 5 mm (1 drawn)'])
   const [sketch, boss] = e.added
   assert.deepEqual([sketch.plane, sketch.sketch.entities.map((x) => x.construction), sketch.sketch.entities[0].a], [{ kind: 'world', axis: 'z', offset: 6 }, [true, true], [-7, 4]])
-  assert.ok(e.calls.some(([n, a]) => n === 'reverse_sketch_edit' && a.sketch === 41))
+  assert.ok(e.calls.some(([n, a]) => n === 'bananascan_batch' && a.calls.every((c) => c.tool === 'reverse_sketch_edit' && c.arguments.sketch === 41)))
   assert.deepEqual([boss.op, boss.target, boss.extent], ['join', 'Part', { kind: 'distance', from: -0.3, to: 5 }])
   // Cut, and from a face looking down: the other way each.
   const extent = async (over) => {

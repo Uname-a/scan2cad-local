@@ -11,13 +11,14 @@ import { mark, t, tn } from '../i18n.js'
 import { areaNum, len, tu } from '../lengths.js'
 import { sightOf } from '../places.js'
 import { fail } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { api } from './api.js'
 import { COLOURS, UPRIGHT_DEG, strongest, usualRadius } from './bodymaths.js'
 import { dockHead, dockPanel, onlyDock } from './dockhead.js'
 import { on, session } from './session.js'
 import { MEET_COLOURS, bendLook, dropLook, edgesLook, mirrorLook, piecesLook } from './shapelook.js'
 import { $, keepFor, kept, make } from './shell-ui.js'
-import { picked, setLook, setShown, isShown, viewer } from './view.js'
+import { partSeen, picked, setLook, setShown, isShown, viewer, viewsNow } from './view.js'
 
 const LOOKS = {
   bend: { label: mark('Bends'), title: mark('How strongly each place bends, and which way') },
@@ -124,6 +125,11 @@ function lay(meshes) {
 
 async function bring() {
   const now = viewer().faceParts()
+  if (now && !partSeen()) {
+    clear()
+    told = { why: viewsNow().list.length > 1 ? t('No body is shown in the view chosen.') : t('No body is shown.') }
+    return draw()
+  }
   if (!now) {
     clear()
     of = null
@@ -287,12 +293,12 @@ const SAYS = {
     box.append(
       field('sh-limit', t('Thin is under'), own.limit, (v) => change({ limit: v }), { mm: true, min: 0.05, step: 0.1 }),
       make('ul', { class: 'sh-key' }, line(COLOURS.thin, tu('under {n} mm', { n: len(own.limit) }), share(told.thin)), line(COLOURS.nearly, tu('from {n} mm', { n: len(own.limit) })), line(COLOURS.thick, tu('{n} mm', { n: len(3 * own.limit) })), line(COLOURS.thickest, tu('{n} mm and more', { n: len(10 * own.limit) }))),
-      say(Number.isFinite(told.least) ? tu('The thinnest wall is {n} mm.', { n: len(told.least) }) : t('No wall was found.'), 'small'),
+      say(Number.isFinite(told.least) ? tu('The thinnest wall is {n} mm.', { n: len(told.least, 2) }) : t('No wall was found.'), 'small'),
     )
     if (told.places.length) {
       box.append(
         say(tn(told.places.length + told.more, '{n} thin place', '{n} thin places'), 'small'),
-        places(told.places.map((x) => ({ at: x.at, text: tu('{n} mm', { n: len(x.mm) }), more: x.exact ? '' : t('about') })), css(COLOURS.thin)),
+        places(told.places.map((x) => ({ at: x.at, text: tu('{n} mm', { n: len(x.mm, 2) }), more: x.exact ? '' : t('about') })), css(COLOURS.thin)),
       )
     } else {
       viewer().setMarks([])
@@ -306,7 +312,7 @@ function draw() {
   if (!shownNow) return
   for (const b of parts.looks.children) b.setAttribute('aria-pressed', String(b.dataset.shape === look))
   // What is being typed or dragged stays as it is: the rest is said when it is done.
-  const held = parts.box.contains(document.activeElement) ? document.activeElement.id : ''
+  const held = parts.box.contains(focusBy(parts.box)) ? focusBy(parts.box).id : ''
   if (held === 'sh-stripes') return
   parts.here.textContent = ''
   parts.box.replaceChildren()
@@ -314,7 +320,7 @@ function draw() {
   if (told.why) return parts.box.append(say(told.why, 'small'))
   if (look !== 'edges' && look !== 'draft' && look !== 'walls') viewer().setMarks([])
   SAYS[look](parts.box)
-  if (held) document.getElementById(held)?.focus()
+  if (held) parts.box.querySelector(`#${held}`)?.focus()
 }
 
 // ---- what is under the pointer
@@ -347,7 +353,7 @@ async function point(e) {
   }
   if (look === 'walls') {
     const { wall } = await ask('at', { at: hit.at, way: hit.normal })
-    return put(wall === null ? '' : tu('{n} mm thick here', { n: len(wall) }))
+    return put(wall === null ? '' : tu('{n} mm thick here', { n: len(wall, 2) }))
   }
   if (look === 'draft') {
     const got = await ask('at', { at: hit.at, way: hit.normal, pull: unit(pullOf()) })

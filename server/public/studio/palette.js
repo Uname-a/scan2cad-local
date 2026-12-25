@@ -6,6 +6,7 @@
 
 import { mark, t, tn } from '../i18n.js'
 import { placeOf, showWhereIs, theirsFor } from '../whereis.js'
+import { everyDoc, find, openOver } from '../windows.js'
 import { TABS, COMMANDS, available } from './commands.js'
 import { labelOf } from './formmodel.js'
 import { keyOfCommand, lastUsed, withKey } from './keys.js'
@@ -137,7 +138,7 @@ export function openPalette() {
   if (dlg.open || !session.state || session.ended) return
   items = all()
   $('#st-pal-q').value = ''
-  dlg.showModal()
+  openOver(dlg)
   draw()
   $('#st-pal-q').focus()
 }
@@ -163,10 +164,10 @@ export function initPalette() {
   // A click beside the box, on what is behind it.
   dlg.addEventListener('click', (e) => e.target === dlg && dlg.close())
   $('#st-search')?.addEventListener('click', openPalette)
-  addEventListener('keydown', (e) => {
+  everyDoc((d) => d.defaultView.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing) return
     const k = e.key.toLowerCase()
-    const other = document.querySelector('dialog[open]')
+    const other = find('dialog[open]')
     if (k === 'k' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
       e.preventDefault()
       if (dlg.open) dlg.close()
@@ -175,5 +176,5 @@ export function initPalette() {
       e.preventDefault()
       openPalette()
     }
-  })
+  }))
 }

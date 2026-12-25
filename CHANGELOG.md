@@ -10,8 +10,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
   cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
   as the body it made, at its place in the history, and the steps after it are
-  built on that; the script says which they are. Get the Fusion add-in again from Help › Guide:
-  the one you have refuses such a part. Not yet run in Fusion itself.
+  built on that; the script says which they are. Get the Fusion add-in again from
+  Help › Guide: the one you have refuses such a part. Not yet run in Fusion itself.
 
 - **A cut with no body named is cut in the CAD scripts too.** Left empty in Studio,
   such a cut or join was made on what it met, but stood as a loose body in the
@@ -21,6 +21,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   (Engineer) and *Write a STEP* on Studio's Inspect tab: which bodies, solids or
   their surfaces alone, AP214 or AP242, with or without names and colours, in
   millimetres or inches. The part's own files stay as they are.
+
+- **Studio's panels where you want them.** Objects and History, the tool's box,
+  and Accuracy and Shape are dragged by their heads to the left or the right,
+  or into a window of their own for a second screen. The small button in each
+  head does the same from a menu. The arrangement is kept; *Usual arrangement*
+  at the window's foot puts everything back.
+
+- **A sketch changed keeps its body whole.** A line or a circle drawn across a
+  sketch the part is made of could leave the body one piece of it: after *Update
+  the part*, *Check the part* or a live try the rest was gone. The features made
+  on the sketch now take both pieces.
+
+- **One Undo for one tool.** A round or an extrude dragged to several sizes before
+  *OK* took as many Undos; it is one step now.
+
+- **Fractions in inches.** Typing 1/8 in a number box gives an eighth; it was
+  taken as 18.
 
 - **The part's own shape.** *Shape* on Studio's Inspect tab opens a panel down
   the right, beside the accuracy one: how the part bends, stripes and a room

@@ -52,24 +52,13 @@ test('what the steps come to is said in words', () => {
   assert.equal(opsWords([{ remove: { pieces: [1, 2], constraints: [5] }, trim: [{ piece: 3, at: [0, 0] }] }]), '2 pieces taken out, 1 trimmed, 1 relation let go')
 })
 
-test('played with the bar under the sketch, and the bar always brought back to where it was', async () => {
+test('played in one go, built once, no feature held back meanwhile, and what the engine refused is said', async () => {
   const calls = []
-  await playOps(async (tool, args) => (calls.push([tool, args]), { json: {} }), 3, [MOVE, CIRCLE])
-  assert.deepEqual(calls.map(([t, a]) => (t === 'reverse_feature_rollback' ? a.after ?? a.to : Object.keys(a).find((k) => ['set', 'add', 'detail'].includes(k)))), ['detail', 3, 'set', 'add', null])
-  // A part saved rolled back is left so.
-  const bars = []
-  await playOps(async (tool, args) => (tool === 'reverse_feature_rollback' && bars.push(args.after ?? args.to), { json: tool === 'reverse_feature_list' ? { rollback: { at: 4, of: 9 } } : {} }), 3, [MOVE])
-  assert.deepEqual(bars, [3, 4])
-  const said = []
-  await assert.rejects(
-    playOps(async (tool, args) => {
-      if (tool !== 'reverse_feature_list') said.push(tool === 'reverse_feature_rollback' ? args.to === null ? 'down' : 'up' : 'step')
-      if (tool === 'reverse_sketch_edit') throw new Error('the relations contradict each other')
-      return { json: {} }
-    }, 3, [MOVE]),
-    /contradict/,
-  )
-  assert.deepEqual(said, ['up', 'step', 'down'])
+  await playOps(async (tool, args) => (calls.push([tool, args]), { json: { results: [{ ok: true }, { ok: true }] } }), 3, [MOVE, CIRCLE])
+  const edit = (op) => ({ tool: 'reverse_sketch_edit', arguments: { sketch: 3, ...op, detail: 'brief' } })
+  assert.deepEqual(calls, [['bananascan_batch', { calls: [edit(MOVE), edit(CIRCLE)], build: 'end' }]])
+  const refused = { results: [{ ok: true, undone: true }, { ok: false, error: { code: 'invalid_input', message: 'the relations contradict each other' } }] }
+  await assert.rejects(playOps(async () => ({ json: refused }), 3, [MOVE, CIRCLE]), /contradict/)
 })
 
 test('an edit of the part: one list of steps a sketch, not with its dimensions too', async () => {
@@ -86,8 +75,8 @@ test('an edit of the part: one list of steps a sketch, not with its dimensions t
   const calls = []
   const done = await applyEdits(async (tool) => (calls.push(tool), { json: {} }), planEdits(TREE, [{ type: 'sketch', sketch: 3, ops: [MOVE, CIRCLE] }]))
   assert.deepEqual(done, ['Outline: 1 piece moved, 1 drawn'])
-  assert.deepEqual(calls, ['reverse_feature_list', 'reverse_feature_rollback', 'reverse_sketch_edit', 'reverse_sketch_edit', 'reverse_feature_rollback'])
-  await assert.rejects(applyEdits(async (tool) => { if (tool === 'reverse_sketch_edit') throw new Error('no piece 1') ; return { json: {} } }, planEdits(TREE, [{ type: 'sketch', sketch: 3, ops: [MOVE] }])), /Outline: no piece 1/)
+  assert.deepEqual(calls, ['bananascan_batch'])
+  await assert.rejects(applyEdits(async (tool) => { if (tool === 'bananascan_batch') throw new Error('no piece 1') ; return { json: {} } }, planEdits(TREE, [{ type: 'sketch', sketch: 3, ops: [MOVE] }])), /Outline: no piece 1/)
 })
 
 test('a sheet: the pieces without their scan points, what is fitted, what is loose', () => {

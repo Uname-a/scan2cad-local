@@ -78,9 +78,12 @@ test('Studio is a page of its own: every part of it is loaded by studio/main.js,
   const start = path.join(PUBLIC, 'studio', 'main.js')
   assert.match(fs.readFileSync(path.join(PUBLIC, 'studio.html'), 'utf8'), /<script src="studio\/main\.js" type="module"><\/script>/)
   const loaded = loadedFrom(start)
+  // The window its panels can stand in has one small script of its own (X43).
+  const beside = path.join(PUBLIC, 'studio', 'panelwindow.js')
+  assert.match(fs.readFileSync(path.join(PUBLIC, 'studio-panels.html'), 'utf8'), /<script src="studio\/panelwindow\.js" type="module"><\/script>/)
   const own = files.filter((f) => inside(f, 'studio'))
   assert.ok(own.length > 15, 'its files were read')
-  for (const f of own) if (!f.endsWith('.worker.js')) assert.ok(loaded.has(f), `${name(f)} is loaded by nothing`)
+  for (const f of own) if (!f.endsWith('.worker.js') && f !== beside) assert.ok(loaded.has(f), `${name(f)} is loaded by nothing`)
   // By any way round: what it shares with the main window stands in public/ itself or in public/mesh/, and takes nothing of either's.
   for (const f of loaded) assert.ok(!inside(f, 'app', 'tools', 'clean') && f !== path.join(PUBLIC, 'app.js'), `Studio loads ${name(f)}, a part of the main window`)
   for (const f of loadedFrom(path.join(PUBLIC, 'app.js'))) assert.ok(!inside(f, 'studio'), `the main window loads ${name(f)}, a part of Studio`)

@@ -16,9 +16,11 @@ function shell() {
   const window = (name) => ({ name, isDestroyed: () => false, webContents: { executeJavaScript: async (js) => void did.push(`${name}: ${js.match(/"(\w+)"/)[1]}`) } })
   const mainWin = window('main')
   const studio = window('studio')
+  const panels = window('panels')
   const given = {
     mainWin,
     studioWins: new Map([['job', studio]]),
+    panelWins: new Set([panels]),
     setupMode: false,
     devTools: false,
     t: (s) => s,
@@ -38,8 +40,15 @@ function shell() {
     item.click(item, inStudio ? studio : mainWin)
     return did.slice()
   }
+  /** The menu of the window Studio's panels stand in (PARITY.md X43). */
+  const inPanels = (label) => {
+    did.length = 0
+    const item = template(true).flatMap((m) => m.submenu).find((i) => i.label === label)
+    item.click(item, panels)
+    return did.slice()
+  }
   const labels = (inStudio) => template(inStudio).flatMap((m) => m.submenu).map((i) => i.label).filter(Boolean)
-  return { click, labels, template }
+  return { click, inPanels, labels, template }
 }
 
 test('in the main window every entry is the main window’s', () => {
@@ -50,11 +59,12 @@ test('in the main window every entry is the main window’s', () => {
 })
 
 test('in Studio its own search, guide, keys and update; what only the main window does brings that up', () => {
-  const { click, labels, template } = shell()
+  const { click, inPanels, labels, template } = shell()
   for (const [label, what] of [['Search tools', 'palette'], ['Guide', 'guide'], ['Keys', 'keys'], ['Update the part', 'keep']]) assert.deepEqual(click(true, label), [`studio: ${what}`], label)
   for (const [label, what] of [['Add a scan…', 'open'], ['Settings…', 'settings']]) assert.deepEqual(click(true, label), ['main window up', `main: ${what}`], label)
   assert.deepEqual(click(true, 'About Scan2CAD Local'), ['box over studio'])
   for (const gone of ['Save the part', 'Show me round', 'Search commands…']) assert.ok(!labels(true).includes(gone), gone)
+  assert.deepEqual(inPanels('Search tools'), ['panels: palette'], 'the window of its panels does as Studio’s')
   // A key is shown only where Studio's page has it.
   const keys = template(true).flatMap((m) => m.submenu).filter((i) => i.accelerator).map((i) => i.accelerator)
   assert.deepEqual(keys, ['CmdOrCtrl+K', 'F1'])

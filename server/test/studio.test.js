@@ -12,7 +12,7 @@ import path from 'node:path'
 import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
 import { readRefusals } from '../src/studiorefusals.js'
-import { readVariants, variantFile, variantFiles, writeVariants } from '../src/variants.js'
+import { buildVariant, readVariants, stemFor, variantFile, variantFiles, writeVariants } from '../src/variants.js'
 
 import { dimension, fitted } from './madeupevidence.js'
 
@@ -699,6 +699,21 @@ test('a variant is built, written under its name, and the part put back, also wh
   await assert.rejects(studio.variant('j1', { name: 'M10', values: { width: '11' } }, how('M10')), code('stopped'))
   assert.deepEqual([e.past, studio.view('j1').state.steps], [['A'], 1])
   await assert.rejects(async () => studio.variant('j1', { name: ' ' }, how('x')), code('bad'))
+})
+
+test('a variant’s files keep all of its name, and one that comes to no solid says which feature failed', async () => {
+  assert.deepEqual(['M8/B', 'M10/B', 'Größe 1.5', 'a\\b'].map((n) => stemFor('Plate', n)), ['Plate_M8_B', 'Plate_M10_B', 'Plate_Größe_1_5', 'Plate_a_b'])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'variants-'))
+  try {
+    const features = [{ name: 'Disc', status: 'failed', message: 'it has no height' }, { name: 'Holes', status: 'failed', message: 'there is no body' }]
+    const how = (list, err) => ({ dir, stem: 'Plate_x', parameters: [], check: () => {}, call: async () => ({ json: { features: list } }), built: async () => { throw err } })
+    const none = new Error('No closed solid was built')
+    assert.equal((await buildVariant({ name: 'x', values: {} }, how(features, none))).error, 'Disc was not built: it has no height')
+    assert.equal((await buildVariant({ name: 'x', values: {} }, how([], none))).error, 'No closed solid was built')
+    await assert.rejects(buildVariant({ name: 'x', values: {} }, how(features, refusal('cancelled', 'Cancelled'))), code('cancelled'))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('the table of variants is kept beside the part', () => {

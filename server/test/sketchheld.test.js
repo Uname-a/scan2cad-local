@@ -46,6 +46,16 @@ test('the plate goes from fitted to fully held in one step, at its round sizes, 
   assert.ok(chosen.filter((c) => c.how === 'round').every((c) => Math.abs(c.v - c.was) <= 0.1))
 })
 
+test('a ledge of a few microns is left its size: the walls beside it are not both put at the round one', () => {
+  const c = [[0, 0], [48.004, 0], [48.004, 20], [47.997, 20], [47.997, 38], [0, 38]]
+  const s = { frame, pieces: c.map((p, i) => line(i + 1, p, c[(i + 1) % 6])), relations: c.map((_, i) => join(10 + i, i + 1, ((i + 1) % 6) + 1)) }
+  const { add } = sizesFor(s, { T: 0.1, next: 20 })
+  assert.equal(heldOf(with_(s, add)).ways, 0)
+  const across = add.filter((x) => x.kind === 'distance' && x.value > 40).map((x) => x.value)
+  assert.ok(!across.includes(48), String(across))
+  assert.ok(add.some((x) => x.value === 38), 'what does not touch it is still put round')
+})
+
 test('a slanted line and a rounded corner, held too; a curve is left and named', () => {
   const s = {
     frame,

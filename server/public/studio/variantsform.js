@@ -4,9 +4,8 @@
 // one after the other on the part open here, each written out under its name,
 // and leaves the part as it was (src/variants.js).
 
-import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
-import { inches, len, unitWord } from '../lengths.js'
+import { inches, len, saySizes, unitWord, volumeNum } from '../lengths.js'
 import { api, jobId } from './api.js'
 import { buildVariant, session } from './session.js'
 import { make, picture } from './shell-ui.js'
@@ -70,9 +69,9 @@ export function variantsForm(el, host) {
   function result(v) {
     const r = came.get(v)
     if (!r) return make('td', { class: 'dim', text: '–' })
-    if (r.error) return make('td', { class: 'va-bad', role: 'alert', text: plainly(r.error) })
+    if (r.error) return make('td', { class: 'va-bad', role: 'alert', text: saySizes(plainly(r.error)) })
     const size = r.size ? `${r.size.map((x) => len(x, 1)).join(' × ')} ${unitWord()}` : ''
-    return make('td', {}, make('span', { class: 'dim', text: [size, `${num(Math.round(r.volume))} mm³`].filter(Boolean).join(', ') }), ...r.files.map((f) => linkTo(f, f.split('.').at(-1).toUpperCase())))
+    return make('td', {}, make('span', { class: 'dim', text: [size, `${volumeNum(r.volume, 0)} ${unitWord('mm³')}`].filter(Boolean).join(', ') }), ...r.files.map((f) => linkTo(f, f.split('.').at(-1).toUpperCase())))
   }
   function draw() {
     if (gone) return

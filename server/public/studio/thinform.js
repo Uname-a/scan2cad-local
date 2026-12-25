@@ -162,7 +162,8 @@ export function thinForm(el, host) {
       const from = session.state.steps
       const had = new Set(session.state.features.map((f) => f.name))
       let n = 1
-      while (had.has(t('Thin wall {n}', { n }))) n++
+      // Its outline's name too: a wall removed by itself leaves the outline behind.
+      while ([t('Thin wall {n}', { n }), t('{name}, outline', { name: t('Thin wall {n}', { n }) })].some((x) => had.has(x))) n++
       const name = t('Thin wall {n}', { n })
       const f = picked()
       const loop = chains.some((c) => c.closed)

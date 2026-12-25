@@ -10,6 +10,7 @@
 import { t, tn, mark } from '../i18n.js'
 import { num } from '../format.js'
 import { len, lenAsIs, tu, unitWord } from '../lengths.js'
+import { focused } from '../windows.js'
 import { barsEl, drawBars } from './bars.js'
 import { freed, costOf, framed, madeExact, relationsOf, toldOf } from './asmeantmaths.js'
 import { showHandle } from './handle.js'
@@ -113,8 +114,8 @@ export function asMeantForm(el, host) {
   }
 
   function drawNumbers() {
-    const was = document.activeElement?.dataset?.number
-    const at = document.activeElement?.dataset?.offer
+    const was = focused()?.dataset?.number
+    const at = focused()?.dataset?.offer
     numbers.replaceChildren(
       ...now.got.numbers.map((n) => {
         const angle = n.kind === 'angle'

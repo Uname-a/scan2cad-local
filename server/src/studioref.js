@@ -61,28 +61,35 @@ const samePose = (a, b) => (between(a, b) ? Object.entries(between(a, b)) : []).
 /** So many places of the scan are remembered with where the reference stood then. */
 const PLACES_KEPT = 200
 /**
- * What is kept of a reference, as it stands with the scan where it lies now (scan: its pose). One the scan was laid on goes
- * along when that is aligned again; one that was not stays as its file has it. How it stood with the scan at each place is kept
- * (places: [{ scan, pose, laid }]; at: which was the last), so that undoing an alignment brings both back.
+ * What is kept of a reference, as it stands with the scan where it lies now (scan: its pose) after so many steps of the history.
+ * One the scan was laid on goes along when that is aligned again (anew); one that was not stays as its file has it. How it stood
+ * is kept with each place of the scan (places: [{ steps, scan, pose, laid }]; at: which it is now), for Undo and Redo to bring back:
+ * by the steps too, as the scan may be aligned again to where it once lay. since: the session they are of; another begins with
+ * the one place, where the part was kept.
  */
-export function standsWith(note, scan) {
-  const places = note.places ?? [{ scan, pose: note.pose ?? null, laid: Boolean(note.pose) }]
-  let at = places.findIndex((p) => samePose(p.scan, scan))
-  if (at < 0) {
-    const last = places[note.at ?? places.length - 1]
-    at = places.push({ scan, laid: last.laid, pose: last.laid ? after(between(last.scan, scan), last.pose) : last.pose }) - 1
+export function standsWith(note, scan, { steps = 0, anew = false, since = null } = {}) {
+  let places = note.places ?? [{ steps, scan, pose: note.pose ?? null, laid: Boolean(note.pose) }]
+  let last = places[note.at ?? places.length - 1]
+  if (note.places && note.since !== since) {
+    if (!samePose(last.scan, scan)) last = places.findLast((p) => samePose(p.scan, scan)) ?? last
+    places = [(last = { ...last, steps: 0 })]
   }
-  return { ...note, places, at, pose: places[at].pose, laid: places[at].laid }
+  const same = places.flatMap((p, i) => (samePose(p.scan, scan) ? [i] : []))
+  const at = same.findLast((i) => places[i].steps <= steps) ?? same.at(-1) ?? -1
+  if (at >= 0 && (!anew || samePose(last.scan, scan))) return { ...note, since, places, at, pose: places[at].pose, laid: places[at].laid }
+  const now = { steps, scan, laid: last.laid, pose: last.laid ? after(between(last.scan, scan), last.pose) : last.pose }
+  // Aligned anew, what was undone before is not done again.
+  const before = anew ? places.filter((p) => p === last || p.steps < steps) : places
+  const all = [...before, now].slice(-PLACES_KEPT)
+  return { ...note, since, places: all, at: all.length - 1, pose: now.pose, laid: now.laid }
 }
 /** It stood elsewhere, with the scan where it is: pose; laid: whether the scan lies on it there. */
-export function stoodAt(note, scan, pose, laid = pose !== null) {
-  const now = standsWith(note, scan)
-  const places = now.places.with(now.at, { scan, pose, laid })
-  const from = Math.max(0, Math.min(places.length - PLACES_KEPT, now.at))
-  return { ...now, places: places.slice(from), at: now.at - from, pose, laid }
+export function stoodAt(note, scan, pose, laid = pose !== null, how = {}) {
+  const now = standsWith(note, scan, how)
+  return { ...now, places: now.places.with(now.at, { ...now.places[now.at], pose, laid }), pose, laid }
 }
 /** As the window is told it. */
-export const toldOf = ({ places: _p, at: _a, ...note }) => note
+export const toldOf = ({ places: _p, at: _a, since: _s, ...note }) => note
 export function dropReference(dir) {
   for (const f of [NOTE, REFERENCE_FILE]) fs.rmSync(path.join(dir, f), { force: true })
 }

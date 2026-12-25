@@ -118,29 +118,49 @@ test('one the scan was laid on goes along when that is aligned again, and back; 
   const near = (m, w) => assert.ok([...(m ?? { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }).r, ...(m?.t ?? [0, 0, 0])].every((v, i) => Math.abs(v - [...w.r, ...w.t][i]) < 1e-9), JSON.stringify([m, w]))
   const [A, B, C] = [null, turn(90, [10, 0, 0]), turn(30, [0, 5, 2])]
   const file = turn(0, [0, 0, 0])
+  const at = (steps) => ({ steps })
+  const step = (steps) => ({ steps, anew: true })
   let n = { name: 'x', pose: null, seq: 1 }
   // Not laid on: wherever the scan goes, as its file has it.
-  n = standsWith(standsWith(n, A), B)
+  n = standsWith(standsWith(n, A, at(0)), B, step(1))
   assert.deepEqual([n.pose, n.laid], [null, false])
   // The scan laid on it at B; aligned again to C it goes along by the same move; undone to B, and to A before it was laid on.
-  n = stoodAt(n, B, null, true)
-  n = standsWith(n, C)
+  n = stoodAt(n, B, null, true, at(1))
+  n = standsWith(n, C, step(2))
   near(n.pose, then(C, back(B)))
   assert.equal(n.laid, true)
-  n = standsWith(n, B)
+  n = standsWith(n, B, at(1))
   near(n.pose, file)
-  assert.equal(standsWith(n, A).laid, false)
-  n = standsWith(n, structuredClone(C))
+  assert.equal(standsWith(n, A, at(0)).laid, false)
+  n = standsWith(n, structuredClone(C), at(2))
   near(n.pose, then(C, back(B)))
   assert.equal(n.places.length, 3)
+  // Aligned again to where it lay before it was laid on: along; undone three times, as it stood then; done again, along.
+  n = standsWith(n, A, step(3))
+  near(n.pose, back(B))
+  assert.equal(standsWith(n, A, at(5)).laid, true)
+  n = standsWith(standsWith(standsWith(n, C, at(2)), B, at(1)), A, at(0))
+  assert.deepEqual([n.pose, n.laid], [null, false])
+  near(standsWith(n, A, at(3)).pose, back(B))
+  // Aligned otherwise from there: what was undone is gone.
+  assert.deepEqual(standsWith(n, C, step(1)).places.map((p) => [p.steps, p.laid]), [[0, false], [1, false]])
+  // Kept and opened again, the steps count from none: aligned, and undone.
+  n = standsWith(n, A, at(3))
+  const later = (how) => ({ ...how, since: 'later' })
+  const opened = standsWith(standsWith(n, A, later(at(0))), C, later(step(1)))
+  near(opened.pose, then(C, back(B)))
+  assert.equal(opened.places.length, 2)
+  near(standsWith(opened, A, later(at(0))).pose, back(B))
+  // Thrown away instead, the scan lies again where it was kept: at B, the reference as then.
+  near(standsWith(n, B, later(at(0))).pose, file)
   // Moved itself to the scan: laid on. Back where its file has it: not.
   n = stoodAt(n, C, B)
   assert.equal(n.laid, true)
   assert.equal(stoodAt(n, C, null).laid, false)
   assert.deepEqual(Object.keys(toldOf(n)).sort(), ['laid', 'name', 'pose', 'seq'])
-  for (let i = 0; i < 300; i++) n = stoodAt(n, turn(i, [i, 0, 0]), B)
-  assert.ok(n.places.length <= 200)
-  near(standsWith(n, turn(299, [299, 0, 0])).pose, B)
+  for (let i = 0; i < 300; i++) n = stoodAt(n, turn(i, [i, 0, 0]), B, true, step(i + 4))
+  assert.equal(n.places.length, 200)
+  near(standsWith(n, turn(299, [299, 0, 0]), at(303)).pose, B)
   // One kept before this was known: laid on where it had been moved.
   assert.equal(standsWith({ name: 'x', pose: B, seq: 1 }, A).laid, true)
 })

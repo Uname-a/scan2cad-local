@@ -793,6 +793,7 @@ export class Studio {
       s.closedFrom = closedFrom(full.features)
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
+      const lay = JSON.stringify(s.state?.scan?.pose)
       s.state = {
         job: s.id,
         seq: s.seq,
@@ -822,6 +823,8 @@ export class Studio {
         before: s.before,
         did: this.#did(s),
       }
+      // Said at once whether that was an alignment or one undone: by where the scan lies alone nothing tells them apart after.
+      if (lay && lay !== JSON.stringify(s.state.scan?.pose)) this.#reference(s.id, { anew: !how })
     } catch (err) {
       if (must || err.code === 'page_lost' || err.code === 'cancelled') throw err
       this.log(`Studio: the part’s state could not be read: ${plain(err)}`)
@@ -1273,12 +1276,12 @@ export class Studio {
     return note && toldOf(note)
   }
   /** As it stands with the scan where it lies now, which an alignment since may have moved. */
-  #reference(id) {
+  #reference(id, { anew = false } = {}) {
     const dir = this.jobs.dirOf(id)
     const note = referenceIn(dir)
     const { scan } = (this.session?.id === id && this.session.state) || {}
     if (!note || !scan) return note
-    const now = standsWith(note, scan.pose ?? null)
+    const now = standsWith(note, scan.pose ?? null, { steps: this.session.steps.length, since: this.session.since, anew })
     return now.at === note.at && now.places === note.places ? now : keepReference(dir, now)
   }
   referenceFile(id) {
@@ -1307,7 +1310,7 @@ export class Studio {
     const there = this.#reference(id)
     if (!there) throw new StudioError('bad', 'There is no reference beside this part.')
     if (remove) return { reference: (dropReference(s.dir), null) }
-    if (pose !== undefined) return { reference: toldOf(keepReference(s.dir, stoodAt(there, s.state.scan?.pose ?? null, poseGiven(pose), typeof lies === 'boolean' ? lies : undefined))) }
+    if (pose !== undefined) return { reference: toldOf(keepReference(s.dir, stoodAt(there, s.state.scan?.pose ?? null, poseGiven(pose), typeof lies === 'boolean' ? lies : undefined, { steps: s.steps.length, since: s.since }))) }
     const { how = 'best', pairs = [], faces = [], close = true } = lay ?? {}
     const place = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
     if (!['best', 'points', 'datums'].includes(how) || !Array.isArray(pairs) || !pairs.every((p) => place(p?.scan) && place(p?.reference)) || !Array.isArray(faces) || !faces.every(Number.isInteger)) throw new StudioError('bad', 'Say how: best, points with pairs of { scan, reference }, or datums with three faces.')

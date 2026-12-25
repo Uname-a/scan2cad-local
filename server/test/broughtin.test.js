@@ -149,6 +149,31 @@ test('what one program alone cannot build comes in for that one', async () => {
   assert.deepEqual(cadScripts('x', tree).brought, ['Boss: its sketch leans to the axes (Fusion alone)'])
 })
 
+test('a pattern of features, a face replaced or split, an opening filled and surfaces sewn: each its body, and named where none comes in', () => {
+  const sheets = [20, 21].map((id) => ({ id, kind: 'sheet', name: `Sheet ${id}`, sketchId: 1, from: 0, to: 5, result: ok() }))
+  const on = (body) => ({ ...ROUND, body })
+  const cases = [
+    [2, { id: 8, kind: 'pattern', name: 'Five', body: 2, mode: 'circular', axis: { kind: 'world', axis: 'z' }, count: 6, step: 360, features: [7], skip: [3] }, 'a pattern — of Hole, 5 in all', [{ id: 7, kind: 'hole', name: 'Hole', body: 2, radius: 1, axis: { kind: 'point', at: [5, 5, 10] }, result: ok() }]],
+    [2, { id: 8, kind: 'replaceFace', name: 'Five', body: 2 }, 'a face put in another’s place', []],
+    [2, { id: 8, kind: 'splitFace', name: 'Five', body: 2 }, 'a face split in two', []],
+    [20, { id: 8, kind: 'fill', name: 'Five', body: 20 }, 'an opening filled', sheets],
+    [20, { id: 8, kind: 'boolean', name: 'Five', op: 'join', body: 20, tool: [21], solid: true }, 'surfaces sewn into a solid', sheets],
+  ]
+  for (const [body, step, why, before] of cases) {
+    const features = [SKETCH, BASE, ...before, { ...step, result: ok() }, on(body)]
+    const bring = (f) => ({ feature: f.id, bodies: f.kind === 'sheet' ? [] : [{ id: body, name: 'B', step: 'x' }], there: [2, 20] })
+    const whole = wholePlan({ features }, 'freecad', bring)
+    assert.deepEqual(whole.missed, [], why)
+    assert.deepEqual(whole.steps.filter((s) => s.kind === 'body').map((s) => [s.why, s.bodies[0].key]), [[why, `b${body}`]])
+    assert.equal(whole.steps.at(-1).kind, 'fillet', 'the round after it is made on that body')
+    // SOLIDWORKS, which takes no body: named, and nothing is made on a body that is not there.
+    const plain = scriptPlan({ features })
+    assert.ok(plain.missed.includes(`Five: ${why}`), why)
+    assert.equal(plain.steps.some((s) => s.body === 'b20'), false)
+    assert.equal(plain.missed.includes('R1: the body it is made on is not here'), body === 20)
+  }
+})
+
 test('a sketch with a piece no script draws: what is made of it is its body', async () => {
   const features = [{ ...SKETCH, sketch: { entities: [...lines.slice(0, 3), { id: 4, kind: 'spline' }] } }, BASE]
   assert.deepEqual(scriptPlan({ features }).missed, ['S: a spline piece'])

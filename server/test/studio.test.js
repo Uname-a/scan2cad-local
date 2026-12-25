@@ -312,12 +312,31 @@ test('undo, redo and reset, what was done following them', async () => {
   await gone.studio.close()
 })
 
+test('bodies read while the engine still built them are read anew with the shape', async () => {
+  let built = false
+  const one = (max) => ({ id: 64, name: 'Solid 1', closed: true, visible: true, bounds: { min: [0, 0, 0], max } })
+  const answer = (n) => {
+    if (n === 'session_state') return { json: { history: {}, plugins: { reverse: { bodies: [one(built ? [8, 42, 6] : [40, 25, 6])] } } } }
+    if (n === 'reverse_feature_list') return { json: { features: [{ id: 1, name: 'Plate', kind: 'extrude', status: built ? 'ok' : 'not built' }], build: built ? 'built' : 'building' } }
+  }
+  const { studio } = rig({ answer, steps: { waitForBodies: async () => ((built = true), SOLID) } })
+  await studio.open('j1')
+  built = false
+  const { state } = await studio.call('j1', 'reverse_feature_add', add('A'))
+  assert.deepEqual([state.building, state.bodies[0].bounds.max], [true, [40, 25, 6]])
+  const shape = await studio.shape('j1')
+  assert.deepEqual([shape.bodies[0].bounds.max, shape.bodies[0].solid], [[8, 42, 6], true])
+  const now = studio.view('j1').state
+  assert.deepEqual([now.building, now.features[0].status, now.bodies[0].bounds.max], [false, 'ok', [8, 42, 6]])
+  await studio.discard('j1')
+})
+
 test('the part’s shape: its files, faces, colours and fit; the latest two kept; nothing changed, not made again', async () => {
   let solid = true
   const { studio, dir, saves, names } = rig({ steps: { waitForBodies: async () => { if (!solid) throw Object.assign(new Error('none'), { code: 'no_solid' }); return SOLID } } })
   await studio.open('j1')
   const first = await studio.shape('j1')
-  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [] })
+  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [], unbuilt: [] })
   assert.ok(['stl', 'faces', 'scan', 'reference'].every((w) => studio.file('j1', 1, w)))
   assert.deepEqual([studio.file('j1', 1, 'x'), studio.file('j2', 1, 'stl'), studio.file('j1', 9, 'stl')], [null, null, null])
   assert.equal((await studio.shape('j1')).seq, 1)
@@ -756,6 +775,9 @@ test('the engine’s tools as the window lists them', () => {
   assert.deepEqual(kinds, ['sketch', 'fillet'])
   // An engine that says nothing of its tools: by their names; when unsure, it may change the part.
   assert.deepEqual(['scan_qa', 'reverse_body_check', 'reverse_feature_add', 'new_thing'].map((name) => toolChanges({ name })), [false, false, true, true])
+  assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview: true }), false, 'the pieces of a cut only looked at')
+  for (const preview of [false, null, undefined, 1, 'true', 'brief', {}, []]) assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview }), true, `preview: ${JSON.stringify(preview)} is no look`)
+  assert.equal(toolChanges({ name: 'reverse_feature_remove' }, { preview: true }), true, 'nor is it on another tool')
   assert.equal(toolList(new Map([['a_b', { name: 'a_b', description: 'Does it. Well.' }]])).tools[0].title, 'Does it.')
   const s = { features: [{ id: 3, name: 'Lug pad' }], parameters: [{ id: 1, name: 'width' }] }
   assert.equal(didLine({ title: 'Suppress features' }, { features: [3, 'Hole 1'] }, {}, s), 'Suppress features: Lug pad, Hole 1')

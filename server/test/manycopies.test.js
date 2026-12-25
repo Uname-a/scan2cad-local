@@ -104,3 +104,13 @@ test('a tool run in Studio: a parameter, a pattern added or changed, pieces repe
   assert.equal(no('reverse_body_check', {}), null)
   assert.equal(toolRefused('reverse_feature_add', { feature: { ...p, count: 800 } }, null), null)
 })
+
+test('features repeated on their body are counted by themselves, however many faces the body has', () => {
+  const holes = (count, more = {}) => tree([row({ name: 'Holes', pattern: { body: 64, features: 1, count, exprs: { count: 'n' } }, ...more })], [{ id: 64, name: 'Plate', faces: 900 }])
+  assert.equal(parametersRefused(holes(6), [{ id: 1, expression: '600' }]), null)
+  assert.match(parametersRefused(holes(6), [{ id: 1, expression: '3000' }]), /^Holes: That makes 3000 copies\. .* 2000 copies of these at most\.$/)
+  const state = { tree: holes(6), bodies: [{ id: 64, name: 'Plate', faces: 900 }] }
+  const add = (count) => toolRefused('reverse_feature_add', { feature: { kind: 'pattern', features: [3, 4], mode: 'circular', count, step: 360 } }, state)
+  assert.equal(add(400), null)
+  assert.match(add(5000), /1000 copies of these at most/)
+})

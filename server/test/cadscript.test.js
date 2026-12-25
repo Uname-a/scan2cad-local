@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, planeFrame, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -36,6 +36,9 @@ test('the block: every step scripted, the slabs\' lengths bound to their level p
     ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'],
   )
   const { freecad, fusion } = cadScripts('block', tree)
+  // A STEP written where the scan file has the part does not lie on what the script makes: said at each one's top.
+  const scanned = cadScripts('block', tree, { asScanned: true })
+  for (const k of ['freecad', 'fusion', 'solidworks']) assert.deepEqual([scanned[k], cadScripts('block', tree)[k]].map((s) => /^[#'] It lies where the scan file has the part; this script makes it in the part's own axes\.$/m.test(s)), [true, false], k)
   assert.match(freecad, /sheet\.setAlias\('B2', "z_level_2"\)/)
   assert.match(freecad, /setExpression\("LengthFwd", "Parameters\.z_level_2 - 4\.18/)
   assert.match(freecad, /Part::Chamfer/)
@@ -258,6 +261,15 @@ test('a pattern of a body extruded from a sketch: its copies drawn in that sketc
   assert.equal(c.length, 4)
   assert.deepEqual(c.map(([u, v]) => Number(Math.hypot(u - 40, v - 25).toFixed(6))), [Math.hypot(32, 17), Math.hypot(32, 17), Math.hypot(32, 17), Math.hypot(32, 17)].map((v) => Number(v.toFixed(6))))
   assert.deepEqual(c[2], [72, 42], 'half a turn: the opposite side')
+  // Copies left out by number are not drawn: 1 the next along the first way, 2 the first of the next row.
+  const some = scriptPlan({ features: features({ mode: 'linear', axis: { kind: 'element', id: 7 }, count: 2, step: 64, axis2: { kind: 'element', id: 8 }, count2: 2, step2: 34, skip: [2] }), elements })
+  assert.deepEqual(circles(some), [[8, 8], [72, 8], [72, 42]])
+  const less = circles(scriptPlan({ features: features({ mode: 'circular', axis: { kind: 'element', id: 9 }, count: 4, step: 360, skip: [2] }), elements }))
+  assert.deepEqual(less, [c[0], c[1], c[3]])
+  // Of features, not of the body: no copy of its sketch.
+  const holes = scriptPlan({ features: features({ mode: 'circular', axis: { kind: 'element', id: 9 }, count: 4, step: 360, skip: [2], features: [4] }), elements })
+  assert.deepEqual(holes.missed, ['Hole pattern: a pattern — of Hole pattern tool, 3 in all'])
+  assert.equal(circles(holes).length, 1)
   // An axis that would take the copies off the sketch's plane: named, the rest kept.
   const off = scriptPlan({ features: features({ mode: 'linear', axis: { kind: 'element', id: 9 }, count: 2, step: 5 }), elements })
   assert.deepEqual(off.missed, ['Hole pattern: a pattern — its copies leave the sketch’s plane'])
@@ -274,6 +286,20 @@ test('a name with a line break stays on its comment line in all three scripts (A
   }
   assert.match(out.freecad, /# Boss import os; os\.system\("calc"\) {2}#/)
   assert.match(out.fusion, /# Not rebuilt here \(the STEP has them\): Boss import os {2}#/)
+})
+
+test('a coordinate plane and an axis the part was turned from since stand where they were made (PARITY.md X8)', () => {
+  // The axes they were made on: zero at 5, 0, 0, their X along Y, their Y along Z, their Z along X.
+  const pose = [0, 0, 1, 5, 1, 0, 0, 0, 0, 1, 0, 0]
+  const near = (got, want) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < 1e-9), `${got} is not ${want}`)
+  const top = planeFrame({ kind: 'world', axis: 'z', offset: 2, pose })
+  near(top.origin, [7, 0, 0])
+  near(top.normal, [1, 0, 0])
+  near(planeFrame({ kind: 'world', axis: 'z', offset: 2 }).origin, [0, 0, 2])
+  // Half a turn from it round their own Z: through it, and square to it.
+  const half = planeFrame({ kind: 'radial', axis: { kind: 'world', axis: 'z', pose }, angleDeg: 90, pose })
+  near([half.normal[0], half.basisV[0] ** 2], [0, 1])
+  near([half.origin[1], half.origin[2]], [0, 0])
 })
 
 test('plane cuts across a coordinate plane, and extrudes up to planes or between two, are in the scripts (AUDIT-2026-11-30 R4)', async () => {

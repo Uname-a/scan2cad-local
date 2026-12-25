@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What a STEP is to hold, chosen (PARITY.md X39): which bodies, solids or
-// their surfaces alone, AP214 or AP242, names, colours, the unit. One form for
+// their surfaces alone, AP214 or AP242, names, colours, the unit, and in which
+// coordinate system (X8). One form for
 // More files in the main window (app/stepfile.js) and for Studio's box
 // (studio/stepbox.js); the service makes the file (server stepchosen.js).
 
@@ -26,16 +27,17 @@ export function writable({ bodies = [], features = [] }) {
 }
 
 /** What the choices ask of the service: bodies null where all are taken. ticks: [{ key, on }]. */
-export function choiceOf(ticks, { what, schema, units, names, colours }) {
+export function choiceOf(ticks, { what, schema, units, names, colours, system = '' }) {
   const some = ticks.filter((x) => x.on).map((x) => x.key)
-  return { bodies: some.length === ticks.length ? null : some, what, schema, units, names, colours }
+  return { bodies: some.length === ticks.length ? null : some, what, schema, units, names, colours, ...(system ? { system } : {}) }
 }
 
 /**
- * The form: bodies [{ key, name, colour, off (not taken at first) }], schema the one Settings has, changed() as anything is.
+ * The form: bodies [{ key, name, colour, off (not taken at first) }], schema the one Settings has, systems the names of those
+ * it can be written in beside the part's own (scanner: that is the scanner's), system the one chosen at first, changed() as anything is.
  * Returns { root, ready(): whether a body is taken, value(): what to ask for }.
  */
-export function stepForm({ bodies, schema = 'AP214', changed = () => {} }) {
+export function stepForm({ bodies, schema = 'AP214', systems = [], scanner = false, system = '', changed = () => {} }) {
   const id = `sf${++made}`
   const list = bodies.map((b) => ({ ...b, tick: el('input', { type: 'checkbox', checked: !b.off, onchange: changed }) }))
   const one = (name, words, options, value, title = '') => {
@@ -46,6 +48,7 @@ export function stepForm({ bodies, schema = 'AP214', changed = () => {} }) {
   const [what, whatLine] = one('what', t('Shape'), [['solids', t('Solids')], ['surfaces', t('Surfaces alone')]], 'solids', t('Surfaces alone: the skin of each body, for a program that is to cut or sew it further'))
   const [protocol, protocolLine] = one('schema', t('Standard'), [['AP214', 'AP214'], ['AP242', 'AP242']], schema === 'AP242' ? 'AP242' : 'AP214', t('AP214 is read by every CAD program; AP242 is the newer standard some ask for'))
   const [units, unitsLine] = one('units', t('Unit'), [['mm', t('Millimetres')], ['in', t('Inches')]], 'mm', t('A STEP says its unit, so it opens at its true size either way'))
+  const [axes, axesLine] = one('system', t('Coordinate system'), [['', scanner ? t('The scanner’s, as its other files') : t('The part’s own')], ...systems.map((s) => [s, s === 'scanner' ? t('The scanner’s') : s])], system, t('Where its 0, 0, 0 lies and how its axes run. The part itself stays as it is.'))
   const tick = (words, title = '') => {
     const box = el('input', { type: 'checkbox', checked: true, onchange: changed })
     return [box, el('label', { className: 'sf-tick', title }, box, el('span', { text: words }))]
@@ -64,6 +67,7 @@ export function stepForm({ bodies, schema = 'AP214', changed = () => {} }) {
     whatLine,
     protocolLine,
     unitsLine,
+    systems.length ? axesLine : null,
     el('div', { className: 'sf-ticks' }, namesLine, coloursLine),
     el('p', { className: 'dim small', text: t('IGES and Parasolid files are not written: a STEP carries the same shape to any CAD program.') }),
   )
@@ -72,7 +76,7 @@ export function stepForm({ bodies, schema = 'AP214', changed = () => {} }) {
     /** The standard Settings asks for, where it is known only later. */
     setSchema: (v) => (protocol.value = v === 'AP242' ? v : 'AP214'),
     ready: () => list.some((b) => b.tick.checked),
-    value: () => choiceOf(list.map((b) => ({ key: b.key, on: b.tick.checked })), { what: what.value, schema: protocol.value, units: units.value, names: names.checked, colours: colours.checked }),
+    value: () => choiceOf(list.map((b) => ({ key: b.key, on: b.tick.checked })), { what: what.value, schema: protocol.value, units: units.value, system: axes.value, names: names.checked, colours: colours.checked }),
   }
 }
 

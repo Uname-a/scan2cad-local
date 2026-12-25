@@ -47,7 +47,7 @@ export function guessUnder(e, elements, seen = new Set()) {
   return null
 }
 
-/** The elements a feature names, by their ids: { kind: 'element' | 'plane', id } anywhere in it. A sketch keeps its plane as it was drawn. */
+/** The elements a feature names, by their ids: { kind: 'element' | 'plane', id } anywhere in it. Of a sketch its plane alone, on which it was drawn. */
 export function elementsOf(feature) {
   const out = new Set()
   const look = (v) => {
@@ -56,7 +56,8 @@ export function elementsOf(feature) {
     if (['element', 'plane'].includes(v.kind) && typeof v.id === 'number') out.add(v.id)
     Object.values(v).forEach(look)
   }
-  if (feature?.kind !== 'sketch') Object.values(feature ?? {}).forEach(look)
+  if (feature?.kind === 'sketch') look(feature.plane)
+  else Object.values(feature ?? {}).forEach(look)
   if (feature?.kind === 'extract' && typeof feature.element === 'number') out.add(feature.element)
   return [...out]
 }

@@ -58,10 +58,11 @@ test('a guess is said on the line, and on what is made on it', () => {
   assert.equal(guessUnder({ id: 6, name: 'x', source: { refs: [6] } }, [{ id: 6, name: 'x', source: { refs: [6] } }]), null)
 })
 
-test('a feature names its elements wherever they stand in it, a sketch none', () => {
+test('a feature names its elements wherever they stand in it, a sketch the plane it was drawn on', () => {
   const revolve = { id: 9, kind: 'revolve', axis: { kind: 'element', id: 2 }, extra: [{ plane: { kind: 'plane', id: 3 } }], points: [1, 2, 3] }
   assert.deepEqual(elementsOf(revolve), [2, 3])
-  assert.deepEqual(elementsOf({ ...revolve, kind: 'sketch' }), [])
+  assert.deepEqual(elementsOf({ ...revolve, kind: 'sketch', plane: { kind: 'plane', id: 5 } }), [5])
+  assert.deepEqual(elementsOf({ kind: 'sketch', plane: 'XY' }), [])
   assert.deepEqual(elementsOf({ kind: 'extract', element: 7 }), [7])
   assert.deepEqual(guessesUnder(revolve, [line(2, found({ guess: true, turnDeg: 30 })), line(3, found({ turnDeg: 360 }))]).map((e) => e.name), ['Line 2'])
 })

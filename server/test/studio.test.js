@@ -664,6 +664,19 @@ test('the engine’s page lost: the session ends, and says whether it can be pic
   assert.equal(studio.state(), null)
 })
 
+test('a shape’s own bends and edges are read once, and its walls at the places asked for; one that is gone is said (PARITY.md X30)', async () => {
+  const asked = []
+  const { studio } = rig({ steps: { readBody: async (args) => (asked.push(args.rays?.length ?? 0), args.rays ? { walls: args.rays.map(() => 2) } : { bends: [], edges: [] }) } })
+  await studio.open('j1')
+  const { seq } = await studio.shape('j1')
+  assert.deepEqual(await studio.body('j1', { seq }), { bends: [], edges: [] })
+  await studio.body('j1', { seq })
+  assert.deepEqual(await studio.body('j1', { seq, rays: [{ at: [0, 0, 0], dir: [0, 0, 1], face: 3 }] }), { walls: [2] })
+  assert.deepEqual(asked, [0, 1])
+  for (const rays of [[], [{ at: [0, 0], dir: [0, 0, 1] }], [{ at: [0, 0, 0], dir: [0, 0, 0] }], Array(201).fill({ at: [0, 0, 0], dir: [0, 0, 1] })]) await assert.rejects(studio.body('j1', { seq, rays }), code('bad'))
+  await assert.rejects(studio.body('j1', { seq: 9 }), code('gone'))
+  await assert.rejects(studio.body('j1', { seq: '../1' }), code('gone'))
+})
 test('the engine’s tools as the window lists them', () => {
   const { tools, kinds } = toolList(TOOLS)
   assert.deepEqual(tools.map((t) => [t.name, t.group, t.changes]), [

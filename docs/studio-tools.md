@@ -130,6 +130,12 @@ The accuracy panel (X29) was tried on the same part: a round and an extrude
 dragged with it open, the tolerance and the range dragged on its bar, the worst
 places, a face picked with "Only what I am working on".
 
+The Shape panel (X30) was tried on a made-up cover with one round and one rib:
+its six looks, the places it lists, the values under the pointer, a cutaway
+through it, the round changed while it was open, and the accuracy panel opened in
+its place and back. The wall read off the scan (X22) was tried in Shell and in
+Thicken on the bench housing.
+
 "Fit as meant" (X11) was tried on the bench flange: its twelve faces taken at
 once, a wrong diameter typed, a relation left out, and what came of OK.
 

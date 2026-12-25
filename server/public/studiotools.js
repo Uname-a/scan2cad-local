@@ -111,6 +111,7 @@ export const STUDIO_TOOLS = [
   ['rounds-try', 'Try a round’s sizes', 'Inspect'],
   ['refit', 'Fit a feature again', 'Inspect'],
   ['body-check', 'Check the body', 'Inspect'],
+  ['body-shape', 'Shape', 'Inspect'],
   ['body-section', 'Cut at a plane', 'Inspect'],
   ['measure', 'Measure', 'Inspect'],
   ['clearance', 'Clearance', 'Inspect'],

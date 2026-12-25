@@ -26,7 +26,7 @@ const TURN = 0.3
 const KINDS = new Set(['plane', 'cylinder', 'cone', 'sphere', 'torus'])
 
 let kernel = null
-const theKernel = () => (kernel ??= import('occt-wasm').then(({ OcctKernel }) => OcctKernel.init()))
+export const theKernel = () => (kernel ??= import('occt-wasm').then(({ OcctKernel }) => OcctKernel.init()))
 
 const r4 = (v) => Math.round(v * 1e4) / 1e4
 const round = (v) => v.map(r4)
@@ -61,6 +61,26 @@ function measure(positions, indices, normals, from, count) {
 }
 
 /**
+ * A shape's triangles and those of its faces that have some, in the order readStepFaces lists them: { mesh, handles (of every
+ * face), groups: [{ i: its place among handles, from, count: its triangles }] }. A face the kernel could not mesh has no place.
+ */
+export function meshOf(k, shape) {
+  const mesh = k.meshShape(shape, { linearDeflection: CHORD, angularDeflection: TURN })
+  const { faceGroups, faceGroupsIndexed } = mesh
+  if (!mesh.triangleCount || !faceGroups?.length) throw new Error('The STEP file holds no faces.')
+  const groups = []
+  const seen = new Set()
+  for (let g = 0; g < faceGroupsIndexed.length; g++) {
+    const i = faceGroupsIndexed[g]
+    if (seen.has(i)) continue
+    seen.add(i)
+    // A group's start and length count corners, three to a triangle.
+    if (faceGroups[3 * g + 1] > 0) groups.push({ i, from: faceGroups[3 * g] / 3, count: faceGroups[3 * g + 1] / 3 })
+  }
+  return { mesh, handles: k.getSubShapes(shape, 'face'), groups }
+}
+
+/**
  * The faces of a STEP (its text): { faces: [{ kind, area, at, way, radius?, meets: [indices], tris: [first, count] }],
  * positions, normals, indices, edges }. matrix: a row-major 4×4 the shape is put through (scanframe.js toRunMatrix).
  */
@@ -68,14 +88,12 @@ export async function readStepFaces(text, { matrix = null } = {}) {
   const k = await theKernel()
   try {
     const shape = k.importStep(text)
-    const mesh = k.meshShape(shape, { linearDeflection: CHORD, angularDeflection: TURN })
-    const { positions, normals, indices, faceGroups, faceGroupsIndexed } = mesh
-    if (!mesh.triangleCount || !faceGroups?.length) throw new Error('The STEP file holds no faces.')
+    const { mesh, handles, groups } = meshOf(k, shape)
+    const { positions, normals, indices } = mesh
     if (matrix) {
       place(positions, matrix)
       place(normals, matrix, true)
     }
-    const handles = k.getSubShapes(shape, 'face')
     // Which faces each edge lies between, by position; an edge with one face is a seam, or closes nothing.
     const { offsets, values } = k.ancestorsIndexed(shape, 'edge', 'face')
     const meets = handles.map(() => new Set())
@@ -83,14 +101,8 @@ export async function readStepFaces(text, { matrix = null } = {}) {
       const on = Array.from(values.slice(offsets[e], offsets[e + 1]))
       for (const a of on) for (const b of on) if (a !== b) meets[a].add(b)
     }
-    // A face the kernel could not mesh has no triangles, and so no place in the list.
-    const groupOf = new Map()
-    for (let g = 0; g < faceGroupsIndexed.length; g++) if (!groupOf.has(faceGroupsIndexed[g])) groupOf.set(faceGroupsIndexed[g], g)
-    const shown = [...groupOf.keys()].filter((i) => faceGroups[3 * groupOf.get(i) + 1] > 0)
-    const place1 = new Map(shown.map((i, n) => [i, n]))
-    const faces = shown.map((i) => {
-      // A group's start and length count corners, three to a triangle.
-      const [from, count] = [faceGroups[3 * groupOf.get(i)] / 3, faceGroups[3 * groupOf.get(i) + 1] / 3]
+    const place1 = new Map(groups.map(({ i }, n) => [i, n]))
+    const faces = groups.map(({ i, from, count }) => {
       const type = k.surfaceType(handles[i])
       const kind = KINDS.has(type) ? type : 'other'
       const radius = kind === 'cylinder' ? k.getFaceCylinderData(handles[i])?.radius : undefined

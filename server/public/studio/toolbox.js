@@ -27,6 +27,8 @@ import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
 import { asMeantForm } from './asmeant.js'
 import { showDock } from './dock.js'
+import { showShape } from './shapepanel.js'
+import { wallLine } from './wallread.js'
 import { showHandle } from './handle.js'
 import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
@@ -124,6 +126,7 @@ export async function openCommand(id, preset = {}, from = null) {
   if (SHAPES[id] && !Object.keys(preset).length && (await fitChosen(SHAPES[id]))) return noteUsed(`c:${id}`)
   if (entry.action === 'cutaway') return (noteUsed(`c:${id}`), openCutaway())
   if (entry.action === 'dock') return (noteUsed(`c:${id}`), showDock())
+  if (entry.action === 'shape') return (noteUsed(`c:${id}`), showShape(true, preset.look))
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
   await openBox({ id, entry, over, given, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, given)
 }
@@ -373,6 +376,7 @@ function drawForm(from) {
     ...(now.defs ? { defs: now.defs } : {}),
     hints: hintsFor(now.entry ?? now.like, t),
     lists: now.lists,
+    ...(now.entry?.wall ? { below: { [now.entry.wall.field]: wallLine({ sheet: now.entry.wall.sheet, held: () => now.form.value(), put: (v) => now.form.set(now.entry.wall.field, v) }) } } : {}),
     pick: async (kind, opts) => {
       try {
         const regions = TAKEN.has(opts.wants)

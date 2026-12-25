@@ -35,6 +35,10 @@
 .sform button.sf-icon:hover { border-color: var(--accent); color: var(--ink); }
 .sf-chip { flex: 1 1 0; min-width: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); overflow-wrap: anywhere; }
 .sf-note { color: var(--dim); font-size: var(--fs-xs); margin-top: 2px; }
+.wl { display: grid; gap: 4px; margin-top: var(--s1); justify-items: start; }
+.wl p { margin: 0; }
+.wl-row { display: flex; flex-wrap: wrap; gap: 4px var(--s2); align-items: center; }
+.wl-read { flex-basis: 100%; }
 .sf-wrong { color: var(--bad); font-size: var(--fs-xs); margin-top: 2px; overflow-wrap: anywhere; }
 .sf-wrong > span { color: var(--dim); }
 .sf-wrong.settled strong { color: var(--dim); font-weight: normal; }

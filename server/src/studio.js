@@ -24,6 +24,7 @@
 //                                           { trust }: the ± of what was fitted or measured (trust.js)
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
+//   POST /api/jobs/:id/studio/body { seq } | { seq, rays }  { bends, edges } | { walls }: the shape's own form (bodyshape.js)
 //   POST /api/jobs/:id/studio/scan          { scan: { n, triangles, pose } | null }; the scan whole, written out
 //   GET  /api/jobs/:id/studio/scan/:n       its triangles, a binary STL
 //
@@ -44,6 +45,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isGone } from './afresh.js'
+import { MOST_RAYS } from './bodyshape.js'
 import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
@@ -58,7 +60,7 @@ import { scannerCheck } from './inspect.js'
 import { readTrust } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
-import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
+import { bodyShapeApart, measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
@@ -197,7 +199,7 @@ export class Studio {
     this.leaveMs = leaveMs
     this.heardMs = heardMs
     this.later = later
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readBody: bodyShapeApart, scanMesh: scanMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -1081,6 +1083,24 @@ export class Studio {
     // Kept beside the part after the answer is given: a page lost costs what was done since at most.
     if ((made.solid || s.byHand) && !s.over && s.kept !== s.seq) this.#saveSoon(s)
     return made
+  }
+
+  /**
+   * The form of a shape (seq, of the latest two), read off its STEP without the engine (bodyshape.js): how its faces bend and meet; with
+   * rays [{ at, dir }], the thickness along them.
+   */
+  async body(id, { seq, rays = null } = {}) {
+    const s = this.#of(id)
+    const numbers = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+    if (rays && !(Array.isArray(rays) && rays.length && rays.length <= MOST_RAYS && rays.every((r) => numbers(r?.at) && numbers(r.dir) && r.dir.some(Boolean) && Number.isInteger(r.face ?? 0)))) throw new StudioError('bad', `Name 1 to ${MOST_RAYS} rays, each by a place and a direction.`)
+    const step = Number.isInteger(seq) ? path.join(s.dir, STUDIO_DIR, String(seq), 'part.step') : ''
+    if (!step || !fs.existsSync(step)) throw new StudioError('gone', 'That shape is no longer there.')
+    if (rays) return this.steps.readBody({ step, rays }, { signal: s.abort.signal })
+    if (s.body?.seq !== seq) {
+      const mine = (s.body = { seq, read: this.steps.readBody({ step }, { signal: s.abort.signal }) })
+      mine.read.catch(() => s.body === mine && (s.body = null))
+    }
+    return s.body.read
   }
 
   /** The session as it stands saved: at once, or where a save is slow at the next pause. */

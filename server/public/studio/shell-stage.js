@@ -159,9 +159,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** What lies on the part's faces in place of their colours (shapelook.js), hidden with them; its maker lets go of it. */
+  let over = []
+  function setOver(list) {
+    for (const o of over) o.removeFromParent()
+    over = part?.mesh ? list : []
+    if (over.length) part.mesh.add(...over)
+    draw()
+  }
+
   /** The part's faces as drawn, those of hidden bodies left out; part.of is each drawn triangle's face. */
   function buildFaces() {
     const { read } = part
+    setOver([])
     drop(part.mesh)
     drop(part.lines)
     const g = new THREE.BufferGeometry()
@@ -287,6 +297,7 @@ export function createStage(el, { cubeHost = null } = {}) {
    * give them (null where there is none), T the tolerance.
    */
   function setPart({ faces = null, stl = null, reference = null }, T) {
+    setOver([])
     for (const o of [part?.mesh, part?.lines, part?.coloured]) drop(o)
     part = null
     hiddenFaces = new Set()
@@ -601,7 +612,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...litGroup.children.filter((o) => !o.userData.whole)]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -1070,6 +1081,9 @@ export function createStage(el, { cubeHost = null } = {}) {
       scan.own = own
       dress()
     },
+    /** The faces as they are drawn, hidden bodies left out: { read (facemesh.js), of (each drawn triangle's face), shape }, or null; and what lies on them. */
+    faceParts: () => (part?.mesh ? { read: part.read, of: part.of, shape: part.mesh.geometry } : null),
+    setOver,
     /** The part's triangles, { soup: nine numbers each, of: each one's face }, or null without a part. */
     soup() {
       if (!part) return null

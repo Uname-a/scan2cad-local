@@ -99,6 +99,7 @@ export const ICONS = {
   thickness: p('M8.5 3v18M15.5 3v18M1.5 12h6M22.5 12h-6M5.2 9.7L7.5 12l-2.3 2.3M18.8 9.7L16.5 12l2.3 2.3'),
   flat: p(SLAB) + dash('M12 2.5v8') + p('M7 7.5v2M17 7.5v2'),
   curvature: p('M3 19C5 9 11 5 21 5') + ring(15.3, 14, 5.2) + p('M15.3 14l-3-4.2') + dot(15.3, 14, 1),
+  zebra: p('M3 12a9 9 0 0 1 18 0 9 9 0 0 1-18 0M7 4.8c-2 4.5-2 10 0 14.4M12 3c-1.6 6-1.6 12 0 18M17 4.8c2 4.5 2 10 0 14.4') + '<path d="M7 4.8C8.5 3.7 10 3.2 12 3c-1.6 6-1.6 12 0 18-2-.2-3.5-.7-5-1.8-2-4.4-2-9.9 0-14.4z" fill="currentColor" fill-opacity="0.35" stroke="none"/>',
   outline: p('M5 19.5V9.5l4-5h5l2 5 4 2v8z') + dash('M8.5 16.5v-6l2-3h2l1.5 4.5 3 1.5v3z', '1.8 1.8'),
   heights: p('M3 20.5h18M5 20.5v-5M9 20.5V9M13 20.5V4.5M17 20.5v-8M21 20.5v-4'),
   repeats: [0, 60, 120, 180, 240, 300].map((a) => ring(+(12 + 7.5 * Math.cos((a * Math.PI) / 180)).toFixed(1), +(12 + 7.5 * Math.sin((a * Math.PI) / 180)).toFixed(1), 2)).join('') + dot(12, 12, 1.3),

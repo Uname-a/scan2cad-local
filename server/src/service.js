@@ -2451,7 +2451,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|shape|scan|regions|trust))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|shape|body|scan|regions|trust))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2469,6 +2469,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
+        if (part === 'body') return send(res, 200, await studio.body(id, b))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })
         if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
         if (part === 'regions') return send(res, 200, studio.keepRegions(id, b.regions ?? null))

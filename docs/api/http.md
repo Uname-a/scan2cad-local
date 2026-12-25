@@ -1389,6 +1389,22 @@ the last is answered again. `solid: false`: no closed solid, so no files and no
 `{ id, name, message }[]`, the features that did not build. The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 
+#### `POST /api/jobs/{id}/studio/body`
+
+A shape's own form, read off its STEP by the CAD kernel, without the engine and
+whatever the scan says (`bodyshape.js`). Body: `{ seq }`, one of the latest two
+shapes. Answer: `{ bends, edges }`. `bends`: for each corner of the triangles in
+the shape's `faces` file, the least and the greatest bend there in 1/mm, positive
+where the part bulges out, `null` where the surface says nothing (a sphere's
+pole). `edges`: `{ faces: [a, b], kind, deg, bends, at, length, ends }[]`, one for
+each edge between two faces: `kind` is `contact`, `tangent` (they turn less than
+0.5° into each other) or `curvature` (they bend alike too, within 5 % or a radius
+of 1 m), `deg` the most they turn, `bends` how each bends across the edge, `ends`
+six numbers a segment. With `{ seq, rays: [{ at, dir, face? }] }`, 1 to 200 of
+them, the answer is `{ walls }`: how far the material goes from each place along
+its direction, mm, or `null`; `face`, the number of the face the place is on,
+counts it from that face itself where the place lies on its triangles. Else `400` with code `bad` or `gone`.
+
 #### `POST /api/jobs/{id}/studio/scan`
 
 The scan whole, written out by the engine for a window that cuts and selects

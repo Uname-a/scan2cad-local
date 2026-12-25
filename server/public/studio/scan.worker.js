@@ -4,12 +4,14 @@
 // cut, and what is selected and the regions (regionwork.js). scan.js and
 // regions.js are its page's side.
 
+import { buildTree } from '../mesh/meshtree.js'
 import { meshWork, serve } from '../mesh/meshwork.js'
 import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
 import { mirrorPlane } from './mirrorplane.js'
 import { RegionWork } from './regionwork.js'
 import { offScan } from './repeatmaths.js'
+import { rangeOf, thicknesses, wallsOf } from './wallmaths.js'
 
 const { steps, mesh } = meshWork()
 let work = null
@@ -42,6 +44,13 @@ serve({
   },
   /** The plane it mirrors itself about (mirrorplane.js), or null. dirs: ways its faces look. */
   mirror: ({ dirs }) => [{ plane: mirrorPlane(region().sheet, dirs) }],
+  /** Its walls, read where both skins were scanned (wallmaths.js); near: only beside those places. */
+  walls({ near, under }) {
+    const m = mesh()
+    m.tree ??= buildTree(m)
+    const all = thicknesses({ P: m.positions, tree: m.tree }, { near })
+    return [{ walls: wallsOf(all, { under }), range: rangeOf(all, { under }) }]
+  },
   /** What the first cut into regions needs, made while nobody waits for it. */
   ready() {
     region().warm()

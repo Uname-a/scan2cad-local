@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The part's own shape.** *Shape* on Studio's Inspect tab opens a panel down
+  the right, beside the accuracy one: how the part bends, stripes and a room
+  mirrored in it, how its faces meet at each edge (touching, tangent, bending
+  alike, with the angle), what a mould would catch on in red, and how thick its
+  walls are, with the thin places listed to click.
+
+- **Shell and Thicken read the wall off the scan.** A press under the thickness
+  finds the walls the scan has, how much they spread, and the round value to use.
+
 - **Your own keys for Studio's tools.** Settings, 3D view gives any tool a
   letter, alone or with Shift; it stands in the tool's tip, in Studio's Keys and
   under Help, Keyboard, and an open Studio window has it as soon as it is saved.

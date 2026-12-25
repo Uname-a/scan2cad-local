@@ -166,6 +166,9 @@ export function schemaForm(el, schema, opts = {}) {
       const v = at.get()
       if (v instanceof Kept) jsonBox(f, box, at, path, { bare, name })
       else (DRAW[f.kind] ?? jsonBox)(f, box, at, path, { bare, name })
+      // What the tool puts under this field, the same each time it is drawn.
+      const below = opts.below?.[path]?.()
+      if (below) box.append(below)
     }
     fill()
     return box

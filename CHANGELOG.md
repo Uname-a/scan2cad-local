@@ -7,6 +7,29 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The part's own shape.** *Shape* on Studio's Inspect tab opens a panel down
+  the right, beside the accuracy one: how the part bends, stripes and a room
+  mirrored in it, how its faces meet at each edge (touching, tangent, bending
+  alike, with the angle), what a mould would catch on in red, and how thick its
+  walls are, with the thin places listed to click.
+
+- **Shell and Thicken read the wall off the scan.** A press under the thickness
+  finds the walls the scan has, how much they spread, and the round value to use.
+
+- **Holes by their screw.** *Screw hole* on Studio's Solid tab makes a plain,
+  counterbored, countersunk or tapped hole with the sizes of the screw you
+  choose. *Find them on the scan* reads every hole the scan has, its head with
+  it, and makes them all at once. Each stands in the History as one thing, named
+  by its screw.
+
+- **One part in several sizes.** *Variants* on Studio's Solid tab has the part's
+  parameters as a table with a column for each variant, M6, M8, M10. It builds
+  one after the other and saves a STEP of each under its name, an STL too where
+  you want one; the part itself stays as it is.
+
+- **Ribs and thin walls.** *Thin wall* on the Solid tab puts a wall along an open
+  line of a sketch: as thick as you say, a distance high or until it meets the
+  part, with draft, its ends carried on to the walls beside it.
 - **Leaning walls on stepped parts, and round corners inside a cover.** A cast
   part built in several levels now has its walls leaned as the scan shows them,
   level by level. A hollow cover gets the rounds its inside has, also where its

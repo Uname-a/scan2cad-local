@@ -8,15 +8,16 @@
 
 import { legendGradient } from '../deviation.js'
 import { num } from '../format.js'
-import { t, tn } from '../i18n.js'
+import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { fail } from '../ui.js'
 import { barsEl, drawBars } from './bars.js'
 import { severalOf } from './context.js'
+import { dockHead, dockPanel, onlyDock } from './dockhead.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { nameOf, pickedRegions, regionSoup } from './regions.js'
 import { call, on, session } from './session.js'
-import { $, keepFor, kept, make, picture } from './shell-ui.js'
+import { $, keepFor, kept, make } from './shell-ui.js'
 import { facesOf, picked, pickedAll, setAccuracy, viewer } from './view.js'
 
 let shownNow = false
@@ -284,7 +285,7 @@ function build() {
   parts.worst = make('button', { class: 'small', text: t('Worst places'), title: t('Lists where the scan lies furthest from the part; click one to see it'), click: worst })
   parts.places = make('div', { class: 'dock-places' })
   $('#st-dock').replaceChildren(
-    make('header', {}, make('h2', { text: t('Accuracy') }), make('button', { class: 'ghost', 'aria-label': t('Close'), title: t('Close the accuracy panel'), click: () => showDock(false) }, picture('close', 16))),
+    dockHead('accuracy'),
     make('div', { class: 'dock-figure', role: 'status' }, say('share', 'dock-share', 'strong'), say('within', '', 'span')),
     say('of', 'small'),
     say('facts', 'dim small'),
@@ -303,6 +304,7 @@ function build() {
 /** Shown or closed; kept for the next time. */
 export function showDock(yes = !shownNow) {
   if (!viewer() || yes === shownNow) return
+  if (yes) onlyDock('accuracy')
   shownNow = yes
   keepFor('dock', yes ? '1' : '')
   $('#st-dock').hidden = !yes
@@ -325,6 +327,7 @@ export function showDock(yes = !shownNow) {
 }
 
 export function initDock() {
+  dockPanel({ id: 'accuracy', label: mark('Accuracy'), title: mark('How far the scan lies from the part'), show: showDock })
   $('#st-dock-open').onclick = () => showDock()
   on('shape', () => shownNow && parts.places.replaceChildren())
   // Once the new shape and its readings stand in the view.

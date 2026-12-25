@@ -219,6 +219,9 @@ export const facesUnderApart = (points, file, { signal } = {}) => once('facesUnd
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
+/** A part's own shape read off its STEP, or with rays its thickness along them (bodyshape.js bodyShapeOf), off the service's thread. */
+export const bodyShapeApart = (args, { signal } = {}) => once('bodyShape', args, { signal })
+
 /** A part's STEP read for its drawing (drawread.js readDrawing), off the service's thread. */
 export const drawReadApart = (args, { signal } = {}) => once('drawRead', args, { signal })
 
@@ -343,6 +346,9 @@ const WORK = {
   },
   async stepFaces(st, args) {
     return (await import('./stepfaces.js')).writeStepFaces(args)
+  },
+  async bodyShape(st, args) {
+    return (await import('./bodyshape.js')).bodyShapeOf(args)
   },
   async facesUnder(st, { points, file }) {
     return (await import('./facesunder.js')).facesUnder(points, file)

@@ -36,6 +36,7 @@ import { sketching } from './sketch-edit.js'
 import { initRegions } from './regionbar.js'
 import { keepNow } from './regions.js'
 import { letGo } from './regiontools.js'
+import { initShapePanel } from './shapepanel.js'
 import { initStatus } from './status.js'
 import { closeTool, initToolbox, openNow, putBack } from './toolbox.js'
 import { initTwo } from './twoviews.js'
@@ -381,6 +382,7 @@ async function main() {
   initPickBar()
   initPins($('#st-view'))
   initDock()
+  initShapePanel()
   initRibbon()
   initEdges()
   on('ended', over)

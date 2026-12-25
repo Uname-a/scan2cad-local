@@ -169,7 +169,7 @@ export function createWear({ scene, css, nearer, own, coloured, draws }) {
     const { view, group } = views[i]
     empty(group)
     const mine = i === chosen
-    const { part, scan } = own()
+    const { part, scan, analysed } = own()
     const has = { part: false, scan: false }
     const put = (what, into) => {
       const n = group.children.length
@@ -177,7 +177,8 @@ export function createWear({ scene, css, nearer, own, coloured, draws }) {
       for (const o of group.children.slice(n)) o.userData.of = what
       has[what] = true
     }
-    if (part && (!mine || (view.styled.part && view.look !== 'deviation' && part.read))) put('part', partInto)
+    // The Shape panel's colours lie on the stage's own faces: while they do, those are what is seen.
+    if (part && (!mine || (view.styled.part && view.look !== 'deviation' && part.read && !analysed))) put('part', partInto)
     if (scan && (!mine || view.styled.scan)) put('scan', scanInto)
     if (!mine) {
       const [e, k] = [new THREE.Group(), new THREE.Group()]
@@ -188,10 +189,10 @@ export function createWear({ scene, css, nearer, own, coloured, draws }) {
     views[i].has = has
   }
   const keyOf = (i) => {
-    const { part, scan, dev } = own()
+    const { part, scan, dev, analysed } = own()
     const { view } = views[i]
     const { elements, sketches, ...rest } = view
-    return JSON.stringify([i === chosen, css('--scan'), css('--ink'), rest, part?.no, part?.coloured?.id, scan?.no, soupNo, view.look === 'deviation' || view.scan?.as === 'deviation' ? dev : null, i === chosen ? null : [elements, sketches.map((f) => [f.id, f.style, f.sketch?.entities?.length])]])
+    return JSON.stringify([i === chosen, analysed, css('--scan'), css('--ink'), rest, part?.no, part?.coloured?.id, scan?.no, soupNo, view.look === 'deviation' || view.scan?.as === 'deviation' ? dev : null, i === chosen ? null : [elements, sketches.map((f) => [f.id, f.style, f.sketch?.entities?.length])]])
   }
   let stale = true
   function fresh() {

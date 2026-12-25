@@ -70,12 +70,15 @@ Both are made in `server/bench/toolpart.js`.
 | Solid | Sweep | kind `sweep` | the bent bar: a circle and its path | volume in mm³ 1631.654 |
 | Solid | Loft | kind `loft` | two circles, the cone’s ends | volume in mm³ 2565.634 |
 | Solid | Hole | kind `hole` | the plate’s top | volume in mm³ 66345.487 |
+| Solid | Screw hole | kinds `hole`, `chamfer`, `thread` | the block’s scan, then the block’s top | 2 × M6 counterbored read and made |
+| Solid | Thin wall | kinds `sketch`, `extrude` | an open line in a tray | volume in mm³ up by 853.646, as by hand |
 | Solid | Thread | kind `thread` | a round post, Ø12 | an M12 thread cut |
 | Solid | Gear | kind `gear` | the numbers read off the scan’s gear | a gear of 18 teeth |
 | Solid | Sheet | kind `sheet` | a line across the plate | an open surface |
 | Solid | Pattern | kind `pattern` | a small post | posts 4 |
 | Solid | Mirror | kind `mirror` | a small post | posts 2 |
 | Solid | Import a STEP | `reverse_import_step` | the plate’s own STEP | volume in mm³ 66571.682 |
+| Solid | Variants | the page’s own | a flange with its bolt holes and thickness by parameters | three STEPs, volumes as by hand |
 | Modify | Round | kind `fillet` | an upright edge of the plate | volume in mm³ 66528.761 |
 | Modify | Chamfer | kind `chamfer` | an upright edge of the plate | volume in mm³ 66471.682 |
 | Modify | Shell | kind `shell` | a block, open at its top | volume in mm³ 2110.5 |
@@ -129,6 +132,12 @@ The accuracy panel (X29) was tried on the same part: a round and an extrude
 dragged with it open, the tolerance and the range dragged on its bar, the worst
 places, a face picked with "Only what I am working on".
 
+The Shape panel (X30) was tried on a made-up cover with one round and one rib:
+its six looks, the places it lists, the values under the pointer, a cutaway
+through it, the round changed while it was open, and the accuracy panel opened in
+its place and back. The wall read off the scan (X22) was tried in Shell and in
+Thicken on the bench housing.
+
 "Fit as meant" (X11) was tried on the bench flange: its twelve faces taken at
 once, a wrong diameter typed, a relation left out, and what came of OK.
 
@@ -176,6 +185,17 @@ patches clicked, changed and undone.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted
   since the part was opened. The box now names the number for a round, a
   chamfer, a draft and an extrusion.
+- **Screw hole**: a hole that has a head goes together of two of the engine's
+  features, folded under one name. A hole read off the scan begins where the
+  scan has it; where the part has no flat face there, or a hole already, the box
+  leaves that one out and says so. A tapped hole is not told from a plain one
+  on a scan: choose Tapped for it.
+- **Thin wall**: its outline is a sketch of its own. The line changed later does
+  not change the wall; undo it and make it again. A curve through points takes
+  none.
+- **Variants**: the files lie in the part's folder under `variants/` until they
+  are made again, and are saved from the box; they are not among the part's own
+  results. A variant built before the part was changed is of the part as it was.
 - **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
 - **Patch network**: quick on the pebble. On the whole scan of the plate it ran

@@ -80,6 +80,7 @@ export const THEIRS = [
   [B, ['Helix'], 'thread', 'X15'],
   // Solids
   [B, ['Extruded feature', 'Up To Region'], 'extrude'],
+  [D, ['Hole with its standard forms'], 'screw-hole'],
   [D, ['Extrusion Wizard'], 'wizard-extrude'],
   [D, ['Revolve Wizard'], 'wizard-revolve'],
   [D, ['Sweep Wizard', 'Pipe Wizard'], 'wizard-pipe'],
@@ -116,7 +117,9 @@ export const THEIRS = [
   [D, ['Accuracy Analyzer', 'Deviation', 'In-tolerance'], 'accuracy'],
   [Q, ['Live Deviation Analyzer'], 'accuracy'],
   [D, ['Whiskers'], { at: mark('in the sketch editor: each piece coloured by its distance from the cut') }],
-  [B, ['Zebra', 'Curvature', 'Continuity', 'Environment mapping', 'Draft analyser', 'Torsion', 'Straightness'], { item: 'X30' }],
+  [B, ['Zebra', 'Curvature', 'Continuity', 'Environment mapping', 'Draft analyser'], 'body-shape'],
+  [B, ['Torsion', 'Straightness'], { item: 'X30' }],
+  [D, ['Shell', 'Thicken'], 'shell'],
   [B, ['Measure Distance', 'Measure Angle', 'Measure Radius'], 'measure'],
   [D, ['Publish to PDF', 'Screen capture'], { at: mark('the main window: the report, and the inspection PDF') }],
   // The tree and the window

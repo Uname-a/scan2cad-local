@@ -326,7 +326,8 @@ test('bodies read while the engine still built them are read anew with the shape
   assert.deepEqual([state.building, state.bodies[0].bounds.max], [true, [40, 25, 6]])
   const shape = await studio.shape('j1')
   assert.deepEqual([shape.bodies[0].bounds.max, shape.bodies[0].solid], [[8, 42, 6], true])
-  assert.deepEqual([studio.state().building, studio.state().bodies[0].bounds.max], [false, [8, 42, 6]])
+  const now = studio.view('j1').state
+  assert.deepEqual([now.building, now.bodies[0].bounds.max], [false, [8, 42, 6]])
   await studio.discard('j1')
 })
 

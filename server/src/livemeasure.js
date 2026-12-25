@@ -14,6 +14,7 @@ import { measureScan } from '../public/mesh/signed.js'
 import { readDeviationPly } from './deviation.js'
 import { readCloudPly } from './scancheck.js'
 import { stlCorners } from './verify.js'
+import { placed, pointed } from '../public/studio/rigid.js'
 
 export { SEARCH_MM, measureScan, nearestOn, signedDistance, triangleTree } from '../public/mesh/signed.js'
 
@@ -22,12 +23,15 @@ export { SEARCH_MM, measureScan, nearestOn, signedDistance, triangleTree } from 
  * (x, y, z, d as float32 each): scan, on the scan's points; reference, on the
  * part, at their feet. stl: its file; the scan's points from the kept part's
  * readings (deviation-scan.ply), their normals from scan-points.ply where it
- * holds the same points. Written to live-scan.bin and live-reference.bin in
+ * holds the same points; move: the scan moved since they were read (rigid.js). Written to live-scan.bin and live-reference.bin in
  * dir; returns { readings, measured }.
  */
-export function measureLive({ stl, jobDir, dir, max = 250000 }) {
+export function measureLive({ stl, jobDir, dir, move = null, max = 250000 }) {
   const scan = readDeviationPly(path.join(jobDir, 'deviation-scan.ply'))
   const normals = sameNormals(path.join(jobDir, 'scan-points.ply'), scan)
+  if (move) {
+    for (const [list, by] of [[scan.positions, placed], [normals, pointed]]) for (let i = 0; i < (list?.length ?? 0); i += 3) list.set(by(move, [list[i], list[i + 1], list[i + 2]]), i)
+  }
   const { values, feet } = measureScan(scan.positions, normals, stlCorners(fs.readFileSync(stl)))
   const step = Math.max(1, Math.ceil(scan.count / max))
   const onScan = new Float32Array(4 * Math.ceil(scan.count / step))

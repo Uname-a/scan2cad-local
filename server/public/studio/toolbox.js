@@ -15,9 +15,11 @@ import { saySizes } from '../lengths.js'
 import { tell } from '../say.js'
 import { ask, fail } from '../ui.js'
 import { alignForm } from './align.js'
+import { referenceForm } from './referenceform.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
+import { measureForm } from './measure.js'
 import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
@@ -86,6 +88,8 @@ const OWN = {
   fill: { form: fillForm, ok: mark('Keep'), wait: mark('Click an open edge first'), then: (r) => joinSteps(r.from, session.state.steps) },
   side: { form: sideForm, ok: mark('Keep'), wait: mark('Click the side to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
+  measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
+  reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },

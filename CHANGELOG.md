@@ -7,6 +7,25 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Modelled against a CAD part.** Studio's *On a CAD part or scan*, under
+  *Scan*, takes a STEP file, or another scan, as a reference that is no part of
+  what you build, and lays your scan on it: by best fit, by three or more pairs
+  of points clicked on both, or by three of its faces as datums. The box says
+  how much of the scan then lies within the tolerance.
+- **Each thing shown as you like it, and two views.** In Studio's *Objects* a
+  row's menu has *How it looks*: a colour and a see-through slider, a body
+  shaded with or without its edges or as edges alone, the scan as points, wire,
+  shaded smooth or flat, by region, by curvature or by deviation. *This alone*
+  hides all else until *All back*. *Two views* stand side by side and turn as
+  one, each with its own looks. *Views* keeps what is shown, and where from, by
+  a name; the window is as you left it when the part is opened again.
+- **Measured between any two things, and kept.** Studio's *Measure* takes any
+  two you click: a face, an edge, a corner, a fitted element, a point of the
+  scan. It gives the distance, the angle and the diameters, on the part and on
+  the scan side by side, the scan's with its ±. *Pin it* keeps a reading as a
+  tag in the view and a row under *Objects*: it is read again when the part
+  changes, and stands in the inspection PDF.
+
 - **Your own keys for Studio's tools.** Settings, 3D view gives any tool a
   letter, alone or with Shift; it stands in the tool's tip, in Studio's Keys and
   under Help, Keyboard, and an open Studio window has it as soon as it is saved.

@@ -130,6 +130,8 @@ export function regionSoup(ids) {
   return Float32Array.from(out)
 }
 
+/** The material the regions' colours are drawn with (looks.js), or null before they are drawn. */
+export const drawnWith = () => (now.list?.regions.length ? (mesh?.material ?? null) : null)
 /** Whether the triangles stand in the view, and alone. */
 const asking = () => wanted > 0
 let wanted = 0

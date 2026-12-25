@@ -21,6 +21,7 @@ import { call, emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
 import { takesOf } from './takes.js'
+import { described, dressed, plainView } from './wearing.js'
 
 let stage = null
 /** The scene (shell-stage.js), for what the rest here does not reach: fit, view, bounds, setCutaway, cutaway, faces, setMouseStyle, canvas, camera, scene, draw, onPage. null where the page has no graphics. */
@@ -53,8 +54,32 @@ export function redress() {
 
 // ---- what is shown
 
-/** The scan begins hidden: its points over the faces and over the colours hide both. It shows by its tick, in its own look, and while a point is asked for. */
-const shown = { scan: false, part: true, elements: true, hiddenElements: new Set(), sketches: new Set(), hiddenBodies: new Set() }
+/** One view, or two side by side (twoviews.js), and which is chosen; what is shown in that one. The scan shows by its tick, in its own look, and while a point is asked for. */
+let views = [plainView()]
+let chosen = 0
+let { shown } = views[0]
+export const viewsNow = () => ({ list: views, chosen })
+/** Other views, or another of them chosen; also what was changed in one drawn anew. */
+export function setViews(list, which) {
+  views = list
+  chosen = which
+  shown = views[which].shown
+  setLook(views[which].look)
+  layBodies()
+  drawElements()
+  drawSketches()
+  drawRims()
+  emit('shown')
+}
+/** What each view wants drawn otherwise than the stage has it (wear.js). */
+let plain = true
+function wear() {
+  const { bodies = [], elements = [] } = session.state ?? {}
+  const list = views.map((v) => described(v, { bodies, elements, faces: bodyFaces, there: stage?.faces().length ?? 0, sketches: [...sketches.values()] }))
+  const now = list.length === 1 && !list[0].styled.part && !list[0].styled.scan
+  if (stage && !(now && plain)) stage.setWear(list, chosen)
+  plain = now
+}
 /** The scan is shown because there is no part yet, not by its tick: hidden again with the first solid. */
 let scanAlone = false
 /** What is shown: { scan, part, elements } switches, and by id: hiddenElements, sketches (shown), hiddenBodies. */
@@ -126,7 +151,9 @@ function layBodies() {
     stage.setHiddenFaces(gone.flatMap((b) => of.get(b.id)))
   }
   const own = surface.shown()
-  stage.setVisible({ part: shown.part && !none && !surface.alone(), scan: !own && (shown.scan || asked?.kind === 'point'), elements: shown.elements || asked?.kind === 'element' })
+  if (asked?.own) stage.setVisible({ part: false, scan: asked.alone === 'scan', elements: false })
+  else stage.setVisible({ part: shown.part && !none && !surface.alone(), scan: !own && (shown.scan || asked?.kind === 'point'), elements: shown.elements || asked?.kind === 'element' })
+  wear()
 }
 
 /** The view seen by the sketch editor's camera, the scan in it (../sketchscan.js); null: as it was. */
@@ -140,7 +167,7 @@ export function seeThrough(cameraFor) {
 
 function drawElements() {
   const all = session.state?.elements ?? []
-  stage?.setElements(all.filter((e) => asked?.kind === 'element' || !shown.hiddenElements.has(e.id)), new Set(now?.type === 'element' ? (now.ids ?? [now.id]) : []))
+  stage?.setElements(all.filter((e) => asked?.kind === 'element' || !shown.hiddenElements.has(e.id)).map((e) => dressed(e, shown.style.element)), new Set(now?.type === 'element' ? (now.ids ?? [now.id]) : []))
 }
 
 // The sketches read whole, by id, and the state they were read in.
@@ -151,7 +178,7 @@ async function drawSketches() {
   if (!stage) return
   const mine = ++drawing
   const there = new Set((session.state?.features ?? []).filter((f) => f.kind === 'sketch').map((f) => f.id))
-  const want = [...new Set([...shown.sketches, ...(now?.type === 'sketch' ? [now.id] : [])])].filter((id) => there.has(id))
+  const want = [...new Set([...views.flatMap((v) => [...v.shown.sketches]), ...(now?.type === 'sketch' ? [now.id] : [])])].filter((id) => there.has(id))
   if (sketchesOf !== session.state?.seq) {
     sketches.clear()
     sketchesOf = session.state?.seq ?? -1
@@ -162,7 +189,7 @@ async function drawSketches() {
     if (mine !== drawing) return
     if (f) sketches.set(id, f)
   }
-  stage.setSketches(want.map((id) => sketches.get(id)), new Set(now?.type === 'sketch' ? [now.id] : []))
+  stage.setSketches(want.filter((id) => shown.sketches.has(id) || now?.id === id).map((id) => sketches.get(id)).map((f) => f && dressed(f, shown.style.sketch)), new Set(now?.type === 'sketch' ? [now.id] : []))
 }
 
 // The open edges of the part's surfaces (rims.js): what the engine said of them, of which bodies, and those drawn.
@@ -208,8 +235,10 @@ export const lookNow = () => look
 /** 'faces': the part by its faces; 'deviation': by how far the scan lies from it; 'scan': the scan alone. */
 export function setLook(next) {
   if (!['faces', 'deviation', 'scan'].includes(next)) return
-  look = next
+  look = views[chosen].look = next
   stage?.setLook(next)
+  wear()
+  emit('look')
   for (const b of document.querySelectorAll('#st-looks button')) b.setAttribute('aria-pressed', String(b.dataset.look === next))
   syncBar()
 }
@@ -344,7 +373,7 @@ function relight() {
       if (edges.has(edgeKey(p))) lit.edges.push(edges.get(edgeKey(p)))
     } else if (kind === 'point') lit.points.push(p.point)
   }
-  if (asked) for (const p of asked.got) p.region === undefined && add(asked.kind, p)
+  if (asked) for (const p of asked.got) p.region === undefined && add(p.type ?? asked.kind, p)
   else if (now?.type === 'feature') lit.faces = facesOf(now.id)
   else if (now?.type === 'body') lit.faces = pickedAll().flatMap((b) => bodyFaces().get(b.id) ?? [])
   else for (const p of pickedAll()) add(now.type, p)
@@ -362,6 +391,7 @@ const HINTS = {
   point: () => t('Click a point on the scan or the part'),
   element: () => t('Click a reference element'),
   region: () => t('Click a region of the scan'),
+  any: () => t('Click a face, an edge, a corner or a reference element'),
 }
 /**
  * Ask the person to pick in the view; the hint is shown until they do. Resolves with what was picked, a list of them when
@@ -371,10 +401,12 @@ const HINTS = {
  * kind 'point'   → { point: [x, y, z], on: 'scan' | 'part', normal: [x, y, z] | null }
  * kind 'element' → { id, name, kind }                                           // a fitted plane, cylinder, …
  * kind 'region'  → { id, name, kind }                                           // a region of the scan (regions.js pickRegions)
+ * kind 'any'     → { type, … as that type has it }                                // any one thing but a region; a point of the scan where no part lies
+ * own(e): what is under the pointer in place of all that, as under() gives it, the part away meanwhile; alone: 'scan' for that alone, else nothing of it (referenceform.js).
  * regions: a region of the scan does too where the scan has been cut into them: { region: its number, name, kind, at }.
  * Another pick asked for ends the one before it, with null.
  */
-export function pick(kind, { multiple = false, hint = '', regions = false } = {}) {
+export function pick(kind, { multiple = false, hint = '', regions = false, own = null, alone = null } = {}) {
   endPick(null)
   if (!stage || !HINTS[kind]) return Promise.resolve(null)
   // Faces and edges are the part's: shown to be picked.
@@ -383,7 +415,7 @@ export function pick(kind, { multiple = false, hint = '', regions = false } = {}
     if (!shown.part) setShown({ part: true })
   }
   return new Promise((resolve) => {
-    asked = { kind, multiple, regions, hint: hint || HINTS[kind](), got: [], resolve }
+    asked = { kind, multiple, regions, own, alone, hint: hint || HINTS[kind](), got: [], resolve }
     hot = null
     takes.begin(kind, regions)
     surface.want(regions)
@@ -439,7 +471,9 @@ const besideOf = () => {
 /** What a click there would take: { type, value, hot (what to light) }, or null. */
 function under(e) {
   const kind = asked?.kind
+  if (asked?.own) return asked.own(e)
   if (!kind) return nearest(e)
+  if (kind === 'any') return anything(e)
   const own = surface.shown() && (kind !== 'element' || asked.regions) ? surface.at(e) : null
   const region = asked.regions && own?.region && takes.may('region') ? { type: 'region', value: { region: own.region.id, name: own.region.name, kind: own.region.kind, at: own.at }, hot: {} } : null
   if (kind === 'element') {
@@ -488,22 +522,28 @@ const elementThere = (el) => {
   return value && { type: 'element', value, hot: {} }
 }
 
-/** With nothing asked for: the nearest thing of the kinds a click takes. */
-function nearest(e) {
+/** Any one thing, its type said with it; off the part, the scan's own point. */
+function anything(e) {
+  const got = nearest(e, 7) || (!stage.partAt(e) && scanThere(e, surface.shown() ? surface.at(e) : null))
+  return got ? { ...got, value: { type: got.type, ...got.value } } : null
+}
+const scanThere = (e, own) => {
+  const s = own ? { point: own.at, far: own.far } : stage.scanAt(e)
+  return s && { far: s.far, type: 'point', value: { point: s.point, on: 'scan', normal: null }, hot: { points: [s.point] } }
+}
+
+/** With nothing asked for: the nearest thing of the kinds a click takes; by: how near an edge a click takes it, px. */
+function nearest(e, by = EDGE_BY) {
   const { may } = takes
   const own = surface.shown() ? surface.at(e) : null
   const hit = surface.alone() ? null : stage.partAt(e)
   const region = own?.region && may('region') ? { type: 'region', value: own.region, hot: {} } : null
-  const point = () => {
-    const s = own ? { point: own.at, far: own.far } : stage.scanAt(e)
-    return s && { far: s.far, type: 'point', value: { point: s.point, on: 'scan', normal: null }, hot: { points: [s.point] } }
-  }
-  const scan = may('scan') && !region ? point() : null
+  const scan = may('scan') && !region ? scanThere(e, own) : null
   if (region && (!hit || own.far < hit.far)) return region
   if (scan && (!hit || scan.far < hit.far + besideOf())) return scan
   const corner = may('corner') && cornerThere(e, hit)
   if (corner) return corner
-  const edge = may('edge') ? anyEdge(e, EDGE_BY, hit) : null
+  const edge = may('edge') ? anyEdge(e, by, hit) : null
   // A sketch lies on the edges made from it, and is drawn over them.
   const sketch = may('sketch') ? stage.sketchAt(e, SKETCH_BY) : null
   const drawn = sketch && (!edge || sketch.off <= Math.max(3, edge.off + 1)) ? sketchThere(sketch) : null
@@ -519,8 +559,8 @@ function nearest(e) {
 
 /** All that lies under the pointer, one behind the other, as under() gives each: what a click there could take, whatever the bar lets through, or only what the pick asked for does. */
 export function lying(e) {
-  if (!stage) return []
-  const want = asked ? { face: ['face'], edge: ['edge'], element: ['element'], region: ['region'], point: [] }[asked.kind].concat(asked.regions ? ['region'] : []) : ['region', 'element', 'sketch', 'edge', 'face', 'body']
+  if (!stage || asked?.own) return []
+  const want = asked ? { face: ['face'], edge: ['edge'], element: ['element'], region: ['region'], point: [], any: ['edge', 'face', 'element'] }[asked.kind].concat(asked.regions ? ['region'] : []) : ['region', 'element', 'sketch', 'edge', 'face', 'body']
   const faces = stage.partThrough(e)
   const got = []
   if (want.includes('edge')) {
@@ -542,6 +582,7 @@ export function lying(e) {
     }
   }
   got.sort((a, b) => a.far - b.far)
+  if (asked?.kind === 'any') return got.map((g) => ({ ...g, value: { type: g.type, ...g.value } }))
   // Drawn over everything: first.
   if (want.includes('sketch')) got.unshift(...stage.sketchAt(e, SKETCH_BY, true)?.map(sketchThere).filter(Boolean) ?? [])
   return got

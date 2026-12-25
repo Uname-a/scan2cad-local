@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* What is laid over Studio's view and says how it is seen: the readings pinned to the part (pins.js) and the box that
+   makes one (measure.js), on style.css's tokens. */
+
+/* ---- Readings ---- */
+.st-pins { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.st-pins svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.st-pins path { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.pin-tag { position: absolute; left: 0; top: 0; display: grid; justify-items: start; gap: 0; padding: 2px 7px; border: 1px solid var(--accent); border-radius: 5px; background: var(--panel); color: var(--ink); font-size: var(--fs-xs); line-height: 1.35; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: auto; cursor: pointer; box-shadow: 0 1px 5px rgb(0 0 0 / .16); }
+.pin-tag[hidden] { display: none; }
+.pin-tag span { color: var(--dim); }
+.pin-tag.trying { border-style: dashed; pointer-events: none; }
+body.sk-through .st-pins { visibility: hidden; }
+.st-view.picking .pin-tag { pointer-events: none; }
+.ms-of > .dim { flex: 0 0 34px; }
+.ms-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ms-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ms-table :is(th, td) { padding: 3px 0 3px 8px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; vertical-align: top; }
+.ms-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.ms-table td { white-space: nowrap; }
+@media (forced-colors: active) { .st-pins path { stroke: CanvasText; } }
+
+/* ---- The reference: beside the scan, of its rank ---- */
+#st-objects > li:not(.st-head-row):has(> [data-key='ref-tick']) { padding-left: 0; }
+
+/* ---- Two views ---- */
+.st-view.two > .st-canvas { right: 50%; }
+.st-view.two > .st-half { left: 50%; right: 0; }
+.st-half { border-left: 1px solid var(--line); }
+.st-half canvas { position: absolute; inset: 0; }
+.st-half .st-over { pointer-events: none; }
+.st-view.two > .st-canvas.chosen { box-shadow: inset 0 0 0 2px var(--accent); }
+.st-view.two > .st-canvas.chosen::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); pointer-events: none; }
+.st-view.two > .st-pins { right: 50%; width: auto; }
+#st-which { font-weight: 400; }
+
+/* ---- One object's look ---- */
+.lk-box { position: fixed; z-index: 60; display: grid; gap: var(--s2); width: 250px; padding: var(--s3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / .2); font-size: var(--fs-s); }
+.lk-box h3 { margin: 0; font-size: var(--fs-s); overflow-wrap: anywhere; }
+.lk-line { display: flex; align-items: center; gap: var(--s2); }
+.lk-line[hidden] { display: none; }
+.lk-line label { flex: 0 0 76px; margin: 0; }
+.lk-line :is(select, input[type='range']) { flex: 1; min-width: 0; }
+.lk-line input[type='color'] { width: 40px; height: 26px; padding: 2px; }
+.lk-line input.usual { opacity: .45; }
+.lk-box p { margin: 0; }
+.lk-box p:empty { display: none; }

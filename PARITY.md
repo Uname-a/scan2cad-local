@@ -210,7 +210,7 @@ where a designer would have put it.
 | A first guess | Align Wizard (Pro): candidate coordinate systems from the regions, ranked, to choose from | Quick Align (2027), one step | `align_auto`; Check the axes (up, long side); a scan that lies a few degrees askew read and stood square (W44) | — |
 | By datums | Interactive Alignment, 3-2-1 (plane, vector, position) or X-Y-Z, each with a flip, a manipulator to drag | Align with primitives: a primary, a secondary and a third feature to the world; a manipulator | The engine's `align_datum` (plane, line, origin), by a form in Studio's All tools; in the main window the Axes tool lays the axes by a face picked to lie flat and a second for the front, and the part is then built again (W44) | A box in Studio with a live preview, a line and an origin too, nothing built again (X7) |
 | By symmetry | A mirror plane found from a first guess and the mesh | Symmetry Plane, with its own colour map and fine tuning; Show Mirrored Points, the mirrored copy shown live | `align_symmetry`; a symmetry plane constructed | In the same box, the halves' agreement shown (X7) |
-| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3) | Picked pairs, datums (X9, and `ROADMAP.md` B7) |
+| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3); from Studio by best fit, picked pairs or three datum faces (X9, built 24 December) | — |
 | Again later | Any time: the model moves with the scan | Any time | The run's frame follows a re-alignment; the features of a part in Studio do not move with it | X8 |
 | Several frames | Coordinate systems as objects; export in any | — | One frame, and "keep the scanner's coordinates" for the files | X8 |
 
@@ -373,7 +373,7 @@ for the deviation, it is on the screen.
 | Body against the scan | Accuracy Analyzer, a dock, live while a command previews: colours or vectors, a tolerance band, in-tolerance hidden | Live Deviation Analyzer: deviation shown during extrude, loft, round and shell, with pass or fail | A colour map with tolerance and range; the share within tolerance said after every change in Studio; a review that ranks the worst places; volume missing and extra; by feature | — (X29, built: a dock with a histogram, live while an extrude, a revolve or a round is dragged; the other tools when the drag rests) |
 | Sketch against the cut | Whiskers | Colours | Colours, and numbers per piece | — |
 | The body's own shape | Curvature, continuity along edges (contact, tangent, curvature), environment mapping, draft against a pull direction, torsion of curves, open ends of a sketch | Zebra, curvature, a draft analyser, straightness | A body check (slivers, steps, near-parallel faces, a STEP round trip) | Curvature, zebra, continuity, draft and undercut, wall thickness, on the body (X30) |
-| Measuring | Distance, angle, radius, between anything | The same | Distance, angle, radius by points; dimensions between fitted elements with limits, and their form and orientation (flatness, roundness, parallelism, coaxiality); a probe of the body | Between anything picked on scan or body, kept as tags (X31) |
+| Measuring | Distance, angle, radius, between anything | The same | Distance, angle, radius by points; dimensions between fitted elements with limits, and their form and orientation (flatness, roundness, parallelism, coaxiality); a probe of the body; between any two things picked on scan or part, both values side by side, pinned as a tag and in the PDF (X31, built 24 December) | — |
 | A report | Publish to PDF, screen captures; inspection is another product (Control X) | None found | An inspection PDF with the places numbered, sizes against standards, where each face comes from | — (and `ROADMAP.md` B7 for datums and limits) |
 
 In what it measures this app is ahead: neither program says "measured,
@@ -408,7 +408,7 @@ be changed.
 | Layout | Eleven tabs (Home, LiveCapture, Points, Polygons, Region, Alignment, Sketch, 3D Sketch, Model, Exact Surfacing); seven modes that swap the tools; a feature tree over a model tree; docks for display, properties, the analyzer, the colour bar, errors | Ten tabs with a Main tab in the order of the work (scan data, primitives, align, cross sections, surfacing, freeform, analysis, export); Objects over History; a tool's box over the view | QuickSurface's layout whole (`STUDIO.md`): ribbon with Main first, objects over history, the tool's box, the colour bar, the buttons for what is picked | Region, Align and Mesh tabs (X4, X7, X34) |
 | What a click takes | A selection filter bar (regions, faces, edges, bodies, sketches…), several selecting shapes, seen only or through | Brush, lasso, flood on the mesh; faces and edges on bodies | A face, an edge, a point on the scan, an element, a sketch by its lines, a corner, a body, a region, with buttons and a right-click menu for what it is (W49); a filter bar, a window by Shift + drag, a list of what lies under the pointer, an edge's chain and loop (X40); selecting on the scan (X3) | A lasso for faces and edges |
 | A tool's main number | Typed, and dragged by a handle | Dragged by a handle | Typed; dragged by a handle for an extrude's distance, a revolve's angle and a round's radius (W62: a light ghost follows the drag, the engine builds when it rests) | A handle for the other extrudes and a coil (`STUDIO.md` W78) |
-| What is shown | Each object's look and transparency; the mesh shaded, as regions, as curvature, as points | Transparency, the mesh's look | Ticks to show and hide; faces, deviation or scan; a cutaway with its face filled and hatched, dragged by a handle or set on a face (W43); a flat view (W51) | A look per object, the scan's looks, one thing alone, two views (X41) |
+| What is shown | Each object's look and transparency; the mesh shaded, as regions, as curvature, as points | Transparency, the mesh's look | Ticks to show and hide; faces, deviation or scan; a cutaway with its face filled and hatched, dragged by a handle or set on a face (W43); a flat view (W51); a look per object and the scan's looks, one thing alone, two views, views kept by name (X41, built 24 December) | — |
 | Mouse and keys | Its own mouse scheme with an overlay that shows it; documented keys (Ctrl+Space repeats the last command, Alt+1 to 7 the views, F5 to F9 the mesh's looks) | Its own; published nowhere in text | Mouse as this app, Fusion, SOLIDWORKS or FreeCAD; keys for Extrude, Hole, Measure, Move a face and Round, Enter for the last tool again (W63) | The two programs' own mouse schemes, keys you set (X42) |
 | Finding a tool | Menus and tabs | The ribbon | The ribbon, All tools, Ctrl+K | A page that says where each of their commands is here (X45) |
 | Size it holds | Very large meshes and clouds, scans kept on disk until wanted | "About 100 million triangles", by its maker | The cleanup page selects on a mesh of 4.36 million triangles (W42). Studio opens that mesh in 12 s (35 s before) and turns it at 144 frames a second, a plane at a click in under 0.8 s; one of 10 million opens in 20 s, a plane in 2.5 to 2.8 s; preparing a scan thins it to 400,000 triangles unless that setting is raised | X1 |
@@ -629,13 +629,21 @@ New:
   figure as before, and its STEP in a second frame lands on the scanner's
   coordinates.
 - **X9 · app · M · P2 · Aligned to a CAD part or another scan, from
-  Studio.** "Import a STEP" as a **reference**, not as bodies: the scan is
+  Studio: built 24 December.** "Import a STEP" as a **reference**, not as bodies: the scan is
   laid on it by best fit (`deviation_align`, there), by three or more pairs
   of points clicked on each, or by datums picked on its faces (the
   mechanism of `ROADMAP.md` B7). For the job both programs call "update the
   CAD to as built": you model against the old part and the scan at once.
   *Done when:* the M12's scan, turned and moved, is laid on its STEP by
-  three pairs within 0.05 mm of the best fit.
+  three pairs within 0.05 mm of the best fit. Seen: turned by some 50° and moved
+  by 86 mm, laid by three pairs clicked in the window it stands where the app's
+  best fit puts it, and 0.003 mm at the most from where the engine's
+  `deviation_align` does; by three faces 0.004 mm from the best fit. Under
+  Scan, *On a CAD part or scan* (server/src/studioref.js). The fit is the
+  app's own, for opening a reference on the engine begins its history anew and
+  Undo with it. Where a part is modelled already the reference moves to the
+  scan instead. Not there: a cutaway leaves the reference whole, and no tool
+  picks its faces to build on (*Import a STEP* brings it in as bodies for that).
 - **X10 · both · M · P1 · Reference geometry: the finders, and the last
   few methods: the app's half built 24 December, and four of the methods in
   the engine.** The engine constructs planes fourteen ways, lines seven and
@@ -1015,7 +1023,7 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   when:* on a made-up body with one tangent and one merely touching edge
   the two read as such, and a made-up cover with one undercut rib shows it
   red at its pull direction.
-- **X31 · app · M · P2 · Measured between anything, and kept.** Measure in
+- **X31 · app · M · P2 · Measured between anything, and kept: built 24 December.** Measure in
   Studio takes any two picked things (a point on the scan, a fitted
   element, a face, an edge, a corner, an axis) and gives the distance, the
   angle, the radius, with the scan's value and the body's side by side
@@ -1023,7 +1031,14 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   leader, listed under Objects, updated when the part changes, printed in
   the inspection PDF. *Done when:* a pinned reading, a bore to an edge with the scan's value
   beside the body's, follows a change of the plate's length and is in the
-  PDF.
+  PDF. Seen on the bench plate: its bore's rim to its end edge, 40.000 mm on
+  the part and 40.000 ± 0.002 on the scan; the plate 5 mm longer that way,
+  45.000 beside the scan's 40.000, said as read before the face was moved off
+  the scan; both in the PDF. The scan's value is of the same faces fitted to its
+  points, with its ± by the rule of a dimension's (Y94); a place of the scan
+  clicked is one point and has none. Not there: a face, an edge or a corner
+  is picked on the part, so on a scan without one it is fitted elements and
+  points that are measured.
 
 Already listed: **`ROADMAP.md` B7** (inspection by datums and limits) and
 **D8** (a drawing of the part).
@@ -1142,7 +1157,7 @@ the last tool again), **W49** (a right-click menu), **W51** (a flat view),
   **loop**, a face to **every face of its feature**. *Done when:* twelve
   edges of the bracket are picked for one round by one loop pick and one
   window, and a region under a body is picked without hiding the body.
-- **X41 · app · M · P2 · What is shown, per object.** In Objects, each row:
+- **X41 · app · M · P2 · What is shown, per object: built 24 December.** In Objects, each row:
   an eye, a colour, a see-through slider, and for the scan its look:
   shaded smooth, shaded flat, points, wire, by region, by curvature, by
   deviation. Bodies: shaded, with edges, edges alone, see-through.
@@ -1151,7 +1166,14 @@ the last tool again), **W49** (a right-click menu), **W51** (a flat view),
   part (the main window has this for two versions or two runs, W57; Studio
   has not). **Views kept by name** with the part. *Done when:* the cap is
   worked with the scan by curvature at left and the network over a faint
-  scan at right, and the layout is there when the part is opened again.
+  scan at right, and the layout is there when the part is opened again. Seen
+  on the cap: its scan by curvature at left, one patch of a network over the
+  scan at 80 % see-through at right, turned from the right, and all of it
+  back when the part was opened again. Studio draws an open surface by its
+  rim alone, so that patch is its outline there; a closed body is drawn whole.
+  The looks and *This alone* are in each row's menu, beside its tick; views
+  kept by a name stand under *Views*. Not there: the handles of a tool stand
+  in the left view only.
 - **X42 · app · S · P2 · The mouse and keys you already know.** Settings ›
   3D view has this app's, Fusion's, SOLIDWORKS' and FreeCAD's mouse, and
   Studio has keys for five tools and Enter for the last one again (W63),

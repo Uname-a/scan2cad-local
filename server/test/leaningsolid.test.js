@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildLeaning, buildOutlines, followed, goesOn, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, pullOf, standOnRoof, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
+
+const square = (h, [u, v] = [0, 0]) => {
+  const out = []
+  for (const [a, b] of [[[-h, -h], [h, -h]], [[h, -h], [h, h]], [[h, h], [-h, h]], [[-h, h], [-h, -h]]]) for (let k = 0; k < 10; k++) out.push([u + a[0] + ((b[0] - a[0]) * k) / 10, v + a[1] + ((b[1] - a[1]) * k) / 10])
+  return out
+}
+const lean = (deg, dz) => dz * Math.tan((deg * Math.PI) / 180)
+
+test('the height a slab is cut at: clear of the rounds at its ends, its middle where nothing is clear', () => {
+  // 16 mm in 16 bins, a 1 mm round at the foot, 3 mm of rounds at the top.
+  const counts = [90, 2, 1, 0, 2, 1, 3, 0, 1, 2, 0, 1, 2, 60, 80, 95]
+  assert.deepEqual(straightBand(counts, 0, 16), [1, 13])
+  assert.deepEqual(straightBand(null, 0, 16), [4, 12])
+  assert.deepEqual(straightBand([], 4, 8), [5, 7])
+})
+
+test('the outlines of a cut: what lies in what, specks and open chains left out', () => {
+  const o = outlinesOf([
+    { index: 0, closed: true, points: square(20) },
+    { index: 1, closed: true, points: square(8, [5, 0]) },
+    { index: 2, closed: true, points: square(3, [5, 0]) },
+    { index: 3, closed: true, points: square(0.5, [-15, 0]) },
+    { index: 4, closed: false, points: square(30) },
+  ])
+  assert.deepEqual(o.map((x) => [x.index, x.depth, Math.round(x.area)]), [[0, 0, 1600], [1, 1, 256], [2, 2, 36]])
+  assert.ok(Math.abs(o[1].middle[0] - 5) < 1e-6)
+})
+
+test('an outline goes on up the part by its walls’ lean, a solid drawing in and a hollow opening', () => {
+  const [a] = outlinesOf([{ index: 0, closed: true, points: square(20) }])
+  const at = (h, depth = 0) => ({ ...outlinesOf([{ index: 0, closed: true, points: square(h) }])[0], depth })
+  assert.ok(goesOn(a, at(20 - lean(2, 8)), 8, 2))
+  assert.ok(!goesOn(a, at(19), 8, 2), 'a step of 0.7 mm is another outline')
+  assert.ok(goesOn({ ...a, depth: 1 }, at(20 + lean(2, 8), 1), 8, -2))
+  assert.ok(!goesOn(a, at(20 - lean(2, 8), 1), 8, 2), 'a hollow is not the solid round it')
+})
+
+/** Three slabs: a 14 mm base with a hollow in its upper 8 mm, a boss on it. */
+const slabs = () => [
+  { lo: 0, hi: 6, cut: 3, band: [1, 5], outlines: outlinesOf([{ index: 0, closed: true, points: square(20) }]) },
+  { lo: 6, hi: 14, cut: 10, band: [7, 13], outlines: outlinesOf([{ index: 0, closed: true, points: square(20 - lean(2, 7)) }, { index: 1, closed: true, points: square(5, [10, 0]) }]) },
+  { lo: 14, hi: 22, cut: 18, band: [15, 21], outlines: outlinesOf([{ index: 0, closed: true, points: square(4, [-10, 0]) }]) },
+]
+
+test('each outline followed over its whole height and cut where it runs straight the furthest', () => {
+  const f = followed(slabs(), () => 2)
+  assert.deepEqual(f.map((c) => [c.depth, c.lo, c.hi, c.cut, c.slab]), [[0, 0, 14, 10, 1], [1, 6, 14, 10, 1], [0, 14, 22, 18, 2]])
+})
+
+test('the pull: the axis most of whose walls lean, none where they stand upright', async () => {
+  const wall = (draftDeg, area = 200) => ({ draftDeg, area })
+  const read = (z) => async (pull) => (pull[2] ? z : [wall(0.02), wall(0.05), wall(2, 30), wall(40)])
+  const leaning = [wall(2.02), wall(1.98), wall(2.1), wall(0.1, 100)]
+  assert.equal((await pullOf(read(leaning))).i, 2)
+  assert.equal(await pullOf(read([wall(0.02), wall(0.03), wall(2.1), wall(0.1)])), null)
+  assert.equal(await pullOf(async () => null), null)
+})
+
+const side = (k, x, y) => ({ index: k, fingerprint: `f${k}`, kind: 'plane', normal: [x, y, 0], centroid: [x * 20, y * 20, 5], area: 400 })
+const sides = [side(0, 1, 0), side(1, -1, 0), side(2, 0, 1), side(3, 0, -1)]
+const top = { index: 9, kind: 'plane', normal: [0, 0, 1], centroid: [0, 0, 10], area: 1600 }
+
+/** A scan of a drafted square block 40 wide at its foot, 10 high, turned inside out where it is a hollow; each point off by the noise, its normal bent by it. */
+function scanOf({ deg, noise = 0, hollow = false, round = false }) {
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * noise
+  const [positions, normals] = [[], []]
+  for (let h = 0.25; h < 10; h += 0.5)
+    for (let t = -19.75; t < 20; t += 0.5)
+      for (const k of [0, 1, 2, 3]) {
+        const [c, s] = round ? [Math.cos((t + 20 * k) / 12.7), Math.sin((t + 20 * k) / 12.7)] : [[1, 0], [0, 1], [-1, 0], [0, -1]][k]
+        const d = 20 + (hollow ? 1 : -1) * lean(deg, h) + rnd()
+        const along = round ? 0 : t
+        positions.push(d * c - along * s, d * s + along * c, h)
+        const n = [c + 3 * rnd(), s + 3 * rnd(), Math.abs(3 * rnd())]
+        const len = Math.hypot(...n) * (hollow ? -1 : 1)
+        normals.push(n[0] / len, n[1] / len, n[2] / len)
+      }
+  return { count: positions.length / 3, positions, normals }
+}
+
+test('a wall’s lean by where its points lie, whatever noise does to the way they face', () => {
+  const walls = wallsOf([...sides, top], 2, 10)
+  assert.equal(walls.length, 4, 'the ends of the body are no walls')
+  assert.deepEqual(walls[0].wall.plane, { at: [20, 0], normal: [1, 0], half: 20 })
+  // Drawn at 5 mm up, where the sides stand 20 - tan(2°)·5 out.
+  const at = (h, deg) => walls.map(({ wall: { plane } }) => ({ plane: { ...plane, at: plane.at.map((v) => (v / 20) * (20 - lean(deg, h))) } }))
+  for (const noise of [0, 0.05, 0.1]) for (const l of wallLeans(scanOf({ deg: 2, noise }), 2, at(5, 2), { lo: 1, hi: 9, cut: 5 })) assert.ok(Math.abs(l.deg - 2) < 0.1, `${l.deg} at ${noise}`)
+  for (const l of wallLeans(scanOf({ deg: 2, noise: 0.05, hollow: true }), 2, at(5, -2), { lo: 1, hi: 9, cut: 5, hollow: true })) assert.ok(Math.abs(l.deg + 2) < 0.1, `${l.deg}: a hollow opens`)
+  assert.deepEqual(wallLeans(scanOf({ deg: 2, hollow: true }), 2, at(5, -2), { lo: 1, hi: 9, cut: 5 }), [null, null, null, null], 'the skin of a hollow is not the solid’s')
+  assert.deepEqual(wallLeans(null, 2, at(5, 2), { lo: 1, hi: 9, cut: 5 }), [null, null, null, null])
+})
+
+test('a round wall’s lean, whole and a part of one; an outline’s, all its walls together', () => {
+  const r = 20 - lean(3, 5)
+  const face = (area, centroid) => ({ index: 0, kind: 'cylinder', side: 'boss', radius: r, center: [0, 0, 5], centroid, area })
+  const cloud = scanOf({ deg: 3, noise: 0.05, round: true })
+  for (const f of [face(2 * Math.PI * r * 10, [0, 0, 5]), face((Math.PI / 2) * r * 10, [15, 0, 5])]) {
+    const [l] = wallLeans(cloud, 2, wallsOf([f], 2, 10).map((w) => w.wall), { lo: 1, hi: 9, cut: 5 })
+    assert.ok(Math.abs(l.deg - 3) < 0.1, `${l.deg}`)
+  }
+  const points = square(20 - lean(2, 5))
+  for (const ps of [points, [...points].reverse()]) {
+    const [l] = outlineLeans(scanOf({ deg: 2, noise: 0.05 }), 2, [{ points: ps, cut: 5, lo: 1, hi: 9, hollow: false }])
+    assert.ok(Math.abs(l.deg - 2) < 0.1, `${l.deg}`)
+  }
+  assert.equal(leanOf([[0, 0], [1, 0]]), null, 'too few to say')
+})
+
+test('the walls’ lean: one number for those alike, another for those that are not, a corner as the most', () => {
+  const corner = { index: 4, fingerprint: 'f4', kind: 'cylinder', side: 'boss', radius: 1, center: [19, 19, 5], centroid: [19.6, 19.6, 5], area: 15 }
+  const say = (...degs) => degs.map((deg) => ({ deg, sigmaDeg: 0.02, n: 400 }))
+  const one = leansOf(wallsOf([...sides, corner], 2, 10), say(1.92, 1.97, 2.02, 2.08, 5))
+  assert.deepEqual(one.groups.map((g) => [g.deg, g.faces.length]), [[2, 5]])
+  const two = leansOf(wallsOf(sides, 2, 10), say(2, 2.05, 5, 0.03))
+  assert.deepEqual(two.groups.map((g) => [g.deg, g.faces.map((f) => f.index)]), [[2, [0, 1]], [5, [2]]], 'the upright one is left upright')
+  assert.equal(leansOf(wallsOf(sides, 2, 10), say(0.05, 0.05, 0.05, 0.05)), null)
+  assert.equal(leansOf(wallsOf(sides, 2, 10), [null, null, null, null]), null)
+})
+
+/** An engine that says yes, and a scan of the three slabs above; fail: the name of a feature it refuses. */
+function stand({ fail = null } = {}) {
+  const added = []
+  const removed = []
+  let live = []
+  const cuts = slabs()
+  const tryCall = async (name, args) => {
+    if (name === 'section_cut') return { json: { section: { id: cuts.findIndex((s) => Math.abs(s.cut - args.offset) < 0.6) + 1 } } }
+    if (name === 'section_get') return { json: { chains: cuts[args.section - 1].outlines.map((o) => ({ index: o.index, closed: true, world: o.points.map(([u, v]) => [u, v, 0]) })) } }
+    if (name === 'reverse_feature_add') {
+      if (args.feature.name === fail) return null
+      added.push(args.feature)
+      live.push(args.feature.name)
+      return { json: { id: added.length, status: 'ok' } }
+    }
+    if (name === 'reverse_feature_remove') return (removed.push(args.feature), (live = live.filter((n) => n !== args.feature)), { json: {} })
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ faceList: sides }] } }
+    if (name === 'scan_draft') return { json: { patches: args.pull[2] ? sides.map(() => ({ draftDeg: 2, area: 200 })) : [] } }
+    if (name === 'reverse_body_fillet_read') return { json: { edges: [] } }
+    if (name === 'history_checkpoint') return { json: { checkpoint: [...live] } }
+    if (name === 'history_restore') return ((live = [...args.checkpoint]), { json: {} })
+    return { json: {} }
+  }
+  const scan = { axisLevels: async (i, lo, hi) => ({ slabs: cuts.filter((s) => s.lo >= lo - 0.1 && s.hi <= hi + 0.1).map(({ lo: a, hi: b }) => ({ lo: a, hi: b })) }), leanBins: async () => null, wallLeans: async (i, walls, { hollow }) => walls.map(() => ({ deg: hollow ? -2 : 2, sigmaDeg: 0.01, n: 500 })), outlineLeans: async (i, outlines) => outlines.map((o) => ({ deg: o.hollow ? -2 : 2 })) }
+  const sketches = []
+  const fitProfile = async (name, id, opts) => (sketches.push([name, id, opts.chains]), live.push(name), { regions: [{ area: 100 }], frame: { origin: [0, 0, cuts[id - 1].cut], normal: [0, 0, 1] } })
+  return { added, removed, sketches, tryCall, scan, fitProfile, live: () => live }
+}
+const ends = [{ lo: -20, hi: 20 }, { lo: -20, hi: 20 }, { lo: 0, hi: 22 }]
+
+test('a solid moulded part: each outline over its whole height, drafted, the bosses joined and the hollows cut', async () => {
+  const s = stand()
+  const m = await buildLeaning({ ...s, ends, body: 'Body moulded' })
+  assert.deepEqual(s.sketches, [['Sketch base', 2, [0]], ['Sketch hollow', 2, [1]], ['Sketch boss', 3, [0]]])
+  assert.deepEqual(s.added.map((f) => [f.kind, f.name]), [['extrude', 'Body moulded'], ['draft', 'Draft base'], ['extrude', 'Hollow'], ['draft', 'Draft hollow'], ['extrude', 'Boss'], ['draft', 'Draft boss'], ['boolean', 'Bosses joined'], ['boolean', 'Hollows cut']])
+  const by = (n) => s.added.find((f) => f.name === n)
+  assert.deepEqual([by('Body moulded').extent.from, by('Body moulded').extent.to], [-10, 4])
+  assert.deepEqual([by('Hollow').extent.from, by('Hollow').extent.to], [-4, 5], 'from its floor to past its mouth')
+  assert.deepEqual([by('Bosses joined').op, by('Hollows cut').op], ['join', 'cut'])
+  assert.deepEqual([by('Draft base').neutral.point, by('Draft base').angleDeg], [[0, 0, 10], 2])
+  assert.equal(leaningWords(m), 'pulled along Z, drafted 2°: a base, 1 boss, 1 hollow')
+  assert.deepEqual(s.removed, [])
+})
+
+test('its numbers: one draft for all the walls drawn at one angle, the levels, the hollow past its mouth', async () => {
+  const m = await buildLeaning({ ...stand(), ends, body: 'Body moulded' })
+  const p = leaningParameters(m)
+  assert.deepEqual(p.parameters.map((x) => [x.name, x.expression, x.kind]), [['z_level_1', '0', undefined], ['z_level_2', '6', undefined], ['z_level_3', '14', undefined], ['z_level_4', '22', undefined], ['draft', '2', 'angle']])
+  const of = (n) => p.updates.find((u) => u.feature === n).set.exprs
+  assert.deepEqual(of('Body moulded'), { 'extent.from': 'z_level_1 - 10', 'extent.to': 'z_level_3 - 10' })
+  assert.deepEqual(of('Hollow'), { 'extent.from': 'z_level_2 - 10', 'extent.to': 'z_level_3 + 1 - 10' })
+  assert.deepEqual(of('Draft boss'), { angleDeg: 'draft' })
+  const two = leaningParameters({ i: 2, items: [{ feature: 'A', lo: 0, hi: 5, o: -2, sg: -1, past: [0, 0], drafts: [{ feature: 'Draft A', deg: [2, -5] }] }] })
+  assert.deepEqual(two.updates.map((u) => u.set.exprs), [{ 'extent.from': '(-2) - (z_level_2)', 'extent.to': '(-2) - (z_level_1)' }, { angleDeg: 'draft_1', 'groups.0.angleDeg': '-draft_2' }])
+})
+
+test('what will not build leaves nothing behind', async () => {
+  for (const fail of ['Draft hollow', 'Boss', 'Hollows cut']) {
+    const s = stand({ fail })
+    assert.equal(await buildLeaning({ ...s, ends, body: 'Body moulded' }), null, fail)
+    assert.deepEqual(s.live(), [], fail)
+  }
+})
+
+test('an outline the scan leaves open is none to follow', async () => {
+  const s = stand()
+  const tryCall = async (name, args) => (name === 'section_get' ? { json: { chains: [{ index: 0, closed: false, world: [[0, 0, 0]] }] } } : s.tryCall(name, args))
+  assert.equal(await buildOutlines({ ...s, tryCall, i: 2, lo: 0, hi: 22, body: 'B' }), null)
+  assert.deepEqual(s.added, [])
+})
+
+test('what stands on a cover’s roof: joined to it, and taken back where the part fits no better', async () => {
+  const s = stand()
+  const on = (score) => standOnRoof({ ...s, i: 2, roofAt: 14, endAt: 22, body: 'Body shell', withinT: 96, score: async () => score })
+  const kept = await on(99)
+  assert.deepEqual(kept.features, ['Sketch boss', 'Boss', 'Draft boss', 'Bosses joined'])
+  assert.deepEqual([s.added.at(-1).body, s.added.at(-1).tool], ['Body shell', 'Boss'])
+  assert.equal(kept.withinT, 99)
+  const had = [...s.live()]
+  assert.equal(await on(96), null)
+  assert.deepEqual(s.live(), had)
+  assert.equal(await standOnRoof({ ...s, i: 2, roofAt: 21.8, endAt: 22, body: 'Body shell', withinT: 96, score: async () => 99 }), null, 'a roof’s scatter is nothing standing on it')
+})

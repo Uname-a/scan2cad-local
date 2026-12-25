@@ -42,7 +42,7 @@ const n = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.
  * printed both (AUDIT-2026-11-30 R5). Built so, those lines say walls.
  */
 export function builtMoulded(r) {
-  if (r?.profile?.moulded) return true
+  if (r?.profile?.moulded || r?.profile?.leaning) return true
   const a = String(r?.agent?.finish?.archetype ?? '')
   return !/sheet/i.test(a) && /\bmou?ld|\binjection|\bcast(ing)?\b|\bdie-cast/i.test(a)
 }
@@ -244,8 +244,10 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
       L.push(`Moulded: made as ${b.length} boxes joined, drafted as their walls lean and rounded, each hollowed from its open end (${b.map((x) => `a ${n(x.wall, 2)} mm wall, open along ${x.open > 0 ? '+' : '−'}${x.axis.toUpperCase()}`).join('; ')}), its inside drafted by itself. A wall the scan shows on one side is taken as thick as the others.`)
     } else if (r.profile.moulded) {
       const m = r.profile.moulded
-      L.push(`Moulded: made as its outside${m.draftDeg ? `, its walls drafted ${m.draftDeg}°` : ''}${m.roof === 'freeform' ? ', its roof a surface fitted to the scan' : ''}, hollowed to a ${n(m.wall, 2)} mm wall from its ${m.open < 0 ? 'low' : 'high'} end along ${m.axis.toUpperCase()}${m.ribs ? `, with ${m.ribs} rib${m.ribs === 1 ? '' : 's'} inside` : ''}${m.bosses ? `${m.ribs ? ' and' : ', with'} ${m.bosses} boss${m.bosses === 1 ? '' : 'es'}${m.ribs ? '' : ' inside'}` : ''}. The wall is read between the inside and the outside where the scan shows both; where it shows one, the same wall is taken.`)
+      L.push(`Moulded: made as its outside${m.draftDeg ? `, its walls drafted ${m.draftDeg}°` : ''}${m.roof === 'freeform' ? ', its roof a surface fitted to the scan' : ''}, hollowed to a ${n(m.wall, 2)} mm wall from its ${m.open < 0 ? 'low' : 'high'} end along ${m.axis.toUpperCase()}${m.ribs ? `, with ${m.ribs} rib${m.ribs === 1 ? '' : 's'} inside` : ''}${m.bosses ? `${m.ribs ? ' and' : ', with'} ${m.bosses} boss${m.bosses === 1 ? '' : 'es'}${m.ribs ? '' : ' inside'}` : ''}${m.standing ? `; ${m.standing === 1 ? 'what stands' : `the ${m.standing} outlines standing`} on its roof drawn and drafted by ${m.standing === 1 ? 'itself' : 'themselves'} and joined to it` : ''}. The wall is read between the inside and the outside where the scan shows both; where it shows one, the same wall is taken.`)
     }
+    // A solid moulded part, each outline over its own height (leaningsolid.js).
+    if (r.profile.leaning) L.push(`Moulded, a solid: ${r.profile.leaning.words}. Each outline is read where its walls run straight, clear of the rounds along its edges, drawn with sharp corners, stood up over its own height, drafted, and the edges rounded last: the drafts, the rounds and the levels are each a number to change.`)
     // A freeform part laid out in surfaces over the whole scan (details.js surfaceBody).
     if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} cells` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
     const dm = r.profile.dimensions

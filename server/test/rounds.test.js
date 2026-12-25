@@ -176,6 +176,21 @@ test('a corner’s arc is told by the two lines running tangent into it', () => 
   for (const o of [{ sweep: Math.PI }, { construction: true }, { projected: true }]) assert.deepEqual(cornerArcs(with2(o)), [])
 })
 
+test('a corner goes on across a sliver of a line a noisy scan left beside its arc, where one is allowed', async () => {
+  // The arc stops 12° short, and 0.4 mm of line leads on to the wall.
+  const end = [8 + 2 * Math.cos(-0.21), 2 + 2 * Math.sin(-0.21)]
+  const noisy = {
+    entities: [SKETCH.entities[0], { ...SKETCH.entities[1], sweep: Math.PI / 2 - 0.21 }, { ...SKETCH.entities[2] }, { id: 11, kind: 'line', a: end, b: [10, 2] }],
+    constraints: [SKETCH.constraints[0], { id: 12, kind: 'coincident', p: { entity: 11, at: 'a' }, q: { entity: 2, at: 'b' } }, { id: 13, kind: 'coincident', p: { entity: 11, at: 'b' }, q: { entity: 3, at: 'a' } }],
+  }
+  const [c] = cornerArcs(noisy, { stub: 0.5 })
+  assert.deepEqual(c, { arc: 2, r: 2, ends: [{ entity: 1, at: 'b' }, { entity: 3, at: 'a' }], stubs: [11] })
+  assert.ok(!cornerArcs(noisy, { stub: 0.3 }).some((x) => x.stubs), 'a longer one is a side of its own')
+  const ops = []
+  await sharpen(async (tool, args) => (ops.push(args), { json: {} }), 'S', [c])
+  assert.deepEqual(ops[0].remove, { pieces: [2, 11] })
+})
+
 test('sharpened each on its own: one the sketch refuses leaves the others', async () => {
   const ops = []
   const tryCall = async (tool, a) => (ops.push(a), a.remove.pieces[0] === 2 ? { json: {} } : null)

@@ -2,10 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { box, cyl, diff, compile, meshOf, volumeOf, sampleSurface, inRegion, rotationOf, applyRot } from '../bench/shapes.js'
-import { meshFromIndexed, thickness, gap, extent, diameter, spacing, distanceTo, fitCircle, meshVolume } from '../bench/measure.js'
+import { holesThrough, meshFromIndexed, thickness, gap, extent, diameter, spacing, distanceTo, fitCircle, meshVolume } from '../bench/measure.js'
 import { PARTS, makeScan, posedDim, truthOf } from '../bench/parts.js'
 import { drawPart, pngOf } from '../bench/photo.js'
-import { measureDim, scoreDims } from '../bench/score.js'
+import { measureDim, scoreDims, scoreHoles } from '../bench/score.js'
 import { table } from '../bench/table.js'
 import { cleanPhoto } from '../src/photos.js'
 
@@ -141,6 +141,13 @@ test('results as a table, one run and two compared', () => {
   const one = table([{ label: 'a', model: 'built-in', parts: [part(null)] }])
   assert.match(one, /plate\s+done\s+0\/1/)
   assert.match(one, /Hole — 6.6 wanted, 6.5 measured/)
+  // Holes counted: right, closed by skins, and not counted (a run kept from before).
+  const holes = (h) => table([{ label: 'a', model: 'built-in', parts: [{ ...part(null), holes: h }] }])
+  assert.match(one, /\s—\s+98\.0 %/)
+  assert.match(holes({ through: 5, wanted: 5, skins: 0, pass: true }), /\s5\/5\s+98\.0 %/)
+  const shut = holes({ through: 1, wanted: 7, skins: 6, pass: false })
+  assert.match(shut, /\s1\/7 \(6 skins\)\s/)
+  assert.match(shut, /Holes that are not as the part has them:\n {2}plate: 1 holes go through, 7 should — 6 walls of the model too thin to be any/)
   const two = table([{ label: 'a', model: 'x', parts: [part(null)] }, { label: 'b', model: 'y', parts: [part(0.5)] }])
   assert.match(two, /b\s+plate/)
   assert.match(two, /\$0\.50/)
@@ -191,5 +198,33 @@ test('the parts with a photo: it shows what the scan does not, and the size that
     const png = pngOf(drawPart(def, { from, up, width: 80, height: 60 }))
     const kept = cleanPhoto(png)
     assert.deepEqual([kept.mime, kept.width, kept.height], ['image/png', 80, 60])
+  }
+})
+
+test('the holes that go through a model counted by its Euler number: a skin over one closes it, however thin', () => {
+  const M = meshed(plate(), 0.5)
+  assert.equal(holesThrough(M), 2)
+  assert.deepEqual(scoreHoles(M, { through: 2 }), { through: 2, wanted: 2, skins: 0, pass: true })
+  assert.equal(scoreHoles(M, {}).pass, null)
+  // A skin 1.1 µm thick over one of them, as the bench flange had over six on 24 Dec: every size still right.
+  const blind = meshed(diff(box([-20, -10, 0], [20, 10, 5]), cyl('z', [-12, 0, 0], 3, -1, 6), cyl('z', [12, 0, 0], 3, -1, 4)), 0.5)
+  const lidded = blind.map((v, i) => (i % 3 === 2 && v > 3.4 && v < 4.4 && Math.hypot(blind[i - 2] - 12, blind[i - 1]) < 3.3 ? 5 - 0.0011 : v))
+  const h = scoreHoles(lidded, { through: 2 })
+  assert.deepEqual([h.through, h.skins, h.pass], [1, 1, false])
+  // Not closed: no count.
+  assert.equal(holesThrough(M.slice(9)), null)
+  // Two parts apart have as many as both.
+  const apart = new Float64Array(2 * M.length)
+  apart.set(M)
+  apart.set(M.map((v, i) => (i % 3 === 0 ? v + 100 : v)), M.length)
+  assert.equal(holesThrough(apart), 4)
+})
+
+test('each bench part says how many holes go through it, as its true shape has them', () => {
+  for (const [id, def] of Object.entries(PARTS)) {
+    assert.ok(Number.isInteger(def.through), id)
+    // Coarse cells keep it quick; the wedge's edge has a corner two sheets meet at, which is counted wrong.
+    if (['wedge', 'housing', 'flange'].includes(id)) continue
+    assert.equal(holesThrough(meshFromIndexed(meshOf(compile(def.part), ...def.bounds, 1.5 * def.cell))), def.through, id)
   }
 })

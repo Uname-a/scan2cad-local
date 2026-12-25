@@ -2,7 +2,8 @@
 // The synthetic reference parts: each a true shape in millimetres, the
 // sizes a drawing would give it, and how its scan was made — the noise, the
 // marker dots stuck on it, what the scanner could not see, a piece broken
-// off, and where it sat in the scanner's coordinates.
+// off, and where it sat in the scanner's coordinates. `through`: how many
+// holes go through it, as its Euler number has them (measure.js holesThrough).
 //
 // Sizes are measured on a model (measure.js) along a line or in a plane
 // through a point on the part: `thickness` — the solid's length along `dir`
@@ -78,6 +79,7 @@ const lump = (() => {
 export const PARTS = {
   plate: {
     title: 'Plate with four holes and a bore',
+    through: 5,
     why: 'A machined plate: flat faces, through holes, a bore; marker dots on top, the underside unseen (it sat on the table).',
     part: diff(
       box([-40, -25, 0], [40, 25, 6]),
@@ -111,6 +113,7 @@ export const PARTS = {
 
   bracket: {
     title: 'Bent sheet bracket',
+    through: 4,
     why: 'Sheet metal: a 3 mm gauge folded to an L, a pair of holes in each leg; the underside unseen.',
     part: diff(
       union(box([0, 0, 0], [50, 40, 3]), box([0, 0, 0], [50, 3, 30])),
@@ -138,6 +141,7 @@ export const PARTS = {
 
   shaft: {
     title: 'Stepped shaft with a cross hole',
+    through: 1,
     why: 'A turned part, three diameters and a cross hole; scanned standing on its wide end (unseen), given as a point cloud.',
     part: diff(
       union(cyl('z', [0, 0, 0], 10, 0, 15), cyl('z', [0, 0, 0], 6, 14, 40), cyl('z', [0, 0, 0], 4, 39, 50)),
@@ -162,6 +166,7 @@ export const PARTS = {
 
   flange: {
     title: 'Flange with a boss and a bolt circle',
+    through: 7,
     why: 'A disc and boss with a deep bore — its middle too deep to scan — and six bolt holes on a 46 mm circle.',
     part: diff(
       union(cyl('z', [0, 0, 0], 30, 0, 8), cyl('z', [0, 0, 0], 15, 7, 20)),
@@ -195,6 +200,7 @@ export const PARTS = {
 
   link: {
     title: 'Link with one end broken off',
+    through: 3,
     why: 'A symmetric link, one eye snapped off along a rough break: run as a broken part, rebuilt whole by its mirror.',
     part: diff(
       union(box([-22, -12, 0], [22, 12, 5]), cyl('z', [-22, 0, 0], 12, 0, 5), cyl('z', [22, 0, 0], 12, 0, 5)),
@@ -222,6 +228,7 @@ export const PARTS = {
 
   hexes: {
     title: 'Plate with a leaning hex boss and a leaning hex socket',
+    through: 0,
     why: 'A hexagon standing 13 across and one let in 8 across, both leaning 25°, so that no profile along the part\'s axes makes them: only their faces do (SCANRULER-0.15.md SR7).',
     part: diff(union(box([-35, -22, 0], [35, 22, 10]), leaningHex([-18, 0, 10], 6.5, -6, 12)), leaningHex([18, 0, 10], 4, -5, 9)),
     bounds: [[-35, -22, 0], [35, 22, 25]],
@@ -243,6 +250,7 @@ export const PARTS = {
   // Two whose photo shows what the scan does not (ROADMAP.md A10): photos drawn of the true part by photo.js.
   linklug: {
     title: 'Link whose broken eye had a lug',
+    through: 4,
     why: 'The link again, but the eye broken off had a lug with a hole the other eye has not: its mirror does not give it, only a photo from before the break.',
     part: diff(
       union(box([-22, -12, 0], [22, 12, 5]), cyl('z', [-22, 0, 0], 12, 0, 5), cyl('z', [22, 0, 0], 12, 0, 5), box([17, 6, 0], [27, 21, 5])),
@@ -273,6 +281,7 @@ export const PARTS = {
   },
   hexplate: {
     title: 'Plate with a hexagonal pocket underneath',
+    through: 5,
     why: 'A plate whose Ø8.4 hole is let into a pocket for an M8 nut on the underside, which stood on the table: the scan shows a plain hole, the photo the hexagon.',
     part: diff(
       box([-30, -20, 0], [30, 20, 8]),
@@ -302,6 +311,7 @@ export const PARTS = {
 
   housing: {
     title: 'Moulded cover: draft, rounds, a domed top, ribs',
+    through: 0,
     why: 'A moulded cover with a 2 mm wall: its sides drafted 1.5°, a shallow freeform dome on top, R3 round its outside edges, three 1.2 mm ribs inside; open underneath.',
     hard: true,
     part: union(
@@ -328,6 +338,7 @@ export const PARTS = {
 
   bolt: {
     title: 'Hex bolt, M10 × 1.5',
+    through: 0,
     why: 'A hex head and a threaded shank, a 1 mm chamfer at its end; scanned standing on its head.',
     hard: true,
     part: union(
@@ -354,6 +365,7 @@ export const PARTS = {
 
   block: {
     title: 'Block with chamfers, counterbores and a pocket; a doubled scan',
+    through: 2,
     why: 'A machined block, its top edges chamfered 1.5 mm, two M6 counterbores and a pocket; one side scanned twice, the passes 0.35 mm apart.',
     hard: true,
     part: diff(
@@ -385,6 +397,7 @@ export const PARTS = {
 
   wedge: {
     title: 'Wedge with a moulded lump on its slope',
+    through: 0,
     why: 'A block whose top slopes 1 in 3.3 along X, with a smooth lump standing on the slope that no profile makes: the base cut off at the slope, the lump a surface on it.',
     part: union(inter(box([-30, -15, 0], [30, 15, 22]), plane([0, 0, 12], SLOPE)), custom(lump)),
     bounds: [[-30, -15, 0], [30, 15, 22]],
@@ -402,6 +415,7 @@ export const PARTS = {
 
   corner: {
     title: 'Sheet corner bent two ways',
+    through: 2,
     why: 'Sheet metal: a 2 mm sheet with a flange bent up along two edges at right angles to each other, R2 inside, the corner left open; a hole in the base and one in a flange. Its flat pattern has bend lines square to each other.',
     part: diff(
       union(

@@ -78,6 +78,15 @@ STL on purpose) is set to 0 while the bench runs, and put back after.
   from the axis out to a hole, or from outside in to a boss; a circle fitted
   where they land), `spacing` (between two round faces' axes). Within the
   run's tolerance, or a size's own `tol`.
+- **Holes through:** how many holes go through the model, of those that
+  should ("7/7"), counted by the Euler number of its STL — wherever they are
+  and whatever their shape — and how many of its walls are too thin to be any
+  ("1/7 (6 skins)", `src/fins.js`). A cut that stops a micrometre short of a
+  face closes its hole and no size shows it: the flange of 24 December had six
+  so, every size right. What each synthetic part should have stands with it
+  (`through` in `parts.js`); a real part's comes of its true mesh, or of
+  `through` in its `reference.json`. A part with a hole closed, or one too
+  many, is named under the table.
 - **Fit:** the share of the model's surface within tolerance of the true
   surface (synthetic parts).
 - **Cover:** the share of the true surface the model has within tolerance —

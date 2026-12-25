@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { PARTS } from './parts.js'
 import { DEFAULT_DIR, makePart } from './make.mjs'
 import { meshFromStl } from './measure.js'
-import { scoreDims, scoreSurface } from './score.js'
+import { scoreDims, scoreHoles, scoreSurface } from './score.js'
 import { table } from './table.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -178,6 +178,7 @@ async function scoredPart(api, { s, ref, dir, name, job, jobId, t0, keepDir }) {
     clock: r.clock ?? null,
     dims: null,
     surface: null,
+    holes: null,
     stl: null,
     error: s.job?.error ?? null,
   }
@@ -192,8 +193,9 @@ async function scoredPart(api, { s, ref, dir, name, job, jobId, t0, keepDir }) {
     // Files in the scanner's coordinates are where the reference's places are: no frame to undo.
     const frame = r.exportFrame === 'scan' ? undefined : (r.frame ?? undefined)
     rec.dims = scoreDims(M, ref, { frame, T })
-    if (ref.synthetic) rec.surface = scoreSurface(M, ref, { frame, T })
-    else if (ref.truthMesh) rec.surface = scoreSurface(M, ref, { frame, T, truthMesh: meshFromStl(path.join(dir, ref.truthMesh)) })
+    const truthMesh = !ref.synthetic && ref.truthMesh ? meshFromStl(path.join(dir, ref.truthMesh)) : null
+    rec.holes = scoreHoles(M, ref, { truthMesh })
+    if (ref.synthetic || truthMesh) rec.surface = scoreSurface(M, ref, { frame, T, truthMesh })
   }
   return rec
 }

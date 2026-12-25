@@ -8,6 +8,9 @@ import { clock, money } from '../src/compare.js'
 const pct = (x) => (x == null ? '—' : `${(100 * x).toFixed(1)} %`)
 const mm = (x) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(3)}`)
 
+/** The holes that go through, of those that should: "7/7", "1/7 (6 skins)"; — for a run kept before they were counted. */
+const holesOf = (h) => (!h ? '—' : `${h.through ?? 'open mesh'}${h.wanted == null ? '' : `/${h.wanted}`}${h.skins ? ` (${h.skins} skin${h.skins === 1 ? '' : 's'})` : ''}`)
+
 function row(p) {
   const dims = p.dims ?? []
   const judged = dims.filter((d) => d.pass !== null)
@@ -21,6 +24,7 @@ function row(p) {
     status: p.status,
     sizes: judged.length ? `${ok}/${judged.length}${missing ? ` (${missing} not found)` : ''}` : '—',
     worst: worst ? `${mm(worst.error)} ${worst.name}` : '—',
+    holes: holesOf(p.holes),
     fit: pct(p.surface?.fit),
     cover,
     volume: p.surface?.volume?.error == null ? '—' : `${p.surface.volume.error >= 0 ? '+' : ''}${(100 * p.surface.volume.error).toFixed(2)} %`,
@@ -62,7 +66,7 @@ export function times(runs) {
 /** One run, or several compared part by part. */
 export function table(runs) {
   const many = runs.length > 1
-  const head = [...(many ? ['Run'] : []), 'Part', 'Status', 'Sizes in tol', 'Worst size error', 'Fit', 'Cover seen / unseen / broken', 'Volume', 'Cost', 'Time']
+  const head = [...(many ? ['Run'] : []), 'Part', 'Status', 'Sizes in tol', 'Worst size error', 'Holes through', 'Fit', 'Cover seen / unseen / broken', 'Volume', 'Cost', 'Time']
   const parts = [...new Set(runs.flatMap((r) => r.parts.map((p) => p.part)))]
   const rows = []
   for (const part of parts) {
@@ -70,7 +74,7 @@ export function table(runs) {
       const p = run.parts.find((x) => x.part === part)
       if (!p) continue
       const r = row(p)
-      rows.push([...(many ? [run.label] : []), part, r.status, r.sizes, r.worst, r.fit, r.cover, r.volume, r.cost, r.time])
+      rows.push([...(many ? [run.label] : []), part, r.status, r.sizes, r.worst, r.holes, r.fit, r.cover, r.volume, r.cost, r.time])
     }
   }
   const out = [render(head, rows)]
@@ -88,6 +92,8 @@ export function table(runs) {
     if (off.length) out.push('', 'Sizes outside tolerance:', ...off)
     if (unjudged.length) out.push('', 'Sizes to check against calipers:', ...unjudged)
   }
+  const closed = runs.flatMap((run) => run.parts.filter((p) => p.holes?.pass === false).map((p) => `  ${many ? `${run.label}, ` : ''}${p.part}: ${p.holes.through ?? 'no count, the mesh is open:'}${p.holes.through == null ? '' : ' holes go through'}${p.holes.wanted == null ? '' : `, ${p.holes.wanted} should`}${p.holes.skins ? ` — ${p.holes.skins} wall${p.holes.skins === 1 ? '' : 's'} of the model too thin to be any` : ''}`))
+  if (closed.length) out.push('', 'Holes that are not as the part has them:', ...closed)
   const clocks = times(runs)
   if (clocks) out.push('', 'Seconds by stage:', clocks)
   return out.join('\n')

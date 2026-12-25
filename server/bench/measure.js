@@ -14,6 +14,47 @@ export function meshFromStl(file) {
   return out
 }
 
+/**
+ * How many holes go through a closed mesh, by its Euler number — each hole takes 2 from it, each separate shell adds 2 —
+ * whatever their place or shape: a hole with a skin over it is none, however thin the skin. Corners in one place are one.
+ * Null where the mesh is not closed: a side of a triangle with no other beside it, or an odd number of them.
+ */
+export function holesThrough(M) {
+  const ids = new Map()
+  const of = new Int32Array(M.length / 3)
+  for (let i = 0; i < of.length; i++) {
+    const key = `${M[3 * i]},${M[3 * i + 1]},${M[3 * i + 2]}`
+    if (!ids.has(key)) ids.set(key, ids.size)
+    of[i] = ids.get(key)
+  }
+  const V = ids.size
+  if (!V) return null
+  const root = Int32Array.from({ length: V }, (_, i) => i)
+  const find = (i) => {
+    while (root[i] !== i) i = root[i] = root[root[i]]
+    return i
+  }
+  const edges = new Map()
+  let faces = 0
+  for (let t = 0; t < of.length; t += 3) {
+    const c = [of[t], of[t + 1], of[t + 2]]
+    if (c[0] === c[1] || c[1] === c[2] || c[2] === c[0]) continue
+    faces++
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [c[k], c[(k + 1) % 3]]
+      const key = Math.min(a, b) * V + Math.max(a, b)
+      edges.set(key, (edges.get(key) ?? 0) + 1)
+      root[find(a)] = find(b)
+    }
+  }
+  if ([...edges.values()].some((n) => n % 2)) return null
+  let shells = 0
+  for (let i = 0; i < V; i++) if (find(i) === i) shells++
+  // An edge four triangles meet at is two edges in one place: each counted.
+  const pairs = [...edges.values()].reduce((s, n) => s + n / 2, 0)
+  return shells - (V - pairs + faces) / 2
+}
+
 export function meshFromIndexed({ positions: P, triangles: T }) {
   const out = new Float64Array(T.length * 3)
   for (let i = 0; i < T.length; i++) out.set([P[3 * T[i]], P[3 * T[i] + 1], P[3 * T[i] + 2]], 3 * i)

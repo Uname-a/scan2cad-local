@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A turned part open on one side makes up less.** Built without an AI model, a
+  part turned on a lathe whose inside or end was not scanned is now closed the
+  way that adds the least surface no one scanned, and a core seen inside a sleeve
+  is part of it. Before, a wall seen for a millimetre could be carried on for 25.
+  The log says how much of the surface was made up.
+
 - **A large mesh turns on a slow card.** On the cleanup page, where the graphics
   card cannot keep up, a mesh of millions of triangles is drawn coarser while
   you turn it, and whole as soon as you stop. Drawn by software alone, 4.4

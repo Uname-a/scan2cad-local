@@ -2966,6 +2966,114 @@ again, its mesh made from it.
 
 <a id="k80"></a>
 
+## K80 · An open half profile closed otherwise (25 December)
+
+The engine at `365280f`, the app at `a64d5bf` before and with the closing below
+(`turnedclose.js`) after. The same measures and arms as the sections below. The
+runs before gave those sections' figures again to the tenth.
+
+| Revo project | | within T | cover | fit | raw against hand |
+|---|---|---|---|---|---|
+| 3aed2317 | raw, before | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | |
+| | raw, after | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | cover 1.1 and **8.5 worse**, fit better |
+| | hand, before | 51.1 | 50.0 / 70.7 | 27.4 / 39.6 | |
+| | hand, after | 52.2 | 51.1 / 71.3 | 28.5 / 41.1 | |
+| e529f51d | raw, before | 55.8 | 74.7 / 89.2 | 51.0 / 61.7 | |
+| | raw, after | 55.4 | 74.6 / 89.1 | 56.5 / 68.5 | cover 0.5 worse and 0.2 better, fit 0.7 and 0.5 worse |
+| | hand, before | 77.2 | 75.1 / 88.9 | 57.2 / 69.0 | |
+| | hand, after | 77.2 | 75.1 / 88.9 | 57.2 / 69.0 | |
+| fc8168ec | raw, before | 71.1 | 73.9 / 87.1 | 53.6 / 64.3 | |
+| | raw, after | 71.6 | 74.2 / 86.6 | 52.9 / 62.8 | no worse |
+| | hand, before and after | 66.9 | 69.0 / 84.6 | 49.5 / 61.5 | |
+| 72f3b78a | raw | 51.2 | 52.3 / 86.6 | 27.0 / 45.2 | no worse; not turned |
+| | hand | 47.6 | 51.8 / 73.3 | 7.7 / 10.8 | |
+| f3759c9c | raw, before and after | 22.1 | 16.9 / 34.6 | 17.6 / 36.5 | **worse** in all; not turned, see below |
+| | hand | 29.4 | 33.3 / 66.8 | 31.4 / 62.7 | |
+| 34cf221e | raw | 57.9 | 61.3 / 78.1 | 25.2 / 34.5 | as before: not turned |
+| 44a8ac6f | raw | – | 64.4 / 79.0 | 57.1 / 70.2 | as before: not turned |
+
+**What was mended.** The route closes a half profile the scan left open by
+carrying its end on along its line to the scan's bounds. On e529f51d's raw arm
+that end was a wall seen for about a millimetre, carried on for 25. Now, where an
+end would be carried on further than its piece was seen, or a chain of some size
+is left out, the other closings are drawn too: straight across to the axis, or
+through the chains left out. The scan's points say first which are ruled out (the
+part has to lie behind them and the air before them); of the others the one that
+makes up the least surface is taken, and only where it makes up less than 0.8 of
+what the first did. A profile the first way cannot close is left open, as before,
+and the route reads it again finer. The log says which and how much. e529f51d's raw
+arm makes up 1,306 mm² instead of 2,229, and its fit went from 6.2 and 7.3 points
+behind the hand's to 0.7 and 0.5. On 3aed2317 the core seen inside its sleeve is
+now part of the profile in the hand's arm; in the raw arm nothing is closed otherwise.
+
+**It touches nothing else.** On fc8168ec, turned too, the closing is the old one on
+every one of its sections in both arms; the raw arm's before-run lost its engine
+once and went on from its save, which is all the difference there. A first version
+also closed what the old way left open, by a floor drawn across to the axis. It
+raised 3aed2317's raw arm by up to 2.6 points and lowered fc8168ec's, a ring, by up
+to 4.6 in fit (49.0 / 60.5): not kept. The reference flange, shaft and bolt come
+out the same to the byte.
+
+**How much is chance.** The same parts measured with six other samples of 20,000
+points: fit moves by some 0.7 points, cover by some 0.4. e529f51d's raw arm after,
+at the mean: cover 74.7 / 88.9, fit 56.9 / 69.0; the hand's 75.1 / 88.9 and
+56.8 / 69.1. So its fit is level; its cover at 0.1 mm is still about half a point
+behind.
+
+**f3759c9c is worse from its raw capture now, and was before this change.** The
+sections below have it at 83.4 within T. On today's app it comes out at 22.1,
+cover 16.9 / 34.6, fit 17.6 / 36.5, the same to the tenth with the closing above
+and without it; by hand at 29.4, 33.3 / 66.8 and 31.4 / 62.7. It is not turned.
+The 83 % were the scan's own surfaces, which the route tries only where the best
+profile fits under 20 %: it fitted 15.3 % in the run that gave them and fits
+22.2 % now, as it did in the second pass of 24 December told below. What moved it
+was not looked for. Trying the surfaces under 60 % was tried on 24 December for two
+other projects and not kept.
+
+**44a8ac6f: where the hand's arm covers and the raw one does not.** The scanner
+never saw 3,136 of the hand's mesh's 19,362 mm² (16 %): the two open ends of the
+grip, which the scanner's program closed with domes of its own, 2,124 and 968 mm²,
+7.6 and 2.4 mm off flat at the median. Where the raw scan has points, the raw arm
+covers 76 / 92 % of the mesh and the hand's 73 / 91; over the domes 5 / 11 %. So
+no part of the scan is lost by the route, and the cover it is short of is of the
+domes. What is the route's is the fit: a quarter of the raw arm's surface lies
+over those two openings, folded on itself, where the engine's freeform body closes
+them flat across. Their rims are ragged, 629, 480 and 320 mm round openings 52,
+77 and 40 mm wide, and come by one point up to 46 times.
+
+**Tried for it, and not kept:**
+
+| | within T, surfaces | cover | fit | |
+|---|---|---|---|---|
+| as it is | 50.1 | 64.4 / 79.0 | 57.1 / 70.2 | 98 faces |
+| the rims' teeth taken off and the rims laid smooth (287, 276 and 164 mm round) | 54.4 | 62.0 / 78.3 | 54.6 / 68.2 | 90 faces, still folded over the openings, one fin out of the side |
+| the openings filled in the mesh first, the rims as they are | – | – | – | the engine closes none of the three: "the rim crossing itself" |
+| the same, the rims' corners mended first (`mesh_repair`) | – | – | – | none of the three |
+| the same, the rims laid smooth first | – | – | – | one of the three |
+| the cleanup's own closed mesh in place of the open one | – | – | – | no surfaces come out closed; the part falls back to a profile at 9 % |
+
+It wants a patch from the engine that spans a wide rim that is not flat, in
+`reverse.freeform.body` or `mesh.fill_holes`.
+
+**3aed2317: the turned profile read at other angles wherever the part fits under
+60 %** (not kept). The trial below again, now with the closing in its first
+version. Raw: cover 47.2 / 69.1, fit 26.2 / 39.3, within T 46.5: 6 points better
+in cover at 0.25 mm, worse in the four others. By hand it changed nothing.
+
+**"Done when" is not met, and the setting stays off.** Left are 3aed2317's cover at
+0.25 mm, which says nothing of the cleaning (the section below), e529f51d's
+half point, 44a8ac6f, and f3759c9c again.
+
+**What the measure asks on 44a8ac6f.** The hand-cleaned scan it measures by is a
+mesh its program closed. Where nothing was scanned, the raw arm is asked to come
+within 0.25 mm of a dome made up by another program; a part true to the scan
+cannot, and one that did would be so by luck. The very mesh the raw arm is
+modelled from, which is the scan, covers 84.8 % of the hand's mesh at 0.25 mm; the
+hand's part covers 89.1. A part that met the scan everywhere would still be behind.
+Measured where the raw scan has points alone, the raw arm covers more than the
+hand's (76 / 92 against 73 / 91) and fits 2 to 5 points less. The measure is left
+as it is: whether made-up surface is to count is the owner's to say.
+
 ## K80 · Run again, with splines read (24 December, evening)
 
 The engine at `7300ac9`, the app at `a88012c` (a splined shaft's teeth read

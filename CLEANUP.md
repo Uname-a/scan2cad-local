@@ -1599,8 +1599,26 @@ on the strip or in the stage it belongs to.
   was. **"Done when" is still not met and the setting stays off.** A turned
   part's profile read at other angles, and the scan's own surfaces tried on any
   poor fit, helped neither 3aed2317 nor e529f51d and are not kept.
+  **Since (25 December).** An open half profile is closed so that it makes up
+  the least surface the scan's points allow, and through a core seen inside a
+  sleeve (`turnedclose.js`), no longer by carrying on for 25 mm a wall seen for
+  one. e529f51d's raw arm went from 7 points behind the hand's in fit to level,
+  and is half a point behind in cover at 0.1 mm. 3aed2317's raw arm is as
+  it was, 8 behind in cover at 0.25 mm; no part that came out well changed.
+  f3759c9c, better from the raw capture on 24 December, is worse now, without this
+  change as with it: its best profile fits 22 % of the scan, and the scan's own
+  surfaces, which made it 83 %, are tried under 20 % alone. 44a8ac6f loses
+  nothing that was scanned: where the scan has points it covers more than the
+  hand's; the rest is two open ends the scanner's program closed with domes. Its
+  own fault is the folded surface the engine closes them with; five ways round it
+  were tried and none kept. **"Done when" is still not met and the setting stays off.**
+  *Beside "Done when":* on 44a8ac6f it asks the raw arm to meet, within 0.25 mm,
+  16 % of a mesh that its scanner's program made up. A part true to the scan
+  cannot. The measure is not changed; whether made-up surface is to count is
+  yours to say.
   **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
-  the route; where the route closes a profile over a side not scanned.
+  the route; the 20 % limit f3759c9c falls on either side of; from the engine, a
+  patch over a wide rim that is not flat.
   A place with only a tool to settle it by sends the part on since, once the
   tool has done it (K81). Figures: `docs/cleanup-measurements.md` ("K80").
 - **K81 · Unsure places, one click each · Both · S · P1.** The one click

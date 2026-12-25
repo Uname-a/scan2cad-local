@@ -48,6 +48,10 @@ test('a part built moulded is not also called sheet metal by the scan check (AUD
   const solid = { ...base, profile: { options: [], kept: 'Moulded solid', leaning: { axis: 'z', words: 'pulled along Z, drafted 2°: a base, 1 boss; R1 ×12' } } }
   assert.equal(builtMoulded(solid), true)
   assert.match(renderReport(solid), /Moulded, a solid: pulled along Z, drafted 2°: a base, 1 boss; R1 ×12\./)
+  // Built the same way, its walls upright: not moulded, nor said to be.
+  const upright = { ...solid, profile: { ...solid.profile, leaning: { axis: 'z', words: 'along Z: a base, 1 boss; R1 ×12', draftDeg: [] } } }
+  assert.equal(builtMoulded(upright), false)
+  assert.match(renderReport(upright), /A solid, its walls upright: along Z: a base, 1 boss; R1 ×12\..*edges rounded last: the rounds and the levels are each a number/)
   // A part built as sheet metal, or with nothing said, keeps the scan check's words.
   for (const archetype of ['bent sheet-metal bracket', 'bracket', undefined]) {
     const s = { ...base, agent: { model: 'm', finish: { archetype } } }

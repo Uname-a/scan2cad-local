@@ -356,7 +356,7 @@ export function hasBore(faces, hole) {
  * holes: scanHoles(cloud) when already found (scanwork.js finds them off the
  * service's thread). Returns { found, drilled, kept, withinT } or null with no holes found.
  */
-export async function drillScanHoles({ cloud, holes: found = null, body, T, withinT, tryCall, log = () => {}, margin = 0.6, max = 40 }) {
+export async function drillScanHoles({ cloud, holes: found = null, body, T, withinT, sharp = 0, tryCall, log = () => {}, margin = 0.6, max = 40 }) {
   const holes = found ?? scanHoles(cloud)
   if (!holes.length) return null
   const faces = (await tryCall('reverse_body_describe', { body, edges: false, where: { kind: 'cylinder' } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? [])
@@ -396,17 +396,17 @@ export async function drillScanHoles({ cloud, holes: found = null, body, T, with
     log(`Holes read off the scan (${made.map((m) => said(m.hole)).join(', ')}) left off: the part came out further from the scan with them (${after}% against ${withinT}%)`)
   }
   // Each hole's place among those read, its feature and its elements: for a pattern of them to stand in their place (details.js drilledPatternItems).
-  return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, ...(kept ? { rms, missed: missedFeatures(read, T) } : {}), holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4), index: holes.indexOf(m.hole), feature: `Hole ${m.n}`, elements: m.elements })) }
+  return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, ...(kept ? { rms, missed: missedFeatures(read, T, { sharp }) } : {}), holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4), index: holes.indexOf(m.hole), feature: `Hole ${m.n}`, elements: m.elements })) }
 }
 
 /**
  * What a body fits with the scan's holes drilled in it, undone again: a part full of them fits poorly without, however well
  * the rest of it does. { withinT, rms, missed }, as given where they are none, or do it no good.
  */
-export async function fitWithHoles({ holes, body, T, withinT, rms, missed = 0, tryCall }) {
+export async function fitWithHoles({ holes, body, T, withinT, rms, missed = 0, sharp = 0, tryCall }) {
   const mark = holes?.length ? (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint : null
   if (!mark) return { withinT, rms, missed }
-  const drilled = await drillScanHoles({ holes, body, T, withinT, tryCall })
+  const drilled = await drillScanHoles({ holes, body, T, withinT, sharp, tryCall })
   await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
   return drilled?.rms !== undefined && drilled.withinT >= withinT ? { withinT: drilled.withinT, rms: drilled.rms, missed: drilled.missed } : { withinT, rms, missed }
 }

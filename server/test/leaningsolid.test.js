@@ -64,6 +64,12 @@ test('one boss of two that touch does not go on as the two', () => {
   const high = outlinesOf([{ index: 0, closed: true, points: square(8, [8, 0]) }])[0]
   assert.equal(goesOn(two, high, 4, 0), false)
   assert.equal(goesOn(high, high, 4, 0), true)
+  // A notch 4 mm wide and 3 deep in one wall of 40.
+  const side = (y, xs) => xs.map((x) => [x, y])
+  const along = Array.from({ length: 80 }, (_, k) => -20 + k / 2)
+  const block = (notch) => outlinesOf([{ index: 0, closed: true, points: [...along.map((x) => [x, notch && x >= 10 && x < 14 ? -17 : -20]), ...along.map((y) => [20, y]), ...side(20, along.map((x) => -x)), ...along.map((y) => [-20, -y])] }])[0]
+  assert.equal(goesOn(block(false), block(true), 4, 0), false)
+  assert.equal(goesOn(block(true), block(true), 4, 0), true)
 })
 
 test('a boss taller than the pocket it stands in is one boss, joined after the pocket is cut, its bore after that', () => {
@@ -224,7 +230,7 @@ test('a round outline is the circle it is; a square with round corners is none',
 })
 
 /** An engine that says yes, and a scan of the three slabs above; fail: the name of a feature it refuses. */
-function stand({ fail = null } = {}) {
+function stand({ fail = null, edges = [] } = {}) {
   const added = []
   const removed = []
   let live = []
@@ -241,7 +247,7 @@ function stand({ fail = null } = {}) {
     if (name === 'reverse_feature_remove') return (removed.push(args.feature), (live = live.filter((n) => n !== args.feature)), { json: {} })
     if (name === 'reverse_body_describe') return { json: { bodies: [{ faceList: sides }] } }
     if (name === 'scan_draft') return { json: { patches: args.pull[2] ? sides.map(() => ({ draftDeg: 2, area: 200 })) : [] } }
-    if (name === 'reverse_body_fillet_read') return { json: { edges: [] } }
+    if (name === 'reverse_body_fillet_read') return { json: { edges } }
     if (name === 'history_checkpoint') return { json: { checkpoint: [...live] } }
     if (name === 'history_restore') return ((live = [...args.checkpoint]), { json: {} })
     return { json: {} }
@@ -307,8 +313,14 @@ test('walls that will not lean are left upright and said so, the rest built', as
 
 test('what steps in over the base is a step, not a boss', async () => {
   const s = stand()
-  assert.equal(leaningWords({ i: 2, items: [{}, { step: true }, { hollow: true }, {}].map((x) => ({ ...x, drafts: [] })) }), 'pulled along Z: a base, 1 step, 1 boss, 1 hollow')
+  assert.equal(leaningWords({ i: 2, items: [{}, { step: true }, { hollow: true }, {}].map((x) => ({ ...x, drafts: [] })) }), 'along Z: a base, 1 step, 1 boss, 1 hollow')
   assert.deepEqual((await buildLeaning({ ...s, ends, body: 'B' })).items.map((x) => x.step), [false, false, false])
+})
+
+test('the largest round the kernel would not build is told: its edge stays sharp', async () => {
+  const edges = [[3, 0], [1.002, 4]].map(([radius, x]) => ({ mid: [x, 0, 5], radius, round: true, radii: [radius, radius] }))
+  const sharp = async (fail) => (await buildLeaning({ ...stand({ edges, fail }), ends, body: 'Body moulded' })).sharp
+  assert.deepEqual([await sharp(null), await sharp('Round R1.00'), await sharp('Round R3.00')], [0, 1.002, 3])
 })
 
 test('what will not build leaves nothing behind', async () => {

@@ -69,6 +69,8 @@ const ON_ROUND = 5
 const ON_ROUND_SHARE = 0.15
 /** Two outlines are one, a slab apart, where they lie as far apart as the lean puts them: within this, mm, and this many degrees over the way between. */
 const SAME_MM = 0.12
+/** Further off than this, mm, over more than a hundredth of it, it is another outline: a notch in one wall begins or ends there. */
+const NOTCH_MM = 0.4
 const SAME_DEG = 0.5
 /** A wall leans as its outline's others do within this, degrees, or as the scatter of its reading allows: one draft, as it was drawn. */
 const ALIKE_DEG = 0.4
@@ -293,7 +295,7 @@ export function goesOn(a, b, dz, deg) {
   // Both ways: one of two bosses that touch lies on the outline of the two, but not they on its.
   const on = (p, q, way) => {
     const at = thinned(p.points).map((x) => outside(x, q.points) - way * by)
-    return Math.abs(median(at)) <= within && at.filter((d) => Math.abs(d) <= 2 * within).length >= 0.9 * at.length
+    return Math.abs(median(at)) <= within && at.filter((d) => Math.abs(d) <= 2 * within).length >= 0.9 * at.length && at.filter((d) => Math.abs(d) > NOTCH_MM + within).length <= 0.01 * at.length
   }
   return on(b, a, 1) && on(a, b, -1)
 }
@@ -639,7 +641,7 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
 /**
  * The solid part whole: its outlines built so, its edges then rounded as the scan shows them, the larger rounds first (a
  * small one along the top runs over the corners rounded before it). bounds, score(): the scan's whole box, and the part's %
- * within ±T, for what stands on its ends. Returns buildOutlines' with { rounds, words } or null.
+ * within ±T, for what stands on its ends. Returns buildOutlines' with { rounds, sharp (roundEdges'), words } or null.
  */
 export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes = [], fitProfile, body, taken = new Set(), score = null, clock = clockOf(), log = () => {} }) {
   const read = async (pull) => (await tryCall('scan_draft', { pull, patches: 50, minArea: 5 }, { quiet: true }))?.json?.patches
@@ -651,8 +653,8 @@ export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes =
     if (clock.over()) log('Moulded solid: not built in its time, left to the profiles')
     return null
   }
-  const rounds = await roundEdges({ tryCall, body: made.body, i, taken, clock, log })
-  const all = { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds }
+  const { rounds, sharp } = await roundEdges({ tryCall, body: made.body, i, taken, clock, log })
+  const all = { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds, sharp }
   // What stands out past an end face by less than the face's own reading takes in: letters a millimetre high, a foot.
   for (const [roofAt, endAt] of bounds && score ? [[ends[i].hi, bounds.max[i]], [ends[i].lo, bounds.min[i]]] : []) {
     if (Math.abs(endAt - roofAt) < STANDS || clock.over()) continue
@@ -665,6 +667,7 @@ export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes =
 /**
  * A body's edges rounded as the scan shows them, the largest radius first. A radius the kernel will not build on all its
  * edges at once is built level by level along the pull: one edge it cannot close costs no other level its round.
+ * Returns { rounds, sharp }, sharp the largest radius read off an edge that stayed sharp, 0 for none.
  */
 async function roundEdges({ tryCall, body, i, taken, skip, clock, log = () => {} }) {
   const found = await readRounds({ tryCall, body, ...(skip ? { skip } : {}) })
@@ -683,7 +686,10 @@ async function roundEdges({ tryCall, body, i, taken, skip, clock, log = () => {}
       rounds.push(...whole)
     } else for (const l of levels) if (!clock.over()) rounds.push(...(await buildRounds({ tryCall, body, running: [], one: of.filter((e) => at(e) === l), taken, log })))
   }
-  return rounds
+  // As the rounds are named and built, to a hundredth.
+  const built = (radius) => rounds.filter((r) => r.radius === Number(radius.toFixed(2))).reduce((n, r) => n + (r.edges ?? 0), 0)
+  const sharp = Math.max(0, ...edges.map((e) => e.radius).filter((radius) => built(radius) < edges.filter((e) => e.radius === radius).length))
+  return { rounds, sharp }
 }
 
 /**
@@ -700,7 +706,7 @@ export async function standOnRoof({ tryCall, scan, i, roofAt, endAt, holes = [],
   const made = await buildOutlines({ tryCall, scan, i, lo, hi, holes, fitProfile, body, onto: body, clock })
   if (!made) return null
   const past = (p) => (p[i] - roofAt) * Math.sign(endAt - roofAt) > -0.05
-  const rounds = await roundEdges({ tryCall, body, i, taken, skip: (p) => !past(p), clock, log })
+  const { rounds } = await roundEdges({ tryCall, body, i, taken, skip: (p) => !past(p), clock, log })
   const now = await score()
   if (now > withinT) return { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds, withinT: now }
   await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
@@ -714,7 +720,7 @@ export function leaningWords({ i, items, rounds = [], upright = [] }) {
   const steps = items.filter((x) => x.step).length
   const bosses = items.length - hollows - steps - 1
   const parts = ['a base', steps ? `${steps} step${steps === 1 ? '' : 's'}` : '', bosses > 0 ? `${bosses} boss${bosses === 1 ? '' : 'es'}` : '', hollows ? `${hollows} hollow${hollows === 1 ? '' : 's'}` : ''].filter(Boolean)
-  return `pulled along ${AXES[i].toUpperCase()}${degs.length ? `, drafted ${degs.map((d) => `${d}°`).join(' and ')}` : ''}: ${parts.join(', ')}${rounds.length ? `; ${rounds.map(roundWords).join(', ')}` : ''}${upright.length ? `; walls that would not lean left upright (${upright.join(', ')})` : ''}`
+  return `${degs.length ? 'pulled ' : ''}along ${AXES[i].toUpperCase()}${degs.length ? `, drafted ${degs.map((d) => `${d}°`).join(' and ')}` : ''}: ${parts.join(', ')}${rounds.length ? `; ${rounds.map(roundWords).join(', ')}` : ''}${upright.length ? `; walls that would not lean left upright (${upright.join(', ')})` : ''}`
 }
 
 /**

@@ -3524,14 +3524,14 @@ export function solidsInRefusal(message) {
  * solids (a profile the holes cut in two), which the comparison refuses by its name, is read with its pieces together.
  * A refusal is the candidate's, not the part's: logged, kept out of the part's warnings (AUDIT-2026-11-30 V10).
  */
-export async function scoreBody(tryCall, body, T) {
+export async function scoreBody(tryCall, body, T, { sharp = 0 } = {}) {
   let pieces = null
   const ask = (bodies) => tryCall('reverse_body_compare', { tolerance: T, bodies, detail: 'score' }, { quiet: true, refused: (e) => (pieces = solidsInRefusal(e?.message)) })
   let got = await ask([body])
   const several = !got && pieces ? pieces.length : 0
   if (several) got = await ask(pieces)
   const score = compareScore(got?.json)
-  const missed = missedFeatures(got?.json, T)
+  const missed = missedFeatures(got?.json, T, { sharp })
   return score ? { ...score, ...(missed ? { missed } : {}), ...(several ? { several } : {}) } : { withinT: -1, rms: Infinity }
 }
 
@@ -3575,8 +3575,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // several solids read with its pieces together; a refusal kept out of the part's warnings (scoreBody). Such a body is
   // noted: kept alone, it would be a part of several solids, so it comes after every candidate of one.
   const severalSolids = new Set()
-  const scoreOf = async (body) => {
-    const r = await scoreBody(tryCall, body, T)
+  const scoreOf = async (body, opts) => {
+    const r = await scoreBody(tryCall, body, T, opts)
     if (r.several) severalSolids.add(body)
     else severalSolids.delete(body)
     return r
@@ -3836,10 +3836,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (scan.read && dir && !gearsRead?.gears.length && !splineFits() && !tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS) && !signal?.aborted && !isTurned(tried)) {
     leaning = await buildLeaning({ tryCall, scan, ends, bounds, holes: await scanHolesOnce(), fitProfile, body: 'Body moulded', taken: roundNames, score: async () => (await scoreOf('Body moulded')).withinT, log })
     if (leaning) {
-      const { withinT: score, rms, missed } = await scoreOf(leaning.body)
-      const whole = await withHoles(leaning.body, { withinT: score, rms, missed })
+      const { withinT: score, rms, missed } = await scoreOf(leaning.body, { sharp: leaning.sharp })
+      const whole = await withHoles(leaning.body, { withinT: score, rms, missed, sharp: leaning.sharp })
       leaning.whole = whole
-      log(`Moulded solid, ${leaning.words}: ${score}% of the scan within ±${T} mm${whole.withinT > score ? `, ${whole.withinT}% with its holes drilled` : ''}`)
+      log(`${leaning.items.some((o) => o.drafts.length) ? 'Moulded solid' : 'Solid by its outlines'}, ${leaning.words}: ${score}% of the scan within ±${T} mm${whole.withinT > score ? `, ${whole.withinT}% with its holes drilled` : ''}`)
       if (whole.withinT >= LEANING_LEAST) {
         madeOf.set('moulded', leaning.features)
         tried.push({ axis: 'moulded', withinT: score, rms, rounds: leaning.rounds })
@@ -4083,7 +4083,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!one) return { withinT: -1, rms: Infinity, one }
     return { ...(await scoreOf(body)), one }
   }
-  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : x === 'boxes' ? 'Moulded boxes' : x === 'moulded' ? 'Moulded solid' : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
+  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : x === 'boxes' ? 'Moulded boxes' : x === 'moulded' ? (leaning?.items.some((o) => o.drafts.length) === false ? 'Solid by its outlines' : 'Moulded solid') : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
   const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis), ...(severalSolids.has(`Body ${t.axis}`) ? { several: true } : {}) }))
   // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
   const { combos, beyond: short } = profileCombos(tried)

@@ -9,6 +9,8 @@ test('what a part lacks of its scan: the deep patches the engine calls a feature
   assert.equal(missedFeatures({ patches: [patch(0.41), patch(0.9, 'texture'), patch(-1.2)], far: { inside: { count: 40, largest: [patch(3)] }, outside: { count: 3, largest: [patch(2, 'texture')] } } }, 0.1), 2)
   assert.equal(missedFeatures({ patches: [patch(0.41)], far: { count: 0, inside: 0, outside: 0 } }, 0.1), 0)
   assert.equal(missedFeatures(null, 0.1), 0)
+  // A corner a round of 2 mm would not go on: up to 0.83 mm out, and nothing missed.
+  assert.deepEqual([0, 2].map((sharp) => missedFeatures({ far: { outside: { largest: [patch(0.7)] } } }, 0.1, { sharp })), [1, 0])
 })
 
 test("a body's share of the scan within ±T from the comparison alone: the points too far to read count against it", () => {

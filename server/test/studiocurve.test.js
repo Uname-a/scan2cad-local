@@ -3,8 +3,9 @@
 // part's own files say of it (makers.js, cadscript.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SOURCES, begun, betweenAt, clicked, endsOf, lastSpot, limitOf, lineThrough, nearestOn, put, readingOf, sourceOf, spotsOf, standsAt, stateOf, stationNear, wants } from '../public/studio/curvemaths.js'
-import { changedIn, copiesOf, howOf, motionOf, patternFor } from '../public/studio/repeatmaths.js'
+import { SOURCES, begun, betweenAt, clicked, endsOf, lastSpot, limitOf, lineThrough, nearestOn, pressWas, put, readingOf, sourceOf, spotsOf, standsAt, stateOf, stationNear, wants, whyNot } from '../public/studio/curvemaths.js'
+import { badlyLed, outOfOrder, outlineOf, passesBy } from '../public/studio/ledwell.js'
+import { changedIn, copiesOf, howOf, motionOf, patternFor, placeAfter } from '../public/studio/repeatmaths.js'
 import { takenFrom } from '../public/studio/featurecopy.js'
 import { madeFrom } from '../src/makers.js'
 import { cadScripts, leftOutWords, scriptPlan } from '../src/cadscript.js'
@@ -95,11 +96,49 @@ test('the line drawn bends as the stations say and has its corners', () => {
 
 test('what is said of a curve: its length, how far off the scan, and the limits where they matter', () => {
   assert.equal(readingOf({ length: 42.125, offScan: { rms: 0.0123, max: 0.25, at: [0, 0, 0] } }), '42.13 mm long, off the scan by 0.012 mm on average, 0.250 mm at most')
+  assert.match(readingOf({ length: 9, offScan: { rms: 0, max: 0, at: [0, 0, 0] } }, 7), /off the body by 0\.000 mm/, 'laid on a body, it was held against that')
   assert.match(readingOf({ length: 10, closed: true, tubeSize: 6 }), /closed, in a tube Ø 6/)
   assert.match(limitOf(begun('tube')), /short of the tube/)
   assert.match(limitOf(begun('offset')), /0\.2 mm off/)
   assert.equal(limitOf({ ...begun('offset'), on: 3 }), '')
   assert.equal(limitOf(begun('points')), '')
+  assert.match(limitOf({ ...begun('rim'), on: 3, near: [1, 2, 3] }), /takes the nearest one left/)
+  assert.equal(limitOf({ ...begun('rim'), on: 3 }), '')
+})
+
+test('a press dragged with no place in hand is no click where it is let go; a curve that did not build stays so when it is asked for again', () => {
+  assert.equal(pressWas({ moved: false }), 'click')
+  assert.equal(pressWas({ moved: false, far: true }), 'turn')
+  assert.equal(pressWas({ moved: true, far: true }), 'drag')
+  // A change's answer, and a reading of the feature.
+  assert.equal(whyNot({ feature: { id: 3 }, result: { status: 'failed', message: 'Too tight.' } }), 'Too tight.')
+  assert.equal(whyNot({ id: 3, kind: 'curve', status: 'failed', message: 'Too tight.' }), 'Too tight.')
+  assert.equal(whyNot({ id: 3, status: 'failed' }), '')
+  assert.equal(whyNot({ id: 3, kind: 'curve', result: { status: 'ok', curve: { length: 4 } } }), null)
+  assert.equal(whyNot(null), null)
+})
+
+test('sections picked out of the order they lie in, and a guide beside its section, are said (PARITY.md X17)', async () => {
+  const box = (name, z, x = 0, a = 5) => ({ name, frame: { origin: [0, 0, z], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }, runs: [[[x - a, -a, z], [x + a, -a, z], [x + a, a, z], [x - a, a, z], [x - a, -a, z]]] })
+  assert.equal(outOfOrder([box('A', 0), box('B', 20), box('C', 40)]), null)
+  assert.deepEqual(outOfOrder([box('A', 0), box('C', 40), box('B', 20)]), { name: 'B', before: 'C' })
+  assert.equal(outOfOrder([box('A', 0), box('B', 40)]), null, 'two have no order')
+  assert.equal(outOfOrder([box('A', 0), box('B', 25, 10), box('C', 0, 20)]), null, 'a U goes back by its own way')
+  const section = box('S', 0)
+  assert.equal(passesBy([[5, 0, 0], [8, 0, 50]], section), 0, 'on its edge')
+  assert.ok(Math.abs(passesBy([[12, 0, 0], [14, 0, 50]], section) - 7) < 1e-9)
+  assert.ok(Math.abs(passesBy([[12, 0, -5], [12, 0, 50]], section) - 7) < 1e-9, 'where it crosses the plane, not where it begins')
+  assert.equal(passesBy([[12, 0, 30], [14, 0, 50]], section), null, 'it does not come by')
+  const drawn = { frame: section.frame, sketch: { entities: [{ id: 1, kind: 'circle', c: [0, 0], r: 5 }, { id: 2, kind: 'line', a: [0, 0], b: [9, 0], construction: true }] } }
+  assert.equal(outlineOf(drawn).length, 1)
+  assert.ok(outlineOf(drawn)[0].every((p) => Math.abs(Math.hypot(...p) - 5) < 1e-9))
+  const rows = { 1: { name: 'Low', z: 0 }, 2: { name: 'Mid', z: 10 }, 3: { name: 'High', z: 30 }, 4: { name: 'Beside', kind: 'curve' } }
+  const by = { featureFull: async (id) => ({ kind: 'sketch', ...rows[id], ...drawn, frame: { ...section.frame, origin: [0, 0, rows[id].z ?? 0] } }), runOf: async () => [[12, 0, 0], [14, 0, 50]] }
+  assert.match((await badlyLed('loft', { sketches: [1, 3, 2] }, by)).join(), /^“Mid” lies back from “High”/)
+  assert.deepEqual(await badlyLed('loft', { sketches: [1, 2, 3] }, by), [])
+  assert.match((await badlyLed('sweep', { profile: 1, path: 2, guides: [4] }, by)).join(), /^“Beside” runs 7\.0 mm beside the section/)
+  assert.deepEqual(await badlyLed('extrude', { sketchId: 1 }, by), [])
+  assert.deepEqual(await badlyLed('loft', { sketches: [1, 3, 2] }, { featureFull: async () => null }), [], 'where it cannot be read')
 })
 
 test('a pattern’s copies stand along it from where the first lies nearest, the way more of it is left', () => {
@@ -133,6 +172,14 @@ test('the pattern along a curve is sent, read back and changed; another way of s
   assert.deepEqual(changedIn(full, { ...sent, count: 4 }), { count: 4 })
   const row = patternFor({ ids: [2], rows, how: { mode: 'row', axis: { origin: [0, 0, 0], dir: [1, 0, 0], ref: { kind: 'world', axis: 'x' } }, count: 3, step: 10 }, wanted: new Set([1, 2]) })
   assert.equal(changedIn({ ...full, step: 10 }, row).step, 10, 'the same number, of another thing')
+})
+
+test('the pattern goes after what it repeats, and after the line it runs along where that was made later', () => {
+  const all = [1, 2, 3, 4, 5].map((id) => ({ id }))
+  assert.equal(placeAfter(all, { features: [2] }), 2)
+  assert.equal(placeAfter(all, { features: [2, 3], path: 1 }), 3)
+  assert.equal(placeAfter(all, { features: [2], path: 4 }), 4, 'above its line it would find none')
+  assert.equal(placeAfter(all, { features: [2], path: 5 }), null)
 })
 
 test('what a curve leads names it: the part’s files and the CAD scripts', () => {

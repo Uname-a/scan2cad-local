@@ -9,13 +9,13 @@
 import { t } from '../i18n.js'
 import { lenText, unitWord } from '../lengths.js'
 import { line, quietly } from './closeform.js'
-import { SOURCES, begun, betweenAt, clicked, lastSpot, limitOf, mayGoOn, nearestOn, put, readingOf, sourceOf, spotsOf, stateOf, wants } from './curvemaths.js'
+import { SOURCES, begun, betweenAt, clicked, lastSpot, limitOf, mayGoOn, nearestOn, pressWas, put, readingOf, sourceOf, spotsOf, stateOf, wants, whyNot } from './curvemaths.js'
 import { runOf } from './curveline.js'
 import { pickResolver } from './formmodel.js'
 import { hitAt, ready as scanRead } from './regions.js'
 import { pointed } from './rigid.js'
 import { hasTriangles, moved, scanNow, scanWhole } from './scan.js'
-import { joinSteps, on, session } from './session.js'
+import { featureFull, joinSteps, on, session } from './session.js'
 import { $, make } from './shell-ui.js'
 import { crossOn } from './sketch-cut.js'
 import { plainly } from './tool-run.js'
@@ -177,10 +177,11 @@ export function curveForm(el, host) {
     lay()
     now.mark ??= (await quietly('history_checkpoint')).json?.checkpoint ?? null
     const set = Object.fromEntries(Object.entries(want).filter(([k, v]) => !same(v, now.sent?.[k])))
-    const r = now.id === null ? await quietly('reverse_feature_add', { feature: { kind: 'curve', source: want.source, ...(want.smooth ? { smooth: true } : {}) } }) : Object.keys(set).length ? await quietly('reverse_feature_update', { feature: now.id, set }) : { ok: true, json: null }
+    const r = now.id === null ? await quietly('reverse_feature_add', { feature: { kind: 'curve', source: want.source, ...(want.smooth ? { smooth: true } : {}) } }) : await quietly(...(Object.keys(set).length ? ['reverse_feature_update', { feature: now.id, set }] : ['reverse_feature_list', { feature: now.id, detail: 'full' }]))
     if (now.gone) return
     if (r.ok) (now.id ??= r.json?.feature?.id ?? null), (now.sent = want)
-    const why = r.ok ? r.json?.result?.status === 'failed' && (r.json.result.message ?? t('The engine could not build it.')) : r.error
+    const no = r.ok ? whyNot(r.json) : r.error
+    const why = no === null ? '' : no || t('The engine could not build it.')
     now.built = !why
     if (why) {
       Object.assign(now, { told: null, run: [] })
@@ -195,7 +196,9 @@ export function curveForm(el, host) {
     const told = result?.curve ?? (await quietly('reverse_feature_list', { feature: now.id })).json
     const run = await runOf(now.id)
     if (now.gone) return
-    now.told = told?.curve ?? told?.result?.curve ?? told
+    const got = told?.curve ?? told?.result?.curve ?? told
+    // One left out of the part has a source and no line.
+    now.told = got?.length === undefined ? null : got
     now.note = plainly(result?.note ?? told?.note ?? told?.result?.note ?? '')
     now.run = run ?? []
   }
@@ -206,7 +209,7 @@ export function curveForm(el, host) {
     if (now.gone) return
     const want = wants(now.s)
     next.textContent = want ?? mayGoOn(now.s) ?? ''
-    said.textContent = now.work ? t('Working it out…') : now.built && now.told ? [readingOf(now.told), now.note].filter(Boolean).join('. ').replace(/([^.!?])$/, '$1.') : ''
+    said.textContent = now.work ? t('Working it out…') : now.built && !now.told && session.state.features.find((f) => f.id === now.id)?.suppressed ? t('It is suppressed: it is read off again once it is brought back.') : now.built && now.told ? [readingOf(now.told, now.s.on), now.note].filter(Boolean).join('. ').replace(/([^.!?])$/, '$1.') : ''
     limit.textContent = now.built ? limitOf(now.s) : ''
     const far = now.told?.offScan
     const mid = now.run[now.run.length >> 1]
@@ -316,7 +319,8 @@ export function curveForm(el, host) {
     const d = now.drag
     if (d) {
       e.stopPropagation()
-      if (!d.moved && Math.hypot(...spot(e).map((v, i) => v - d.start[i])) < 4) return
+      if (!d.far && Math.hypot(...spot(e).map((v, i) => v - d.start[i])) < 4) return
+      d.far = true
       const hit = d.at?.key !== undefined && ground(e)
       if (!hit) return
       d.moved = true
@@ -338,7 +342,9 @@ export function curveForm(el, host) {
     if (!d) return
     e.stopPropagation()
     now.drag = null
-    if (d.moved) return change(now.s)
+    const press = pressWas(d)
+    if (press === 'drag') return change(now.s)
+    if (press === 'turn') return undefined
     if (e.ctrlKey || e.metaKey) return d.at?.key === undefined ? undefined : takeOut(d.at.key)
     if (d.at?.key !== undefined && !(now.s.by === 'tube' && !now.s.dir)) return undefined
     const hit = ground(e)
@@ -360,9 +366,26 @@ export function curveForm(el, host) {
     e.stopPropagation()
   }
   const heard = [['pointerdown', down], ['pointermove', move], ['pointerup', up]]
+  /** An undo while the box is open can leave the curve as it was some changes ago: the box shows what stands. */
+  async function asItStands() {
+    now.seq = session.state.seq
+    const full = await featureFull(now.id).catch(() => null)
+    if (now.gone || now.work || !full?.source || (same(full.source, now.sent?.source) && Boolean(full.smooth) === now.sent.smooth)) return
+    now.s = stateOf(full)
+    now.sent = { source: sourceOf(now.s), smooth: now.s.smooth }
+    now.built = whyNot(full) === null
+    by.value = now.s.by
+    smooth.checked = now.s.smooth
+    fields()
+    host.say(now.built ? '' : plainly(whyNot(full)), { bad: true })
+    if (now.built) await read(null)
+    lay()
+    host.sync()
+  }
   // Another's step: undone, the curve of this box is gone and is made anew with the next change.
   const state = on('state', () => {
-    if (now.gone || now.work || now.id === null || now.seq === session.state.seq || session.state.features.some((f) => f.id === now.id)) return
+    if (now.gone || now.work || now.id === null || now.seq === session.state.seq) return
+    if (session.state.features.some((f) => f.id === now.id)) return void asItStands()
     Object.assign(now, { id: null, sent: null, built: false, told: null, run: [] })
     if (was) host.say(t('This feature is gone from the part.'), { bad: true })
     lay()

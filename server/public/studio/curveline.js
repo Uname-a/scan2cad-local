@@ -14,9 +14,9 @@ import { call, featureFull, session } from './session.js'
 const STATIONS = 200
 const quietly = (tool, args) => call(tool, args, { quiet: true })
 
-/** The line of a curve, as places along it ([x, y, z] each), or null where it does not build. */
-export async function runOf(id, by = quietly) {
-  const r = await by('reverse_plane_along_path', { path: { curve: id }, stations: { count: STATIONS }, create: false })
+/** The line of a curve, or of a sketch (kind), as places along it ([x, y, z] each), or null where it does not build. */
+export async function runOf(id, by = quietly, kind = 'curve') {
+  const r = await by('reverse_plane_along_path', { path: { [kind]: id }, stations: { count: STATIONS }, create: false })
   return r.ok && r.json?.planes?.length > 1 ? lineThrough(r.json.planes, Boolean(r.json.closed)) : null
 }
 

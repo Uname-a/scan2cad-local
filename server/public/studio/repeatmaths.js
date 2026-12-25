@@ -165,6 +165,12 @@ export function notRepeated(fulls, rows) {
   return fulls.some((f) => f.kind !== 'sketch') && named.some((b) => !own.has(Math.floor(b))) ? null : t('Nothing here changes a body: pick a cut, a hole, a boss, with what is made on it.')
 }
 
+/** The feature a pattern goes straight after, so that what stands on what it repeats goes on standing on it: the last it repeats, or the line it runs along where that was made later. null where that is the last of all. all: every feature, in order. */
+export function placeAfter(all, { features, path }) {
+  const at = Math.max(...[...features, path].map((id) => all.findIndex((f) => f.id === id)))
+  return at < 0 || at === all.length - 1 ? null : all[at].id
+}
+
 /** The engine's pattern of features: ids, in the list's order (their sketches change nothing and are left out); how: copiesOf's, its axes with `ref`, the engine's own word for each, its curve as `path` with step 0 for evenly to its end; wanted: the numbers of the copies to make. */
 export function patternFor({ ids, rows, how, wanted }) {
   const grid = how.mode === 'grid' && how.count2 > 1

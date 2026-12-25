@@ -15,7 +15,7 @@ import { placed, pointed, rigidOf } from './rigid.js'
 import { standsAlong } from './curveline.js'
 import { alongList, askedFeatures, call, wholeFeatures } from './copyform.js'
 import { familyOf, nameFor } from './featurecopy.js'
-import { beside, changedIn, copiesOf, fitOf, howOf, missing, motionOf, notRepeated, ownFaces, patternFor, readingFor, refusedSaid, samplesOf } from './repeatmaths.js'
+import { beside, changedIn, copiesOf, fitOf, howOf, missing, motionOf, notRepeated, ownFaces, patternFor, placeAfter, readingFor, refusedSaid, samplesOf } from './repeatmaths.js'
 import { hasTriangles, offTheScan } from './scan.js'
 import { session } from './session.js'
 import { $, make } from './shell-ui.js'
@@ -107,7 +107,9 @@ export function repeatForm(el, host) {
   const gridOnly = [line(label(axis2, t('And along')), axis2), line(label(count2, t('Rows')), count2), line(label(step2, t('Row spacing')), step2)]
   const numbers = make('div', { class: 'rp-copies', role: 'group', 'aria-label': t('The copies: press one to leave it out') })
   const holder = make('div')
-  if (asked.length) el.append(make('div', { class: 'cut-form cl-form' }, holder, line(label(mode, t('Repeat')), mode), ...axisOnly, ...curveOnly, line(label(count, t('How many')), count), ...roundOnly, ...rowOnly, ...gridOnly, numbers, said))
+  // Said where it is chosen, and only of a line read off the scan: a sketch's does not lean.
+  const leans = make('p', { class: 'dim small', id: 'rp-leans', text: t('On a rough scan the copies can lean by a degree or two. Off, they all stand as the first does.') })
+  if (asked.length) el.append(make('div', { class: 'cut-form cl-form' }, holder, line(label(mode, t('Repeat')), mode), ...axisOnly, ...curveOnly, leans, line(label(count, t('How many')), count), ...roundOnly, ...rowOnly, ...gridOnly, numbers, said))
   else host.say(t('Pick a feature in the History first: a hole, a pocket, a boss.'), { bad: true })
 
   const ids = () => along?.ids() ?? []
@@ -179,6 +181,7 @@ export function repeatForm(el, host) {
     for (const x of rowOnly) x.hidden = mode.value === 'round' || (mode.value === 'curve' && even.checked)
     for (const x of axisOnly) x.hidden = mode.value === 'curve'
     for (const x of curveOnly) x.hidden = mode.value !== 'curve'
+    leans.hidden = mode.value !== 'curve' || !turns.checked || rows.find((f) => f.id === Number(path.value))?.kind !== 'curve'
     for (const x of gridOnly) x.hidden = mode.value !== 'grid'
     if (!along) return
     try {
@@ -299,9 +302,8 @@ export function repeatForm(el, host) {
         if (had !== n && was.name === named(had)) set.name = free(named(n))
         r = await call('reverse_feature_update', { feature: was.id, set })
       } else {
-        const last = pattern.features.at(-1)
-        // Straight after what it repeats, so that what stands on that goes on standing on it.
-        r = await call('reverse_feature_add', { feature: { kind: 'pattern', name: free(named(n)), ...pattern }, ...(all.at(-1).id === last ? {} : { after: last }) })
+        const after = placeAfter(all, pattern)
+        r = await call('reverse_feature_add', { feature: { kind: 'pattern', name: free(named(n)), ...pattern }, ...(after === null ? {} : { after }) })
       }
       const why = r.ok ? r.json?.result?.status === 'failed' && r.json.result.message : r.error
       return why ? { ok: false, error: refusedSaid(why) } : { ...r, warn: beside(r.json) }

@@ -286,19 +286,30 @@ export function betweenAt(points, run, i) {
 // ---- what is said
 
 /** A curve in words: how long, of what tube, how far off the scan it runs and where its places are not on it at all. c: the engine's reading of it. */
-export function readingOf(c) {
+export function readingOf(c, on) {
   if (!c) return ''
   const mm = (v) => lenText(v, v < 1 ? 3 : 2)
   return [
     c.closed ? t('{length} long, closed', { length: mm(c.length) }) : t('{length} long', { length: mm(c.length) }),
     c.tubeSize ? t('in a tube Ø {size}', { size: mm(c.tubeSize) }) : '',
-    c.offScan ? t('off the scan by {rms} on average, {max} at most', { rms: mm(c.offScan.rms), max: mm(c.offScan.max) }) : c.fit?.max ? t('off what it was read from by {max} at most', { max: mm(c.fit.max) }) : '',
+    // What it was laid on is what it was held against: a body's own face, not the scan there.
+    c.offScan && typeof on === 'number' ? t('off the body by {rms} on average, {max} at most', { rms: mm(c.offScan.rms), max: mm(c.offScan.max) }) : c.offScan ? t('off the scan by {rms} on average, {max} at most', { rms: mm(c.offScan.rms), max: mm(c.offScan.max) }) : c.fit?.max ? t('off what it was read from by {max} at most', { max: mm(c.fit.max) }) : '',
   ].filter(Boolean).join(', ')
+}
+
+/** What a press on the view came to when it was let go: 'drag' with a place in hand, 'turn' where the pointer went on with none, which is no click where it ended; else 'click'. */
+export const pressWas = ({ moved, far }) => (moved ? 'drag' : far ? 'turn' : 'click')
+
+/** Why a curve does not build, from the engine's answer to a change of it or to a reading of it: its words, '' where it has none; null where it builds. */
+export function whyNot(json) {
+  const { status, message } = json?.result?.status ? json.result : (json ?? {})
+  return status === 'failed' ? (message ?? '') : null
 }
 
 /** What this way of reading a curve does not do as well as it says, where that matters: a sentence, or ''. */
 export function limitOf(s) {
   if (s.by === 'tube') return t('On a rough scan it ends a little short of the tube’s own ends: where what is swept along it has to reach something, move its end face on with “Move a face”.')
+  if (s.by === 'rim' && s.near && typeof s.on === 'number') return t('If this rim goes with a change made above it, the curve takes the nearest one left and does not say so: look at it then.')
   if (s.by === 'offset' && s.on === 'scan') return t('Where it runs past the edge of the scan it can lie {far} off, though less is told: look there.', { far: lenText(0.2, 1) })
   return ''
 }

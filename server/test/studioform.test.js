@@ -406,6 +406,17 @@ test('what the scan’s, the review’s and the import’s tools say, put plainl
   assert.equal(labelOf('withinT'), 'Within tolerance')
 })
 
+test('a section that does not stand on its path, and a path too tight for it, are told with what puts them right (PARITY.md X17)', () => {
+  const start = 'Row line starts at (-55, 5, 8) and leaves along (1, 0, 0) — reverse.plane.along_path { path: { curve } } gives the plane square to it there.'
+  assert.match(plainly(`Fat's plane stands 21.0° off square to it where it starts, more than the 15° it is turned by. ${start}`), /^“Fat” is 21\.0° off square to the start of “Row line” \(15° at most\)\. .*“With a sketch across its start”/)
+  assert.match(plainly(`Fat's plane lies 9 mm off it where it starts, more than the profile's own reach of 3 mm. ${start}`), /^“Fat” lies 9 mm from the start of “Row line”\. .*“With a sketch across its start”/)
+  assert.match(plainly(`Fat's profile stands 9 mm aside of it where it starts and reaches only 3 mm. ${start}`), /^“Fat” lies 9 mm from the start of “Row line”\. /)
+  assert.match(plainly('Way bends to a radius of 16.14 mm at (13.4, 10.7, 15) and the section reaches 27.51 mm to the inside of it: it would fold through itself there. A smaller profile, or a gentler path.'), /^“Way” bends to a radius of 16\.14 mm, the section reaches 27\.51 mm inwards\. Take a smaller section .*“One smooth curve”.* It is at \(13\.4, 10\.7, 15\)\.$/)
+  assert.equal(plainly('The face has 2 rims: this is the longest. A point beside another picks that one (near).'), 'The face has 2 rims: this is the longest. A click beside another picks that one.')
+  assert.equal(plainly('The surface ends 31.43 mm from the curve at (-45, 11, 8): there is nothing to carry it on over.'), 'The surface ends 31.43 mm from the curve at (-45, 11, 8). Take a smaller distance or the other side, or a curve further from the edge.')
+  assert.match(plainly('Way turns a corner of 7.0° at (1, 2, 3): a section cannot follow it round. Round the corner — a curve’s smooth: true runs through it — or sweep each side of it on its own and join them.'), /^“Way” turns a corner of 7\.0° at \(1, 2, 3\), .*“One smooth curve”/)
+})
+
 test('an answer as a person reads it: no tool of the engine’s, no guide to read and no plan to set, what was given left as it is', () => {
   const said = forPerson({
     next: 'reverse.feature.refit { feature: 64 }',

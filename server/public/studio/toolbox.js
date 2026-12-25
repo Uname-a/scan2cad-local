@@ -40,6 +40,7 @@ import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, joinSteps, lists, on, refreshShape, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
 import { afterTool } from './another.js'
+import { badlyLed } from './ledwell.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { kindMenu } from './regionbar.js'
@@ -58,6 +59,7 @@ import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
 import { copyForm } from './copyform.js'
 import { curveForm } from './curveform.js'
+import { runOf } from './curveline.js'
 import { repeatForm } from './repeatform.js'
 import { howOf } from './repeatmaths.js'
 import { stepBox } from './stepbox.js'
@@ -676,14 +678,18 @@ async function run(how) {
   if (now.made?.failed) {
     const message = plainly(now.made.failed)
     const path = fieldSpokenOf(message, now.form.value())
-    return complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
+    // Sections out of order come out as "not a closed solid" as well: why, where it can be told.
+    const led = await badlyLed(now.kind, now.form.value(), { featureFull, runOf })
+    if (box !== now) return
+    return complain([{ text: message }, ...led.map((text) => ({ text })), ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
   }
   if (now.entry?.draws) {
     const { made, mark: before } = now
     shut()
     return editSketch(made.id, { before })
   }
-  const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
+  const warnings = [...warningsOf(r.json), ...(await badlyLed(now.kind, now.form.value(), { featureFull, runOf })), ...othersFailed(now, r.json)]
+  if (box !== now) return
   // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
   if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), now.entry?.told?.(r.json), ...warnings].filter(Boolean).join(' '), { warn: warnings.length > 0 })

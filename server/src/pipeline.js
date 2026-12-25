@@ -27,7 +27,7 @@ import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth, teethApart, teethWords } from './gears.js'
 import { SPLINE_FITS, splinesOnto } from './splines.js'
 import { draftSlabs, draftWalls, pickDrafted } from './walldraft.js'
-import { buildLeaning, fitsOver, isTurned, LEANING_LEAST, leaningParameters, standOnRoof, standsAlone } from './leaningsolid.js'
+import { buildLeaning, fitsOver, isTurned, LEANING_LEAST, leaningParameters, standOnRoof, standsAlone, standsBefore } from './leaningsolid.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
@@ -3669,7 +3669,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       if (body || late) break
     }
     if (body) {
-      let { withinT: score, rms } = await scoreOf('Body turned')
+      let { withinT: score, rms, missed } = await scoreOf('Body turned')
       // A turned profile's grooves and small rounds: the profile fitted again in finer pieces, kept where the part fits the scan better.
       // The engine's default cut takes a groove with its rounds for one wide arc (the Artec gear's hub, 0.66 mm off its section at most).
       for (const finer of signal?.aborted || late || !fitUsed ? [] : TURNED_FINER(T)) {
@@ -3690,13 +3690,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           log(`Turned: its profile fitted in finer pieces (${finerWords(finer)}): ${now.withinT}% within ±${T} mm, against ${score}%`)
           score = now.withinT
           rms = now.rms
+          missed = now.missed
         } else {
           await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
           snapsBy.set(sketch, snapsWere)
         }
       }
       log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? `its ${splineRead ? "splines'" : "gear's"} axis` : `its sides' normals${turn.over ? `, averaged over ${Number(turn.over.toFixed(2))} mm,` : ''} ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
-      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
+      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms, ...(missed ? { missed } : {}) })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
     } else {
       if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
@@ -3833,7 +3834,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   let leaning = null
   // Its holes are drilled after the choice: what it fits with them, and its rival too, is what is weighed.
   const withHoles = async (body, fit) => (signal?.aborted ? fit : fitWithHoles({ holes: await scanHolesOnce(), body, T, ...fit, tryCall }))
-  if (scan.read && dir && !gearsRead?.gears.length && !splineFits() && !tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS) && !signal?.aborted && !isTurned(tried)) {
+  const outlined = scan.read && dir && !gearsRead?.gears.length && !splineFits() && !tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS) && !signal?.aborted
+  // Its revolve first, then: its diameters and lengths are what a turned part is drawn by.
+  if (outlined && !turnedBuilt) {
+    turnedBuilt = true
+    await buildTurned()
+  }
+  if (outlined && !isTurned(tried)) {
     leaning = await buildLeaning({ tryCall, scan, ends, bounds, holes: await scanHolesOnce(), fitProfile, body: 'Body moulded', taken: roundNames, score: async () => (await scoreOf('Body moulded')).withinT, best: Math.max(0, ...tried.map((t) => t.withinT)), log })
     if (leaning) {
       const { withinT: score, rms, missed } = await scoreOf(leaning.body, { sharp: leaning.sharp })
@@ -4159,16 +4166,17 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     }
   }
   if (leaning && options.length > 1) {
-    const rival = options.find((o) => o.axes[0] !== 'moulded')
     const mine = options.find((o) => o.axes[0] === 'moulded')
-    const other = leaning.whole.withinT < rival.withinT ? { withinT: rival.withinT } : await drafted(rival, true)
-    const at = other.withinT
-    // One that has what this lacks, a bevel or a notch, gives way only to a clearly better fit.
-    const clearly = rival.axes.includes('turned') || (leaning.whole.missed && !other.missed)
-    if (clearly ? !fitsOver(leaning.whole.withinT, at) : leaning.whole.withinT < at) {
-      log(`Moulded solid not kept: ${rival.label} fits ${at}% of the scan, its walls drafted and its edges rounded, against ${leaning.whole.withinT}%${leaning.whole.missed && !other.missed ? ', and has what that lacks' : ''}`)
+    const others = options.filter((o) => o !== mine)
+    // The best of the others, and the revolve where that is not it: a turned part's own.
+    for (const rival of new Set([others[0], others.find((o) => o.axes[0] === 'turned')])) {
+      if (!rival || !leaning) continue
+      const other = leaning.whole.withinT < rival.withinT ? { withinT: rival.withinT } : await drafted(rival, true)
+      if (!standsBefore(leaning.whole, other, { turned: rival.axes.includes('turned') })) continue
+      log(`Moulded solid not kept: ${rival.label} fits ${other.withinT}% of the scan, its walls drafted and its edges rounded, against ${leaning.whole.withinT}%${leaning.whole.missed && !other.missed ? ', and has what that lacks' : ''}`)
       await dropLeaning()
-    } else options.sort((p, q) => Number(q === mine) - Number(p === mine))
+    }
+    if (leaning) options.sort((p, q) => Number(q === mine) - Number(p === mine))
   }
   // Profiles where they fit, a freeform body over each piece of the scan standing on one of their flat faces that none of
   // them makes (freeform.js, ROADMAP A6): the base below that face built as a part of its own, the pieces joined to it.

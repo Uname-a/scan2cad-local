@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLeaning, buildOutlines, circleOf, clockOf, closedBy, drawOutline, drilledAfter, fitsOver, followed, goesOn, isTurned, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, piecesLeft, pullOf, sameFaces, standOnRoof, standsAlone, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
+import { buildLeaning, buildOutlines, circleOf, clockOf, closedBy, drawOutline, drilledAfter, fitsOver, followed, goesOn, isTurned, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, piecesLeft, pullOf, sameFaces, standOnRoof, standsAlone, standsBefore, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
 
 const square = (h, [u, v] = [0, 0]) => {
   const out = []
@@ -57,6 +57,18 @@ test('a slab too thin to say how its walls lean goes on as the one below it lean
   const up = [{ ...low, hi: 14 }, over(14.4, 20 - lean(3, 11.4))]
   assert.equal(followed(up, (o) => (o === up[0].outlines[0] ? 3 : null)).length, 1)
   assert.equal(followed(up, () => null).length, 2, 'where nothing says so it is another outline')
+})
+
+test('something cut out of a side is a notch in the whole outline, wherever up the part that is whole', () => {
+  const along = Array.from({ length: 80 }, (_, k) => -20 + k / 2)
+  const block = (cut) => outlinesOf([{ index: 0, closed: true, points: [...along.map((x) => [x, cut && x >= 10 && x < 14 ? -17 : -20]), ...along.map((y) => [20, y]), ...along.map((x) => [-x, 20]), ...along.map((y) => [-20, -y])] }])
+  const slab = (lo, hi, cut) => ({ lo, hi, cut: (lo + hi) / 2, band: [lo + 1, hi - 1], outlines: block(cut) })
+  const of = (...cuts) => followed(cuts.map((c, k) => slab(4 * k, 4 * k + 4, c))).map((c) => [c.lo, c.hi, c.slab, (c.notches ?? []).map((x) => [x.lo, x.hi])])
+  assert.deepEqual(of(false, true, false), [[0, 12, 0, [[4, 8]]]])
+  assert.deepEqual(of(false, true, true), [[0, 12, 0, [[4, 12]]]])
+  assert.deepEqual(of(true, false, false), [[0, 12, 1, [[0, 4]]]])
+  assert.deepEqual(of(true, true), [[0, 8, 0, []]], 'all the way up it is the outline')
+  assert.equal(followed([slab(0, 4, false), slab(4, 8, true)], () => 0, { notch: false }).length, 2)
 })
 
 test('one boss of two that touch does not go on as the two', () => {
@@ -120,8 +132,14 @@ test('a hole through the part is drilled after; one that ends on a floor is a ho
 })
 
 test('a moulded shell gives way only to a solid that fits clearly better, and a part is turned where its revolve fits', () => {
-  assert.deepEqual([[], [{ axis: 'turned', withinT: 80.5 }], [{ axis: 'x', withinT: 95 }, { axis: 'turned', withinT: 94 }]].map(isTurned), [false, false, true])
+  assert.deepEqual([[], [{ axis: 'turned', withinT: 80.5 }], [{ axis: 'x', withinT: 95 }, { axis: 'turned', withinT: 95.5 }], [{ axis: 'turned', withinT: 98, missed: 1 }]].map(isTurned), [false, false, true, false])
   assert.deepEqual([[96, 60], [96, 91], [94, 91], [80, 90]].map(([l, s]) => fitsOver(l, s)), [true, true, false, false])
+})
+
+test('beside a revolve it wants points, not tenths, or something the revolve lacks; beside a profile only the better fit', () => {
+  const before = (leaning, other, turned) => standsBefore({ withinT: leaning[0], missed: leaning[1] }, { withinT: other[0], missed: other[1] }, { turned })
+  assert.deepEqual([before([99.9], [99.7], true), before([99.9], [94.9], true), before([98], [96, 1], true), before([95], [96, 1], true), before([98, 1], [96, 1], true)], [true, false, false, true, true])
+  assert.deepEqual([before([97.1], [97]), before([97], [97.1]), before([98, 1], [96]), before([98, 1], [96, 2])], [false, true, true, false])
 })
 
 test('the pull: the axis most of whose walls lean, none where they stand upright', async () => {
@@ -233,7 +251,7 @@ test('a round outline is the circle it is; a square with round corners is none',
 })
 
 /** An engine that says yes, and a scan of the three slabs above; fail: the name of a feature it refuses. */
-function stand({ fail = null, edges = [] } = {}) {
+function stand({ fail = null, edges = [], check = {}, faces = sides } = {}) {
   const added = []
   const removed = []
   let live = []
@@ -248,7 +266,8 @@ function stand({ fail = null, edges = [] } = {}) {
       return { json: { id: added.length, status: 'ok' } }
     }
     if (name === 'reverse_feature_remove') return (removed.push(args.feature), (live = live.filter((n) => n !== args.feature)), { json: {} })
-    if (name === 'reverse_body_describe') return { json: { bodies: [{ faceList: sides }] } }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ faceList: faces }] } }
+    if (name === 'reverse_body_check') return { json: { bodies: [{ ok: true, solids: 1, ...check }] } }
     if (name === 'scan_draft') return { json: { patches: args.pull[2] ? sides.map(() => ({ draftDeg: 2, area: 200 })) : [] } }
     if (name === 'reverse_body_fillet_read') return { json: { edges } }
     if (name === 'history_checkpoint') return { json: { checkpoint: [...live] } }
@@ -343,6 +362,19 @@ test('what will not build leaves nothing behind', async () => {
     assert.equal(await buildLeaning({ ...s, ends, body: 'Body moulded' }), null, fail)
     assert.deepEqual(s.live(), [], fail)
   }
+})
+
+test('a solid the engine finds unsound is let go whole, and one whose base falls in pieces before anything stands on it', async () => {
+  for (const check of [{ ok: false }, { solids: 2 }]) {
+    const s = stand({ check })
+    const said = []
+    assert.equal(await buildLeaning({ ...s, ends, body: 'Body moulded', log: (m) => said.push(m) }), null)
+    assert.deepEqual(s.live(), [])
+    assert.match(said[0], /unsound/)
+  }
+  const s = stand({ faces: [] })
+  assert.equal(await buildLeaning({ ...s, ends, body: 'Body moulded' }), null)
+  assert.deepEqual([s.added.map((f) => f.name), s.live()], [['Body moulded'], []])
 })
 
 test('it is let go when its time is up: nothing left behind before its body stands, its edges left sharp after', async () => {

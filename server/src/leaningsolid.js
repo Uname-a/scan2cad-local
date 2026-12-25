@@ -19,6 +19,7 @@
 // is made by moulded.js, which stands what is on its roof by this too.
 
 import { draftFeature, MAX_DEG, MIN_DEG } from './walldraft.js'
+import { cornersOf, cutAway, cutPolygons, off, outside } from './sidenotch.js'
 import { buildRounds, outlineCorners, readRounds, roundWords, sharpen } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
 import { regionPicks } from './profile.js'
@@ -43,12 +44,20 @@ export const LEANING_LEAST = 60
  * rounded. A block of 30 x 20 x 12 mm, R3 all round, has 46 % of its skin on its rounds more than 0.1 mm off a sharp corner.
  */
 const ROUNDS_BRING = 46
-/** Points it must fit better by than a moulded shell or a revolve, to be kept over that. */
+/** Points it must fit better by than a moulded shell or a revolve, to be kept over that: a wall, a diameter and a length are numbers there. */
 const OVER = 5
 export const fitsOver = (leaning, other) => leaning >= other + OVER
-/** Whether a part that reads as turned is one: its revolve fits so much of the scan, %. A moulded disc with a boss off its middle reads so too. */
-const TURNED_FITS = 90
-export const isTurned = (tried) => tried.some((t) => t.axis === 'turned' && t.withinT >= TURNED_FITS)
+/** Whether a part that reads as turned is one: its revolve lacks nothing the scan has, and fits it so well that nothing can fit better by so much. A moulded disc with a boss off its middle reads as turned too. */
+export const isTurned = (tried) => tried.some((t) => t.axis === 'turned' && !t.missed && !fitsOver(100, t.withinT))
+/**
+ * Whether another solid stands before this one: a revolve, or one that has what this lacks, wherever this does not fit
+ * clearly better; any other where it fits better at all. leaning, other: { withinT, missed }, turned: the other is a
+ * revolve or has one in it — but a revolve that lacks what this has is as any other.
+ */
+export function standsBefore(leaning, other, { turned = false } = {}) {
+  const clearly = leaning.missed && !other.missed ? true : turned && !(other.missed && !leaning.missed)
+  return clearly ? !fitsOver(leaning.withinT, other.withinT) : leaning.withinT < other.withinT
+}
 /**
  * The time all of it may take, ms, and one outline's fit, s. A part it was made for is built in ten to forty seconds; one
  * of hundreds of pieces is not, and is let go: past its time before its body stands it is taken off again, and past it
@@ -138,23 +147,6 @@ function polygon(points) {
   }
   return { area: Math.abs(a), middle: a ? [u / a, v / a] : points[0] }
 }
-
-/** How far a point lies outside a closed polygon, mm, negative inside, and the way its nearest side runs: { d, edge }. */
-function off(p, poly) {
-  let d = Infinity
-  let edge = [1, 0]
-  let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [a, b] = [poly[j], poly[i]]
-    const [ex, ey] = [b[0] - a[0], b[1] - a[1]]
-    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / (ex * ex + ey * ey || 1)))
-    const near = Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t)
-    if (near < d && (ex || ey)) [d, edge] = [near, [ex / Math.hypot(ex, ey), ey / Math.hypot(ex, ey)]]
-    if (b[1] > p[1] !== a[1] > p[1] && p[0] < ((a[0] - b[0]) * (p[1] - b[1])) / (a[1] - b[1]) + b[0]) inside = !inside
-  }
-  return { d: inside ? -d : d, edge }
-}
-const outside = (p, poly) => off(p, poly).d
 
 /**
  * Whether there is material past the end of a hollow: closed there, it is no mouth to be cut out past. Asked just inside its
@@ -324,10 +316,12 @@ export function drilledAfter(cuts, holes) {
 
 /**
  * The outlines of a part's slabs followed up it: slabs [{ lo, hi, cut, band, outlines }], lowest first; leanAt(outline):
- * its walls' lean, null where its slab is too thin to say: then as they leaned below. Returns [{ depth, lo, hi, cut, slab, outline }], each cut where its walls run straight the furthest; depth: the deepest it lies in
+ * its walls' lean, null where its slab is too thin to say: then as they leaned below. Returns [{ depth, lo, hi, cut, slab, outline,
+ * notches }], each cut where its walls run straight the furthest; notches: the slabs, as [{ lo, hi, cut, band, slab, outline }],
+ * where something is cut out of its side (sidenotch.js), notch false for none such looked for; depth: the deepest it lies in
  * any of its slabs, what lies in it deeper yet, so that built in that order nothing is cut or filled again.
  */
-export function followed(slabs, leanAt = () => 0) {
+export function followed(slabs, leanAt = () => 0, { notch = true } = {}) {
   const out = []
   let open = []
   for (const [k, s] of slabs.entries()) {
@@ -337,12 +331,27 @@ export function followed(slabs, leanAt = () => 0) {
       const own = leanAt(o, s)
       const had = open.find((c) => !now.includes(c) && goesOn(c.last, o, s.cut - c.lastCut, own ?? c.lean ?? 0))
       const long = s.band[1] - s.band[0]
-      if (had) {
+      const cut = !had && notch && o.depth % 2 === 0 ? sideCut(open.filter((c) => !now.includes(c)), o, s, own) : null
+      if (cut) {
+        const here = { lo: s.lo, hi: s.hi, cut: s.cut, band: s.band, slab: k, outline: o }
+        const { c } = cut
+        if (cut.part) {
+          const before = c.notches.at(-1)
+          if (before?.hi === s.lo && goesOn(before.outline, o, s.cut - before.cut, own ?? c.lean ?? 0)) before.hi = s.hi
+          else c.notches.push(here)
+          c.hi = s.hi
+        } else {
+          // Whole for the first time: what stood below it was cut away there.
+          c.notches.push({ lo: c.lo, hi: c.hi, cut: c.cut, band: c.band, slab: c.slab, outline: c.outline })
+          Object.assign(c, { ...here, lo: c.lo, long, last: o, lastCut: s.cut, lean: own ?? c.lean })
+        }
+        now.push(c)
+      } else if (had) {
         Object.assign(had, { hi: s.hi, last: o, lastCut: s.cut, lean: own ?? had.lean })
         if (long > had.long) Object.assign(had, { long, cut: s.cut, band: s.band, slab: k, outline: o })
         now.push(had)
       } else {
-        const c = { depth: o.depth, lo: s.lo, hi: s.hi, cut: s.cut, band: s.band, slab: k, outline: o, long, last: o, lastCut: s.cut, lean: own, within: [] }
+        const c = { depth: o.depth, lo: s.lo, hi: s.hi, cut: s.cut, band: s.band, slab: k, outline: o, long, last: o, lastCut: s.cut, lean: own, within: [], notches: [] }
         out.push(c)
         now.push(c)
       }
@@ -358,7 +367,21 @@ export function followed(slabs, leanAt = () => 0) {
       if (depth > c.depth) [c.depth, again] = [depth, true]
     }
   }
-  return out.map(({ long, last, lastCut, lean, within, ...c }) => c)
+  return out.map(({ long, last, lastCut, lean, within, notches, ...c }) => ({ ...c, ...(notches.length ? { notches } : {}) }))
+}
+
+/** Of the outlines open below, the one an outline is a part of, something cut out of its side (part), or that is such a part of it; { c, part } or null. */
+function sideCut(open, o, s, own) {
+  const alone = (whole, of) => of.filter((x) => x.depth % 2 === 0 && x !== whole && outside(x.middle, whole.points) < 0).length === 0
+  for (const c of open) {
+    if (c.last.depth !== o.depth) continue
+    const dz = s.cut - c.lastCut
+    const by = -dz * tan(own ?? c.lean ?? 0)
+    const within = SAME_MM + Math.abs(dz) * tan(SAME_DEG)
+    if (o.area < c.last.area && alone(c.last, s.outlines.filter((x) => x !== o)) && cutAway(o.points, c.last.points, by, within)) return { c, part: true }
+    if (o.area > c.last.area && !c.notches.length && alone(o, open.map((x) => x.last).filter((x) => x !== c.last)) && cutAway(c.last.points, o.points, -by, within)) return { c, part: false }
+  }
+  return null
 }
 
 /**
@@ -429,10 +452,10 @@ const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 /**
  * The outlines of the scan between two levels along axis i: each slab between the part's flat faces there cut where its
  * walls run straight, its outlines followed from slab to slab (followed). holes: the scan's round holes, drilled after
- * and so left out. clock: clockOf's. Returns [{ depth, lo, hi, cut, band, cuts (drawOutline's), round (circleOf's), middle, area, slabs }] or
+ * and so left out. notch: followed's. clock: clockOf's. Returns [{ depth, lo, hi, cut, band, cuts (drawOutline's), round (circleOf's), middle, area, slabs }] or
  * null with nothing closed.
  */
-async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, clock }) {
+async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, notch, clock }) {
   const { slabs } = await scan.axisLevels(i, lo, hi, { holes, minShare: LEVEL_SHARE })
   const [m, n] = [0, 1, 2].filter((q) => q !== i)
   const cutAt = async (at, called) => {
@@ -456,7 +479,7 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, clock 
   const flat = cuts.flatMap((s) => s.outlines.map((o) => ({ o, s })))
   const leans = await scan.outlineLeans(i, flat.map(({ o, s }) => ({ points: thinned(o.points, 400), cut: s.cut, lo: s.band[0], hi: s.band[1], hollow: o.depth % 2 === 1 })))
   const said = (o) => leans[flat.findIndex((x) => x.o === o)]
-  const out = followed(cuts, (o) => (said(o)?.sigmaDeg > UNSURE_DEG ? null : (said(o)?.deg ?? null)))
+  const out = followed(cuts, (o) => (said(o)?.sigmaDeg > UNSURE_DEG ? null : (said(o)?.deg ?? null)), { notch })
   // The same outline cut a little higher or lower in its straight band, each such cut made once.
   const others = new Map()
   const again = async (c, share) => {
@@ -468,11 +491,17 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, clock 
     return same ? { section: got.section, chains: [same.index] } : null
   }
   if (!out.length) return null
-  return out.map((c) => {
-    const { slab, ...rest } = c
+  const drawn = (c) => {
+    const { slab, notches: _, ...rest } = c
     const { outline } = c
     const first = { section: cuts[slab].section, chains: [outline.index] }
     return { ...rest, cuts: [async () => first, ...OTHER_CUTS.map((share) => () => again(c, share))], round: circleOf(outline.points, ROUND_MM), middle: outline.middle, area: outline.area, slabs: cuts }
+  }
+  // What is cut out of an outline's side lies one deeper than it.
+  return out.flatMap((c) => {
+    const of = drawn(c)
+    const lean = said(c.outline)?.deg ?? 0
+    return [of, ...(c.notches ?? []).map((x) => ({ ...drawn(x), depth: c.depth + 1, of, by: -(x.cut - c.cut) * tan(lean), round: null }))]
   })
 }
 
@@ -557,19 +586,21 @@ const STEP_SHARE = 0.4
 /** What an outline is, in the tree: the largest its base; else what stands on it or is sunk in it, numbered; on a cover's roof by names of their own beside the cover's bosses. */
 function names(outlines, roof) {
   const base = roof ? null : outlines.filter((o) => o.depth === 0).sort((a, b) => b.area * (b.hi - b.lo) - a.area * (a.hi - a.lo))[0]
-  const kinds = outlines.map((o) => (o === base ? 'base' : `${roof ? 'roof ' : ''}${o.depth % 2 ? 'hollow' : base && o.depth === 0 && o.area >= STEP_SHARE * base.area ? 'step' : 'boss'}`))
+  const kinds = outlines.map((o) => (o === base ? 'base' : `${roof ? 'roof ' : ''}${o.of ? 'notch' : o.depth % 2 ? 'hollow' : base && o.depth === 0 && o.area >= STEP_SHARE * base.area ? 'step' : 'boss'}`))
   return kinds.map((kind, k) => (kinds.filter((x) => x === kind).length > 1 ? `${kind} ${kinds.slice(0, k + 1).filter((x) => x === kind).length}` : kind))
 }
 
 /**
  * The scan between two levels along axis i built so: one body, everything on it drafted and joined, its edges sharp yet.
  * fitProfile(sketch, sectionId, { chains }): the route's own sketch off a section (pipeline.js). body: the name it gets;
- * onto: the body these stand on, joined to it (a cover's, moulded.js). Returns { features, items: [{ name, sketch,
+ * onto: the body these stand on, joined to it (a cover's, moulded.js). notch: what is cut out of an outline's side is cut
+ * from the whole one (sidenotch.js), else a slab of its own; seen.notch is set where there is any. Returns { features, items: [{ name, sketch,
  * feature, lo, hi, o, sg, hollow, past, drafts: [{ feature, deg: [] }] }], sharpened } or null with nothing left behind.
  */
-export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitProfile, body, onto = null, clock = clockOf() }) {
-  const outlines = await readOutlines({ tryCall, scan, i, lo, hi, holes, name: `Outline ${body}`, clock })
+export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitProfile, body, onto = null, notch = true, seen = {}, clock = clockOf() }) {
+  const outlines = await readOutlines({ tryCall, scan, i, lo, hi, holes, name: `Outline ${body}`, notch, clock })
   if (!outlines || outlines.length > MOST || !outlines.some((o) => o.depth === 0)) return null
+  seen.notch = outlines.some((o) => o.of)
   const made = []
   const undo = async () => {
     for (const feature of [...made].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
@@ -586,7 +617,22 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     ;[0, 1, 2].filter((k) => k !== i).forEach((k, j) => (center[k] = r3(round.center[j])))
     center[i] = cut
     const r = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'world', axis: AXES[i], offset: cut }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: r3(round.r) }] } }, detail: 'none' }, { quiet: true })
-    return ok(r) ? (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json : null
+    return ok(r) ? listedNow(name) : null
+  }
+  const listedNow = async (name) => (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json
+  // What is cut out of a side: the outline there drawn to see where it leaves the whole one, and that much of it kept.
+  const drawNotch = async (o, name) => {
+    const there = await drawOutline({ tryCall, fitProfile, sketch: name, cuts: o.cuts, clock })
+    if (!there) return null
+    await sharpen(tryCall, name, outlineCorners(there.sketch))
+    const corners = cornersOf({ ...(await listedNow(name)), frame: there.frame }, i)
+    await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+    const polygons = cutPolygons({ corners, whole: corners && cornersOf({ ...(await listedNow(o.of.sketch)), frame: o.of.frame }, i), by: o.by, points: { part: o.outline.points, whole: o.of.outline.points } })
+    if (!polygons) return null
+    const [m, n] = [0, 1, 2].filter((k) => k !== i)
+    const at = (p) => Object.assign([0, 0, 0], { [i]: o.cut, [m]: r3(p[0]), [n]: r3(p[1]) })
+    const r = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'world', axis: AXES[i], offset: o.cut }, sketch: { shapes: polygons.map((p) => ({ kind: 'polyline', closed: true, world: true, points: p.map(at) })) } }, detail: 'none' }, { quiet: true })
+    return ok(r) ? listedNow(name) : null
   }
   const called = names(outlines, Boolean(onto))
   const items = []
@@ -600,21 +646,24 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     if (clock.over()) return undo()
     // The base is the part: it has the body's own name.
     const [sketch, name] = [`Sketch ${called[k]}`, called[k] === 'base' ? body : `${called[k][0].toUpperCase()}${called[k].slice(1)}`]
-    const listed = o.round ? await drawRound(o, sketch) : await drawOutline({ tryCall, fitProfile, sketch, cuts: o.cuts, clock })
+    const listed = o.of ? await drawNotch(o, sketch) : o.round ? await drawRound(o, sketch) : await drawOutline({ tryCall, fitProfile, sketch, cuts: o.cuts, clock })
     if (!listed) return undo()
     made.push(sketch)
     if (!listed.regions?.length || !listed.frame) return undo()
-    if (!o.round) sharpened += await sharpen(tryCall, sketch, outlineCorners(listed.sketch))
+    Object.assign(o, { sketch, frame: listed.frame })
+    if (!o.round && !o.of) sharpened += await sharpen(tryCall, sketch, outlineCorners(listed.sketch))
     const at = listed.frame.origin[i]
     const sg = Math.sign(listed.frame.normal[i]) || 1
     const hollow = o.depth % 2 === 1
-    const past = hollow ? [solidAt(o, o.lo, -1) ? 0 : PAST_MOUTH, solidAt(o, o.hi, 1) ? 0 : PAST_MOUTH] : [0, 0]
+    const past = o.of ? [o.slabs[0].lo === o.lo ? PAST_MOUTH : 0, o.slabs.at(-1).hi === o.hi ? PAST_MOUTH : 0] : hollow ? [solidAt(o, o.lo, -1) ? 0 : PAST_MOUTH, solidAt(o, o.hi, 1) ? 0 : PAST_MOUTH] : [0, 0]
     const ends = [(o.lo - past[0] - at) * sg, (o.hi + past[1] - at) * sg].sort((a, b) => a - b).map(r3)
-    if (!(await add({ kind: 'extrude', name, sketchId: sketch, regions: await regionOf(tryCall, sketch, listed), extent: { kind: 'distance', from: ends[0], to: ends[1] }, op: 'new' }))) return undo()
+    if (!(await add({ kind: 'extrude', name, sketchId: sketch, regions: o.of ? 'all' : await regionOf(tryCall, sketch, listed), extent: { kind: 'distance', from: ends[0], to: ends[1] }, op: 'new' }))) return undo()
     // Its walls' lean read between the rounds of the slab it was cut in, not over them.
     const inset = 0.1 * (o.band[1] - o.band[0])
-    const facesNow = async () => (await tryCall('reverse_body_describe', { body: name, edges: false }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
+    const facesNow = async () => wholeAnswer((await tryCall('reverse_body_describe', { body: name, edges: false }, { quiet: true }))?.json)?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
     const faces = await facesNow()
+    // A base in several pieces (the engine names no one body then) is no part to be built so.
+    if (name === body && !faces.length) return undo()
     const walls = wallsOf(faces, i, ends[1] - ends[0])
     const lean = leansOf(walls, await scan.wallLeans(i, walls.map((w) => w.wall), { lo: o.band[0] + inset, hi: o.band[1] - inset, cut: at, hollow }))
     const drafts = []
@@ -630,7 +679,7 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
         else upright.add(called[k])
       }
     }
-    items.push({ name, sketch, feature: name, lo: o.lo, hi: o.hi, o: at, sg, hollow, step: called[k].startsWith('step'), depth: o.depth, past, drafts })
+    items.push({ name, sketch, feature: name, lo: o.lo, hi: o.hi, o: at, sg, hollow, notch: Boolean(o.of), step: called[k].startsWith('step'), depth: o.depth, past, drafts })
   }
   // The largest solid first, the rest joined to it; what is hollow cut; what stands in a hollow joined after.
   const base = onto ?? body
@@ -655,16 +704,23 @@ export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes =
   const pull = await pullOf(read)
   if (!pull) return null
   const { i } = pull
-  const made = await buildOutlines({ tryCall, scan, i, lo: ends[i].lo, hi: ends[i].hi, holes, fitProfile, body, clock })
+  const seen = {}
+  const given = { seen, tryCall, scan, i, lo: ends[i].lo, hi: ends[i].hi, holes, fitProfile, body, clock }
+  const sound = async () => ((await tryCall('reverse_body_check', { body }, { quiet: true }))?.json?.bodies ?? []).every((b) => b.ok !== false && (b.solids ?? 1) <= 1)
+  const takeOff = async (features) => {
+    for (const feature of [...features].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+    return null
+  }
+  // Something cut out of a side that straight lines do not make is tried once more as slabs of their own.
+  const made = (await buildOutlines(given)) ?? (seen.notch && !clock.over() ? await buildOutlines({ ...given, notch: false }) : null)
   if (!made) {
     if (clock.over()) log('Moulded solid: not built in its time, left to the profiles')
     return null
   }
   const at = score && best > ROUNDS_BRING ? await score() : null
   if (at !== null && at < best - ROUNDS_BRING) {
-    for (const feature of [...made.features].reverse()) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
     log(`Moulded solid: ${at}% of the scan before its edges are rounded, against ${best}%: left there`)
-    return null
+    return takeOff(made.features)
   }
   const { rounds, sharp } = await roundEdges({ tryCall, body: made.body, i, taken, clock, log })
   const all = { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds, sharp }
@@ -673,6 +729,11 @@ export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes =
     if (Math.abs(endAt - roofAt) < STANDS || clock.over()) continue
     const on = await standOnRoof({ tryCall, scan, i, roofAt, endAt, holes, fitProfile, body: made.body, taken: new Set([...taken, ...all.features]), score, withinT: await score(), clock, log })
     if (on) for (const key of ['features', 'items', 'rounds']) all[key] = [...all[key], ...on[key]]
+  }
+  // Two of its faces a hair apart, or a sliver: such a part takes no round and no change after, whatever it fits.
+  if (!(await sound())) {
+    log('Moulded solid: the engine finds it unsound (faces a hair apart, or slivers), left to the profiles')
+    return takeOff(all.features)
   }
   return { ...all, words: leaningWords(all) }
 }
@@ -729,10 +790,11 @@ export async function standOnRoof({ tryCall, scan, i, roofAt, endAt, holes = [],
 /** The part in words: "pulled along Z, drafted 2°: a base, 1 boss, 1 hollow; R1 ×12". */
 export function leaningWords({ i, items, rounds = [], upright = [] }) {
   const degs = [...new Set(items.flatMap((x) => x.drafts.flatMap((d) => d.deg.map(Math.abs))))].sort((a, b) => a - b)
-  const hollows = items.filter((x) => x.hollow).length
+  const notches = items.filter((x) => x.notch).length
+  const hollows = items.filter((x) => x.hollow).length - notches
   const steps = items.filter((x) => x.step).length
-  const bosses = items.length - hollows - steps - 1
-  const parts = ['a base', steps ? `${steps} step${steps === 1 ? '' : 's'}` : '', bosses > 0 ? `${bosses} boss${bosses === 1 ? '' : 'es'}` : '', hollows ? `${hollows} hollow${hollows === 1 ? '' : 's'}` : ''].filter(Boolean)
+  const bosses = items.length - hollows - notches - steps - 1
+  const parts = ['a base', steps ? `${steps} step${steps === 1 ? '' : 's'}` : '', bosses > 0 ? `${bosses} boss${bosses === 1 ? '' : 'es'}` : '', hollows ? `${hollows} hollow${hollows === 1 ? '' : 's'}` : '', notches ? `${notches} notch${notches === 1 ? '' : 'es'}` : ''].filter(Boolean)
   return `${degs.length ? 'pulled ' : ''}along ${AXES[i].toUpperCase()}${degs.length ? `, drafted ${degs.map((d) => `${d}°`).join(' and ')}` : ''}: ${parts.join(', ')}${rounds.length ? `; ${rounds.map(roundWords).join(', ')}` : ''}${upright.length ? `; walls that would not lean left upright (${upright.join(', ')})` : ''}`
 }
 

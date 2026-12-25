@@ -167,7 +167,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   that changes along the axis is left (windows and keyways right through are
   cut since 24 November: a made gear of four windows 98.5 → 100 %); internal
   and bevel gears, worms
-  and splines are not read; a gear in the CAD scripts is named, not drawn.
+  and splines are not read.
+  **Drawn in the CAD scripts, 24 December** (gearoutline.js, the engine's own
+  tooth). In FreeCAD every gear, helical ones too: three (spur with a bore and a
+  root fillet, helical and leaning, plain) run in FreeCAD 1.0 and 1.1 are valid
+  solids and the same as the engine's own, 0.001 mm³ apart. For Fusion and
+  SOLIDWORKS a spur gear is a sketch of its teeth and an extrude; a helical one
+  is still named there, not drawn. Those two scripts were not run in their
+  programs.
   **27 November:** the turned hub fitted again in finer pieces where that fits
   better (its grooves were one wide arc each, 0.66 mm off), and the teeth's
   root rounded: the engine's gear takes a root fillet (Banana Scan pull

@@ -10,11 +10,13 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { FUSION_DIR, fusionSteps, scriptPlan } from './cadscript.js'
+import { FUSION_DIR, fusionSteps, gearsAsSketches, scriptPlan } from './cadscript.js'
 import { zipFiles } from './zip.js'
 
-/** The plan's format, as the add-in's client.py (FORMAT) takes it: up when an older runner could not read it. */
+/** The plan's format, as the add-in's client.py (FORMATS) takes it: up when an older runner could not read it. A part with
+ *  a gear's outline in it is of the second (ROADMAP A5); any other an add-in put in before that still builds. */
 export const PLAN_FORMAT = 1
+export const GEAR_FORMAT = 2
 
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 
@@ -31,7 +33,7 @@ export function readPlan(dir, name) {
     }
     // The version: what is built, so a part exported again unchanged, or renamed, is not called changed.
     const rev = crypto.createHash('sha256').update(JSON.stringify(built)).digest('hex').slice(0, 16)
-    return { format: PLAN_FORMAT, name, rev, missed: plan.missed, ...built }
+    return { format: built.steps.some((s) => s.teeth) ? GEAR_FORMAT : PLAN_FORMAT, name, rev, missed: [...plan.missed, ...gearsAsSketches(plan.steps).missed], ...built }
   } catch {
     return null
   }

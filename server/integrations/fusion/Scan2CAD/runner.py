@@ -5,6 +5,7 @@
 # into it). So it imports nothing of the add-in's.
 # ---- runner
 import ast
+import math
 import adsk.core, adsk.fusion
 
 CM = 0.1  # Fusion's API works in cm.
@@ -246,6 +247,15 @@ def tie_sketch(sk, s, made, helpers, to, known):
 def span(boxes):
     return (min(b.minPoint.x for b in boxes), min(b.minPoint.y for b in boxes), max(b.maxPoint.x for b in boxes), max(b.maxPoint.y for b in boxes))
 
+def gear_pieces(s):
+    # A gear's outline: one tooth's pieces, about the sketch's zero along u and v, at every tooth's place.
+    n, tooth, o, u, v = s['teeth']['n'], s['teeth']['tooth'], s['origin'], s['u'], s['v']
+    for k in range(n):
+        c, w = math.cos(2 * math.pi * k / n), math.sin(2 * math.pi * k / n)
+        at = lambda p: [o[i] + (c * p[0] - w * p[1]) * u[i] + (w * p[0] + c * p[1]) * v[i] for i in range(3)]
+        for q in tooth:
+            yield {'kind': 'spline', 'poles': [at(p) for p in q['poles']]} if q['kind'] == 'spline' else {'kind': q['kind'], **{e: at(q[e]) for e in 'amb' if e in q}}
+
 def solid_profiles(sketch):
     # The profiles a solid is made of: those inside an even number of others' holes (a ring, not its hole; an island in
     # the hole). Loops that overlap are cut into profiles side by side, none in another's hole: all of them are taken.
@@ -441,10 +451,17 @@ def build_steps(app, root, steps, known, occ=None):
                         return sk.sketchCurves.sketchLines.addByTwoPoints(to(q['a']), to(q['b']))
                     if q['kind'] == 'point':
                         return sk.sketchPoints.add(to(q['c']))
+                    if q['kind'] == 'spline':
+                        m = (len(q['poles']) - 1) // 3
+                        knots = [0.0] * 4 + [float(i) for i in range(1, m) for _ in range(3)] + [float(m)] * 4
+                        return sk.sketchCurves.sketchFixedSplines.addByNurbsCurve(adsk.core.NurbsCurve3D.createNonRational([to(p) for p in q['poles']], 3, knots, False))
                     if q['kind'] == 'circle':
                         return sk.sketchCurves.sketchCircles.addByCenterRadius(to(q['c']), q['r'] * CM)
                     return sk.sketchCurves.sketchArcs.addByThreePoints(to(q['a']), to(q['m']), to(q['b']))
                 made = [draw(q) for q in s['pieces']]
+                if s.get('teeth'):
+                    for q in gear_pieces(s):
+                        draw(q)
                 helpers = [draw(q) for q in s.get('helpers') or []]
                 for c, q in zip(helpers, s.get('helpers') or []):
                     if q['kind'] != 'point':

@@ -11,6 +11,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   part built in several levels now has its walls leaned as the scan shows them,
   level by level. A hollow cover gets the rounds its inside has, also where its
   outside is sharp.
+- **Gears in the CAD scripts.** The FreeCAD macro draws a gear's teeth now,
+  helical ones too. The Fusion script and add-in and the SOLIDWORKS macro draw a
+  spur gear; a helical one is still named there, to be made by hand.
 - **Threaded and hollow parts are done sooner.** Saying where each face comes
   from took most of a threaded part's run and is done in seconds now, and
   a part with many sketches is rebuilt once for its dimensions instead of once a

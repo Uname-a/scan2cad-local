@@ -10,8 +10,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Moulded parts with small rounds.** Without an AI model, a solid moulded or
   cast part whose walls lean is now built as it was drawn: its outline is taken
   where the walls run straight, not on a round, so the part no longer comes out
-  too small or with wrong corners. Each boss and hollow is a step of its own, and
-  the draft, each round and each height are numbers you can change. A cover with
+  too small or with wrong corners. Each boss, hollow and notch is a step of its
+  own, and the draft, each round and each height are numbers you can change. A cover with
   small rounds outside is hollowed to its wall too, and what stands on its roof
   is built with it. The CAD scripts have the draft as a number as well.
 

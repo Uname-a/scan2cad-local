@@ -69,6 +69,11 @@ test('something cut out of a side is a notch in the whole outline, wherever up t
   assert.deepEqual(of(true, false, false), [[0, 12, 1, [[0, 4]]]])
   assert.deepEqual(of(true, true), [[0, 8, 0, []]], 'all the way up it is the outline')
   assert.equal(followed([slab(0, 4, false), slab(4, 8, true)], () => 0, { notch: false }).length, 2)
+  // Another notch over part of its height leaves it one.
+  const both = block(true)
+  both[0].points = both[0].points.map(([u, v]) => [u, v === 20 && u >= -14 && u < -8 ? 16 : v])
+  const two = followed([slab(0, 4, false), slab(4, 8, true), { ...slab(8, 12, true), outlines: both }, slab(12, 16, true)])
+  assert.deepEqual(two.map((c) => c.notches.map((x) => [x.lo, x.hi])), [[[4, 16], [8, 12]]])
 })
 
 test('one boss of two that touch does not go on as the two', () => {
@@ -284,8 +289,8 @@ const ends = [{ lo: -20, hi: 20 }, { lo: -20, hi: 20 }, { lo: 0, hi: 22 }]
 test('a solid moulded part: each outline over its whole height, drafted, the bosses joined and the hollows cut', async () => {
   const s = stand()
   const m = await buildLeaning({ ...s, ends, body: 'Body moulded' })
-  assert.deepEqual(s.sketches, [['Sketch base', 2, [0]], ['Sketch hollow', 2, [1]], ['Sketch boss', 3, [0]]])
-  assert.deepEqual(s.added.map((f) => [f.kind, f.name]), [['extrude', 'Body moulded'], ['draft', 'Draft base'], ['extrude', 'Hollow'], ['draft', 'Draft hollow'], ['extrude', 'Boss'], ['draft', 'Draft boss'], ['boolean', 'Bosses joined'], ['boolean', 'Hollows cut']])
+  assert.deepEqual(s.sketches, [['Sketch base', 2, [0]], ['Sketch boss', 3, [0]], ['Sketch hollow', 2, [1]]])
+  assert.deepEqual(s.added.map((f) => [f.kind, f.name]), [['extrude', 'Body moulded'], ['draft', 'Draft base'], ['extrude', 'Boss'], ['draft', 'Draft boss'], ['extrude', 'Hollow'], ['draft', 'Draft hollow'], ['boolean', 'Bosses joined'], ['boolean', 'Hollows cut']])
   const by = (n) => s.added.find((f) => f.name === n)
   assert.deepEqual([by('Body moulded').extent.from, by('Body moulded').extent.to], [-10, 4])
   assert.deepEqual([by('Hollow').extent.from, by('Hollow').extent.to], [-4, 5], 'from its floor to past its mouth')
@@ -299,7 +304,7 @@ test('drafts a tenth of a degree apart are the one they were drawn at', async ()
   const s = stand()
   const wallLeans = async (i, walls, { hollow }) => walls.map(() => ({ deg: hollow ? -2.1 : 2, sigmaDeg: 0.01, n: 500 }))
   const m = await buildLeaning({ ...s, scan: { ...s.scan, wallLeans }, ends, body: 'Body moulded' })
-  assert.deepEqual(m.items.map((x) => x.drafts[0].deg), [[2], [-2], [2]])
+  assert.deepEqual(m.items.map((x) => x.drafts[0].deg), [[2], [2], [-2]])
   assert.equal(s.added.find((f) => f.name === 'Draft hollow').angleDeg, -2)
 })
 
@@ -320,7 +325,7 @@ test('walls at different angles: a draft each, so that each has its number', asy
   const wallLeans = async (i, walls, { hollow }) => walls.map((w, k) => ({ deg: hollow ? -2 : k === 2 ? 5 : 2, sigmaDeg: 0.01, n: 500 }))
   const m = await buildLeaning({ ...s, scan: { ...s.scan, wallLeans }, ends, body: 'Body moulded' })
   assert.deepEqual(s.added.filter((f) => /^Draft base/.test(f.name)).map((f) => [f.name, f.angleDeg, f.faces, f.groups]), [['Draft base', 2, ['f0', 'f1', 'f3'], undefined], ['Draft base 2', 5, ['f2'], undefined]])
-  assert.deepEqual(leaningParameters(m).updates.filter((u) => /^Draft/.test(u.feature)).map((u) => u.set.exprs.angleDeg), ['draft_1', 'draft_2', '-draft_1', 'draft_1', 'draft_2'])
+  assert.deepEqual(leaningParameters(m).updates.filter((u) => /^Draft/.test(u.feature)).map((u) => u.set.exprs.angleDeg), ['draft_1', 'draft_2', 'draft_1', 'draft_2', '-draft_1'])
   // The faces numbered anew after the first: the one that looks the same way and lies nearest.
   const f = (index, x, nx) => ({ index, kind: 'plane', normal: [nx, 0, 0], centroid: [x, 0, 5] })
   assert.deepEqual(sameFaces([f(2, 20, 1)], [f(0, 19, -1), f(5, 19.8, 1), f(7, -20, 1)]).map((x) => x.index), [5])
@@ -330,7 +335,7 @@ test('walls that will not lean are left upright and said so, the rest built', as
   const s = stand({ fail: 'Draft boss' })
   const m = await buildLeaning({ ...s, ends, body: 'Body moulded' })
   assert.equal(m.words, 'pulled along Z, drafted 2°: a base, 1 boss, 1 hollow; walls that would not lean left upright (boss)')
-  assert.deepEqual(m.items.map((x) => x.drafts.length), [1, 1, 0])
+  assert.deepEqual(m.items.map((x) => x.drafts.length), [1, 0, 1])
 })
 
 test('what steps in over the base is a step, not a boss', async () => {

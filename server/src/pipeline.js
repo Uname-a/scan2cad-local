@@ -4491,6 +4491,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
     // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
     sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
+    // Two of a moulded part's outlines that share a wall keep it one.
+    laid: leaning?.shared ?? moulded?.standing?.shared ?? [],
     extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes' && a !== 'moulded').flatMap((a) => {
       const t = tried.find((x) => x.axis === a)
       // A stacked part's slabs follow its levels (below), not thicknesses of their own.

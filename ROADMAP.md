@@ -140,18 +140,28 @@ agent tools and the command line. Nothing is taken out of Engineer.
   some 30 more made parts (askew, pulled along X, stepped, round, ribbed,
   lettered, with holes, walls at 0, 0.2, 0.5 and 2°, 24 to 480 mm, in inches).
   It has two minutes of its own and is let go after, or sooner where it cannot
-  win: 0.2 to 4.3 s on the parts it is not for, 12 s on a large real scan, 75 s
-  at the most, on a real bracket of two hollow boxes it gets 68 % of. It is
-  kept unweighed only from 97 % and with nothing missed that the scan has (a
-  bevel, a letter); else it is held against the best other profile, that
-  drafted, rounded and drilled. Walls at 0° come out upright, and the part is
+  win: 0.2 to 4.3 s on the parts it is not for, 12 s on a large real scan, 22 s
+  at the most, on a real bracket of two hollow boxes, whose base comes out in
+  five pieces and is let go there. It is kept unweighed only from 97 % and with
+  nothing missed that the scan has (a bevel, a letter); else it is held against
+  the best other profile, that drafted, rounded and drilled. A part that reads
+  as turned is revolved first, and stays a revolve unless this fits 5 points
+  better or has something the revolve lacks: a plain disc, a stepped shaft, a
+  bolt and two of Revo's turned captures stay revolves, a disc with a boss off
+  its middle is moulded (99.9 against 88 %). What is cut into a side, a notch, a
+  corner or an end stepped down, is cut from the whole outline (sidenotch.js),
+  and a hollow that goes on over the ribs between smaller ones shares its walls
+  with them exactly, so that no two faces stand a hair apart; those outlines are
+  left without sizes of their own. A solid the engine still finds unsound is let
+  go. A notched block goes from 99.3 to 99.9 %, a ribbed tray from 99.1 to
+  99.9 %, every round built. Walls at 0° come out upright, and the part is
   then not called moulded. Limits seen: a parting line in the middle, drafted
   both ways, is not built (the profiles' 87.6 %); a part with walls at several
   drafts is aligned 0.3° askew, and so are its drafts (91.5 %); at 0.1 mm of
   noise the base would not lean and the profiles are kept (96.6 %); of two
-  bosses that touch one stays upright; a notch in one wall makes three slabs,
-  hairs of 0.003 mm between them; the kernel refuses some rounds inside a
-  ribbed tray (99.1 %); in FreeCAD a round's size is right but not tied to its
+  bosses that touch one stays upright; a cut in a side with a round in it is
+  not drawn as one; a hole drilled through a wall that leans can end 0.005 mm
+  short of it on one side, a skin over it (A9); in FreeCAD a round's size is right but not tied to its
   parameter. The CAD scripts lean and hollow the part since 25 November (exact
   in FreeCAD, within 0.013 % in Fusion; not yet run in SOLIDWORKS), and cut it
   to a fitted roof (heightgrid.js).

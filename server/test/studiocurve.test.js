@@ -152,6 +152,8 @@ test('what a curve leads names it: the part’s files and the CAD scripts', () =
   assert.ok(all.solidworks.includes('Handle'))
   const block = [{ id: 4, name: 'Block', kind: 'extrude', sketchId: 2, extent: { kind: 'distance', from: 0, to: 5 }, op: 'new' }, { id: 5, name: 'Row', kind: 'pattern', body: 4, mode: 'curve', path: 1, count: 3, step: 4 }]
   assert.ok(scriptPlan({ features: [...features.slice(0, 2), ...block] }).missed.includes('Row: a pattern — its copies stand along Middle'))
+  const holes = { id: 40, kind: 'pattern', name: 'Holes', mode: 'curve', path: features[0].id, count: 5, skip: [2], features: [block.at(-1).id] }
+  assert.match(scriptPlan({ features: [...features.slice(0, 2), ...block, holes] }).missed.join('\n'), /Holes: a pattern — of .*, 4 in all along Middle/)
 })
 
 test('what goes by a curve is not copied to another face', () => {

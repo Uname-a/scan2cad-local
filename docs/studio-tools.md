@@ -4,7 +4,7 @@
 Engine: Banana Scan 7d8cde7 (ScanRuler 0.15.11). Run of 2026-12-24, late: every
 answer as on `365280f`, to the last digit shown.
 
-Seventy-seven of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-eight of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
 stand here with the reason; in this run there is none. The other 31 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
@@ -59,6 +59,7 @@ Both are made in `server/bench/toolpart.js`.
 | Reference | Point | `element_fit` | the plate’s top | Point 1 |
 | Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
 | Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
+| Reference | Curve | the page’s own | the middle of the bent bar, from two clicks | tube’s size 5.993, length 56.208 |
 | Reference | Coordinate system | `align_system_add` | a name, zero at the fitted ball | zero along X in mm -44.999 |
 | Reference | Dimension | `dimension_add` | the bore, from the underside and two sides | true position in mm 0.008 |
 | Reference | Caliper | `dimension_caliper` | the slot, across | width 5.92 |
@@ -186,6 +187,16 @@ three along.
 one of six holes, from "Repeats round an axis" to the pattern, the missing one
 red and left out by a click in the view, and opened again to leave out another;
 about a line pointing down; and on a pocket with its rounds, round an axis.
+
+*Curve* (X15) was tried in the window on the plate, each of its seven ways: a place
+dragged, put between and taken out, cancelled, undone, kept, opened again, saved and
+opened again; and in the dark on a scanner's scan of a screw, five of them (places, a
+sharp edge, a rim, two faces, a tube's middle). A tube's
+middle from six clicks was swept with a circle; a bent duct, guides, a twist and
+further sections by *Sweep*, guides and square ends by *Loft* (X17); holes and a post
+along a curve; a surface and a face split along one, *Cut, keep a side* too. The six tools
+it touches (curve, sweep, loft, pattern, split, split a face) were run by the script
+on 25 December on Banana Scan `1aa1b48`: every answer as in the table.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six

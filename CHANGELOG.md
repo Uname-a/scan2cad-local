@@ -7,6 +7,24 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Curves in 3D.** *Curve* on Studio's Reference tab reads a line off the scan: through
+  places you click, along a sharp edge, a face's rim, where two faces would meet under
+  a round, a sketch projected, a tube's middle, or beside another curve. Drag its
+  places; its length and how far it lies off the scan stand beside it. A curve leads
+  a sweep, a loft, a pattern or a cut. It is no body and is not in the STEP: the CAD
+  scripts name it with what it leads.
+
+- **Sweep and loft do more.** A sweep takes a curve as its path, further sections, one
+  or two guides and a twist, and can keep one side up. A loft takes guides, leaves its
+  ends square or tangent, and can close on itself.
+
+- **A pattern along a curve.** *Pattern of features* and *Pattern* stand their copies along
+  a curve or a sketch's line, so far apart or evenly to its end. Click a copy to
+  leave it out, as in the other patterns.
+
+- **Cut along a curve.** *Split*, *Split a face* and *Cut, keep a side* take a curve that
+  lies on the surface or the face.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and

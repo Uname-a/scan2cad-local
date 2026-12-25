@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, planeFrame, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { onFace, bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, planeFrame, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -128,6 +128,19 @@ test('the SOLIDWORKS macro names what it leaves out, and its parameters as equat
 })
 
 const tray = JSON.parse(fs.readFileSync(new URL('./fixtures/tray-tree.json', import.meta.url), 'utf8'))
+
+test('a round wall is found by a point on it: its middle lies on its axis', () => {
+  const wall = (centroid, over = {}) => onFace({ kind: 'cylinder', centroid, center: [1, 2, 0], dir: [0, 0, 1], radius: 5, ...over })
+  const p = wall([1, 2, 7])
+  assert.deepEqual([Math.hypot(p[0] - 1, p[1] - 2), p[2]], [5, 7])
+  // A quarter of a round, its middle 4.5 mm out: the point further out, on it.
+  assert.deepEqual(wall([5.5, 2, 7]), [6, 2, 7])
+  // A wall lying along x.
+  const q = wall([9, 2, 0], { dir: [1, 0, 0] })
+  assert.deepEqual([q[0], Math.hypot(q[1] - 2, q[2])], [9, 5])
+  assert.deepEqual(onFace({ kind: 'plane', centroid: [1, 1, 1] }), [1, 1, 1])
+  assert.equal(onFace(null), undefined)
+})
 
 test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of its outside', () => {
   const plan = scriptPlan(tray)

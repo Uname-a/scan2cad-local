@@ -109,6 +109,21 @@ const vec = (p) => `[${p.map(num).join(', ')}]`
 const add = (a, b) => a.map((v, i) => v + b[i])
 const mul = (a, s) => a.map((v) => v * s)
 
+/** A point on a face as the tree names it (its fingerprint): a round wall's middle lies on its axis, or between that and the wall. */
+export function onFace(q) {
+  const { centroid: c, center, dir, radius } = q ?? {}
+  if (q?.kind !== 'cylinder' || !(radius > 0) || ![c, center, dir].every(Array.isArray)) return c
+  const along = c.reduce((s, v, i) => s + (v - center[i]) * dir[i], 0)
+  const foot = add(center, mul(dir, along))
+  let out = c.map((v, i) => v - foot[i])
+  // A whole round: any way out from its axis does.
+  if (Math.hypot(...out) < 1e-3 * radius) {
+    const k = dir.map(Math.abs).indexOf(Math.min(...dir.map(Math.abs)))
+    out = dir.map((v, i) => (i === k ? 1 : 0) - v * dir[k])
+  }
+  return add(foot, mul(out, radius / Math.hypot(...out)))
+}
+
 /** A sketch piece's points in the part's frame. */
 const world = (frame, [u, v]) => add(add(frame.origin, mul(frame.basisU, u)), mul(frame.basisV, v))
 
@@ -745,7 +760,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     } else if (f.kind === 'draft') {
       // Faces by a point on each, about a plane; an angle is positive where a face leans in going along its normal.
       const frame = f.neutral?.frame
-      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g, k) => ({ points: (g.faces ?? []).map((q) => q?.centroid), deg: g.angleDeg, ...(k ? {} : turned(exprsOf(f).angleDeg)) }))
+      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g, k) => ({ points: (g.faces ?? []).map(onFace), deg: g.angleDeg, ...(k ? {} : turned(exprsOf(f).angleDeg)) }))
       if (!frame?.normal || groups.some((g) => !Number.isFinite(g.deg) || !g.points.length || g.points.some((q) => !Array.isArray(q)))) missed.push(`${f.name}: its ${frame?.normal ? 'faces are not given by place' : 'neutral plane is not given'}`)
       else steps.push({ kind: 'draft', name: f.name, body: bodyKey(f.body), at: frame.origin, normal: frame.normal, u: frame.basisU, v: frame.basisV, groups })
     } else if (copyOf(f, features)) {
@@ -754,7 +769,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     } else if (f.kind === 'shell') {
       const faces = (f.faces ?? []).filter((q) => Array.isArray(q.centroid))
       if (!(f.thickness > 0) || !faces.length || faces.length < (f.faces ?? []).length) missed.push(`${f.name}: ${f.thickness > 0 ? 'the faces it opens are not given by place' : 'its wall is not given'}`)
-      else steps.push({ kind: 'shell', name: f.name, body: bodyKey(f.body), points: faces.map((q) => q.centroid), thickness: f.thickness, expr: exprsOf(f).thickness })
+      else steps.push({ kind: 'shell', name: f.name, body: bodyKey(f.body), points: faces.map(onFace), thickness: f.thickness, expr: exprsOf(f).thickness })
     } else if (f.kind === 'cutPlane') {
       // The half not kept, cut away by a block past the part.
       const fr = planeFrame(f.plane, planes)

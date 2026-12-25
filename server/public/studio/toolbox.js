@@ -56,6 +56,7 @@ import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
+import { toolButton } from './ribbonfold.js'
 import { copyForm } from './copyform.js'
 import { refitForm } from './refitform.js'
 import { repeatForm } from './repeatform.js'
@@ -128,7 +129,7 @@ export function saysFailed(id) {
 
 /** What the Reference tab's buttons fit, which regions and a selection on the scan can be given to whole. */
 const SHAPES = { 'fit-plane': 'plane', 'fit-cylinder': 'cylinder', 'fit-cone': 'cone', 'fit-sphere': 'sphere' }
-const regionButton = async (what) => (what === 'kind' ? kindMenu(document.querySelector('#st-tools [data-command="region-kind"]')) : regionCommand(what))
+const regionButton = async (what) => (what === 'kind' ? kindMenu(toolButton('region-kind')) : regionCommand(what))
 
 /** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
 export async function openCommand(id, preset = {}, from = null) {

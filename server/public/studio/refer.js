@@ -15,6 +15,7 @@ import { ofElements, pulledOf, turnedOf, viewLineOf } from './found.js'
 import { alongOf, furthestOf, meanOf } from './refermade.js'
 import { axisOf, lineOf, madeOf, sayGuess, takeRegions } from './regionpick.js'
 import { cutOnce, nameOf, now as regions, pickRegions, pickedRegions, verticesOf } from './regions.js'
+import { toolButton } from './ribbonfold.js'
 import { joinSteps, session } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { cross, dot, unit } from './surfit.js'
@@ -249,7 +250,7 @@ const MENUS = {
 }
 /** The menu of one of the three buttons on the Reference tab. */
 export function referMenu(what, open) {
-  const at = document.querySelector(`#st-tools [data-command="refer-${what}"]`) ?? $('#st-tools')
+  const at = toolButton(`refer-${what}`) ?? $('#st-tools')
   const names = { plane: t('A plane'), line: t('A line'), point: t('A point') }
   popMenu(at, MENUS[what](open, at), { label: names[what] })
 }

@@ -297,6 +297,34 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the bench's plate, built from its points closed all round, had one over
   each of its four holes, and has none since. The two parts on one table
   were not run again.
+  Mended for good 25 December. The tool had kept the depth it was built with
+  (`b37bf377`) while the plate's level went on to be a parameter to 0.01 mm:
+  8.0489 under 8.05, till `a32733be` had it follow; it still passed the face
+  by 1 µm alone. Now the engine's rays along each hole say where it comes out,
+  and the cut runs 0.5 mm on, or half way to what stands behind
+  (`through.js`); the scan's floor in a hole keeps a blind one its depth.
+  `fins.js` tells a wall under 0.05 mm whatever the scan says of it: a scan
+  whose hole was closed in its repair lies on such a skin on both sides, and
+  it was passed over as the part's own. `finmend.js` carries the cut on at the
+  end of the built-in route's and the AI model's runs, and puts it back where a
+  solid, a hollow or more than the skin would change. Tried on the engine on
+  four parts made with the fault (a tool behind a boolean, a cut by a
+  parameter, a pocket over a hole, a drilled hole), all opened, and on two
+  without it, a cut ended on the face itself and a 0.2 mm floor, both left
+  alone. The 13
+  bench parts by the built-in route, before and after: the sizes and the fit as
+  they were, no skin, and the same holes through. The bench now counts those
+  (`server/bench/README.md`): three parts are not as they should be, none for
+  a skin. `linklug` and `hexplate` lack a shape the route does not make. In
+  `hexes` the base's outline, read at half its height, crosses the floor of the
+  leaning socket, and that piece is cut right through: not mended. The page was looked at in a browser with two skins
+  written into a flange's result. Of the closed STLs saved, six bench exports
+  had holes closed so, four flanges of 24 December and two plates of
+  29 November. Not tried: an AI model's own run, a skin mended within a whole
+  run (no bench part leaves one now), a scan of a part with
+  a round blind hole, and one saved STEP that has no STL beside it. Not looked
+  for: a gap of a hair between a boss and its base, or a step of one between
+  two faces that should be one.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.

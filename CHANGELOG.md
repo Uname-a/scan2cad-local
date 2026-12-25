@@ -368,9 +368,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.
 - **No more skins over a hole pattern's holes.** The tool that cuts them could
-  stop a fraction of a thousandth of a millimetre short of the part's face,
-  and each hole was closed by a skin with no thickness. It now runs 0.001 mm
-  past both faces, from its plane's exact place.
+  stop a thousandth of a millimetre short of the part's face, or less, and
+  each hole was closed in the STEP and the STL, though every size was right. A
+  hole that goes through now runs half a millimetre past the face it comes out
+  at, less where something stands behind it; a blind one keeps the depth the
+  scan shows, where a single drilled hole used to go 0.6 mm deeper. The same
+  for holes and cones cut from a face you pick, on a flange under its boss
+  too, for pockets with leaning walls, and for a wide turned head on its neck.
+- **A wall too thin to be made is found, mended and shown.** At the end of
+  every run, with an AI model or without, the part is looked over for walls
+  under 0.05 mm. Where a cut stopped short, it is carried on past the face.
+  What is left is in the report, keeps the part from being called a good match,
+  and *Show me where* goes to it first. In Studio's parts it is shown, not mended.
 - **A part made from a cleanup is not fitted to what the cleanup made up.** The
   sides and wide holes its mesh drew across, amber in the view, are left open
   in the copy the part is modelled from, and the report says how much. The

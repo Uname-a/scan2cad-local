@@ -49,7 +49,8 @@ const faceName = (kind, { r, area }) => {
 /** toolbox.js OWN. */
 export function refitForm(el, host) {
   const said = make('p', { class: 'cut-said', role: 'status' })
-  const tried = trying(host, said)
+  // Cancelled while they are moved, it is not waited for to the end.
+  const tried = trying(host, said, stop)
   const was = host.preset?.editing ?? null
   const solids = session.state.bodies.filter((b) => b.solid)
   const kindOf = (b) => session.state.features.find((f) => f.id === Math.floor(b.id))?.kind
@@ -168,14 +169,15 @@ export function refitForm(el, host) {
     if (!solids.length || tried.now.busy) return
     if (rest.value === 'left' && !now.held.size) return host.say(t('Every face is left where it is: hold some of them tight to the scan, or loosely.'), { bad: true })
     now.rows = now.refit = now.chosen = null
-    now.stale = false
+    now.stale = results.hidden = false
+    told = null
     results.replaceChildren()
     tint()
     const from = performance.now()
     const n = now.faces.length
     const { stops } = session
     // Stopped here or in the head: said at once, with what it waits for.
-    const clock = setInterval(() => (said.textContent = session.stops !== stops ? STOPPING() : t('Moving {n} faces onto the scan: {s} s so far. A hundred faces can take a minute.', { n, s: num(Math.round((performance.now() - from) / 1000)) })), 500)
+    const clock = setInterval(() => (said.textContent = session.stops !== stops ? STOPPING() : t('Moving {n} faces onto the scan: {s} s so far. It can take a minute or two.', { n, s: num(Math.round((performance.now() - from) / 1000)) })), 500)
     const run = tried.run(async (call) => {
       const asks = feature()
       const r = was ? await call('reverse_feature_update', { feature: was.id, set: changeTo(was, asks) }) : await call('reverse_feature_add', { feature: asks })
@@ -198,7 +200,7 @@ export function refitForm(el, host) {
     const { why, at } = brokenAt(said, now.faces)
     const some = broken(at)
     if (/^No face of the body is moved/.test(why)) return t('{why} Does the body lie where the scan does? Lay the scan on it first, with On a CAD part or scan.', { why })
-    if (some) return t('{why} Leave the faces below where they are, and move it again.', { why })
+    if (some) return t('{why} Leave the faces listed here where they are, and move it again.', { why })
     return at.length ? t('{why} It breaks there however they are held: this body cannot be moved like this.', { why }) : why
   }
   /** The faces a refusal names, each to be looked at and left as it is with those it meets. Answers whether there is one to leave still. */
@@ -273,7 +275,7 @@ export function refitForm(el, host) {
     tints = []
     const parts = viewer()?.faceParts()
     const of = new Map(wears())
-    if (!parts || !of.size || now.gone) return
+    if (!parts || !of.size || now.gone || undone()) return
     tints = tintLook(parts, of)
     viewer().setOver(tints)
   }
@@ -320,7 +322,18 @@ export function refitForm(el, host) {
     }))
   }
 
+  /** Undo in the window's head took the move off under the box. */
+  const undone = () => tried.now.laid && !tried.now.busy && !tried.now.leaving && !tried.stands()
+  let told = null
   const off = [
+    on('state', () => {
+      if (undone() === (told !== null)) return
+      if (told === null) told = said.textContent
+      said.textContent = undone() ? t('Undone. Redo it, or move it onto the scan again.') : told
+      if (!undone()) told = null
+      results.hidden = told !== null
+      tint()
+    }),
     // The shape of a new part comes with none of ours on it.
     on('shape', () => now.rows && !tried.now.busy && tint()),
     // A face clicked in the view: its row.
@@ -357,14 +370,7 @@ export function refitForm(el, host) {
   }
   return {
     ...tried.form,
-    // Cancelled while they are moved: not waited for to the end.
-    async undo() {
-      const under = tried.now.busy
-      const back = tried.form.undo()
-      if (under) stop().catch(() => {})
-      return back
-    },
-    ready: () => !now.stale && !tried.now.busy && (tried.now.laid ? Boolean(now.rows) : Boolean(was && now.rows)),
+    ready: () => !now.stale && !tried.now.busy && !undone() && (tried.now.laid ? Boolean(now.rows) : Boolean(was && now.rows)),
     enter: () => go(),
     focus: () => (solids.length ? start : el).focus(),
     dispose() {

@@ -30,7 +30,7 @@ function bench() {
     return { stands: true, text: names.join(' ') }
   }
   const out = {
-    answer: null, ...own, host, said, shapes, adding,
+    call, answer: null, ...own, host, said, shapes, adding,
     stack: () => stack,
     waiting,
     async let(n = 1e3) {
@@ -53,6 +53,20 @@ test('left in the middle, what was made is undone and the rest is not made', asy
   assert.equal(b.host.said, '')
   // The view never showed any of it.
   assert.deepEqual(b.shapes, [])
+})
+
+test('left in one long call, that is stopped where the box asks for it; with nothing under way nothing is', async () => {
+  const b = bench()
+  let stops = 0
+  const long = tries(b.host, b.said, { call: b.call, leave: () => {}, stop: async () => (stops++, session.stops++) })
+  await long.form.undo()
+  assert.equal(stops, 0)
+  long.run(b.adding('a', 'b'))
+  await b.let(1)
+  const left = long.form.undo()
+  await b.let()
+  await left
+  assert.deepEqual([stops, b.stack(), b.host.said, b.shapes], [1, [], '', []])
 })
 
 test('what the view shows of a try before is taken out of it when a second is left', async () => {
@@ -113,6 +127,17 @@ test('stopped, in a call or between two, nothing of it is tried on and nothing i
   b.run(b.adding('c'))
   await b.let()
   assert.deepEqual([b.stack(), b.host.said], [['c'], ''])
+})
+
+test('undone in the window’s head under the box, there is nothing to keep, and redone there is', async () => {
+  const b = bench()
+  b.run(b.adding('a', 'b'))
+  await b.let()
+  session.state = { steps: 0, bodies: [] }
+  assert.deepEqual([b.form.ready(), b.stands()], [false, false])
+  assert.equal((await b.form.make()).from, 0)
+  session.state = { steps: 2, bodies: [] }
+  assert.ok(b.form.ready())
 })
 
 test('nothing tried on, what is kept is no step of its own: those before are not made one with it', async () => {

@@ -1343,30 +1343,44 @@ Answer: `{ reading }` for `read`, else `{ pinned, state }`, the readings with
 
 #### `PUT /api/jobs/{id}/studio/reference/{name}`
 
-A STEP file, or another scan with a surface (`.stl`, `.ply`, `.obj`, `.3mf`, in
-millimetres), as a reference beside the part open in Studio, in place of the
-one there was: `{ reference: { name, faces, flat, triangles, size, pose, seq } }`.
-`flat` says whether it has flat faces to pick; `pose` is where it stands
-(`{ r: nine numbers, a row after a row, t: three }`), null as its file has it.
-It is kept with the part until it is taken away, and no part of it. `laid` says
-whether the scan was laid on it: then it goes along when the scan is aligned
-again, and back when that is undone; else it stays as its file has it.
-`GET …/studio/reference/faces` gives its triangles, as a shape's `faces`.
+A STEP file, or another scan with a surface (`.stl`, `.ply`, `.obj`, `.3mf`), as a
+reference beside the part open in Studio, in place of the one there was, and no
+part of it. `?units=` says what a mesh is in: `mm` (left out), `cm`, `m` or `in`.
+The engine holds it (`deviation_open_reference` with `beside`): it is one step of
+the session, undone as any other, and kept with the part. Answer: `{ state }`,
+[the state](#the-state-of-a-studio-session), with its `reference`, null where there is none:
 
-#### `GET` and `POST /api/jobs/{id}/studio/reference`
+| Field | What |
+|---|---|
+| `name`, `units` | The file's, and what a mesh was read in; null for a STEP and a 3MF, which say it themselves. |
+| `seq` | Another number, other faces. |
+| `faces`, `flat`, `triangles`, `size` | How many faces it has, whether there are flat ones to pick, its triangles, and its box in mm. |
+| `pose` | Where it stands (`{ r: nine numbers, a row after a row, t: three }`), null as its file has it. |
+| `laid` | Whether the scan lies on it as it was laid. An alignment with `carry` takes it along, one without leaves it. |
 
-`GET` answers `{ reference }`, null where there is none. `POST` takes one of:
+`GET …/studio/reference/faces?seq=` gives its triangles, as a shape's `faces`.
 
-- `{ lay: { how, pairs, faces, close } }`: how the scan would lie on it, nothing
-  moved yet. `how` is `best`, `points` with `pairs` of `{ scan, reference }`,
-  three at least, places as they lie now, or `datums` with three of its
-  `faces` by number. `close: false` leaves the pairs' own fit. Answers
-  `{ laid: { move, args, ambiguous, pairs, near, within, rms } }`: `move` as a
-  pose, `args` what `align_datum` takes to make it, `near` the percentage of
-  the scan within 0.5 mm of the reference, `within` that within the part's
-  tolerance, `rms` over the near, mm.
-- `{ pose, laid }`: the reference moved there, `laid` whether the scan lies on
-  it there (left out: true unless `pose` is null); `{ remove: true }`: taken away.
+#### `POST /api/jobs/{id}/studio/reference`
+
+One of these. Each but `compare` is a step of the session; one that fails leaves
+the part as it was. All answer `state` too.
+
+- `{ lay: { how, pairs, faces, close, moves } }`: the scan laid on it. `how` is
+  `best`, `points` with `pairs` of `{ scan, reference }`, three at least, places as
+  they lie now, or `datums` with three of its `faces` by number. `close: false`
+  leaves the pairs' own fit. `moves: "reference"` moves the reference to the scan
+  instead. Answers `{ laid: { near, within, rms, ambiguous, unsure, mirrored, either, pairs, moved } }`:
+  `near` the percentage of the scan within 0.5 mm of the reference, `within` that
+  within the part's tolerance, `rms` over the near, mm; `ambiguous`, it
+  lies nearly as well another way round; `unsure`, only the engine's own search
+  found it; `mirrored`, the percentage within the tolerance were the scan its
+  mirror image, where that is clearly more; `either`, the two hands differ by less
+  than the scan tells; `pairs`, how far each is left apart.
+- `{ compare: "scan" | "part" }`: read against it by the engine, the part's own
+  comparison left as it is. Answers `{ compared: { of, near, within, tolerance, rms, mean, min, max, range, image } }`,
+  `range` (`low`, `high`) the colours' ends and `image` (`mime`, `data`) a picture from two sides.
+- `{ units }`: a mesh read in another unit. `{ home: true }`: back where its file
+  has it. `{ remove: true }`: taken away.
 
 #### `GET` and `POST /api/jobs/{id}/studio/views`
 

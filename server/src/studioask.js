@@ -345,11 +345,12 @@ export class StudioAsk {
     return [
       'The part is open in Studio, the person’s own window for editing it, and they are watching. You work on it as it stands there, their unsaved steps in it. Each change you make is a step they see, and can edit, suppress or undo afterwards; nothing is exported or kept when you finish, they decide that. Never undo what was there before you.',
       s.byHand ? 'This is a scan the person is modelling by hand from the start: there may be no body yet. Then do the one thing asked, and skip the checks that need a solid.' : '',
+      state.reference ? `Beside the part stands ${JSON.stringify(state.reference.name)}, which the person opened as a reference to model against (deviation.beside in session_state): nothing of it is part of what is built. The part is still judged against the scan; read it against that reference (deviation_measure with against: "beside") only where the request speaks of it.` : '',
       about ? `The person has picked in the view: ${about}. "This" and "here" mean that.` : '',
       '',
       instructionMessage({ job, result: now, tree: state.tree, instruction: run.text, maxSteps }),
     ]
-      .filter((l, i) => l || i === 3)
+      .filter((l, i) => l || i === 4)
       .join('\n')
   }
 

@@ -98,7 +98,7 @@ function tag() {
 }
 
 /** What the head says is under way. */
-const DOING = { open: () => t('Opening…'), keep: () => t('Saving the changes…'), undo: () => t('Undoing…'), redo: () => t('Redoing…'), reset: () => t('Going back…'), mesh: () => t('Editing the mesh…'), ask: () => (session.asker === 'waiting' ? t('Waiting for your AI agent…') : session.asker === 'agent' ? t('Your AI agent is at work…') : t('The AI model is at work…')) }
+const DOING = { open: () => t('Opening…'), keep: () => t('Saving the changes…'), undo: () => t('Undoing…'), redo: () => t('Redoing…'), reset: () => t('Going back…'), reference: () => t('Working with the reference…'), mesh: () => t('Editing the mesh…'), ask: () => (session.asker === 'waiting' ? t('Waiting for your AI agent…') : session.asker === 'agent' ? t('Your AI agent is at work…') : t('The AI model is at work…')) }
 function busy() {
   $('#st-running').hidden = !session.busy
   $('#st-running-text').textContent = (DOING[session.doing] ?? (() => t('Rebuilding…')))()

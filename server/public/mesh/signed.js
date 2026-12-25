@@ -14,6 +14,8 @@
 
 /** Past this the engine takes no reading either (its search distance), mm. */
 export const SEARCH_MM = 2
+/** The typical distance (rms) is over the points that lie within so many tolerances of the part, as the engine's compare, its review and so the report have it. */
+export const rmsReach = (T) => Math.min(SEARCH_MM, 10 * T)
 const LEAF = 6
 
 /** A tree of boxes over a triangle soup (9 floats each). */
@@ -193,7 +195,7 @@ function nearest(tree, px, py, pz, reach, fx, fy, fz, only) {
 /**
  * The scan's points by their distance to a part: positions (x, y, z each),
  * their normals (or null), the part's triangles as a soup. Returns { values,
- * feet }: NaN past `reach`; each point's foot on the part, x, y, z each (its
+ * feet, tree (triangleTree) }: NaN past `reach`; each point's foot on the part, x, y, z each (its
  * own place where it has none).
  */
 export function measureScan(positions, normals, soup, { reach = SEARCH_MM } = {}) {
@@ -207,5 +209,5 @@ export function measureScan(positions, normals, soup, { reach = SEARCH_MM } = {}
     values[i] = d
     feet.set(Number.isNaN(d) ? positions.subarray(o, o + 3) : foot, o)
   }
-  return { values, feet }
+  return { values, feet, tree }
 }

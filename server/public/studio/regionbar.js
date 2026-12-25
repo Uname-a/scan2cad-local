@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What the Regions tab shows in Studio's view (PARITY.md X4, X5): a strip with
+// What the Regions tab shows in Studio's view (PARITY.md X4, X5), and the Mesh tab (X34): a strip with
 // the slider the scan is cut by and what the tool in hand takes, the region
 // picked with its neighbours, and the regions' rows for Objects.
 
@@ -14,6 +14,7 @@ import { on, session } from './session.js'
 import { make, popMenu } from './shell-ui.js'
 import { openNow } from './toolbox.js'
 import { setPicked } from './view.js'
+import { againstRow, backToOpened } from './meshform.js'
 
 /** The kinds a region can be set to, in a menu at a button. */
 export function kindMenu(at) {
@@ -84,11 +85,15 @@ function draw() {
   const { tool } = held
   const some = pickedRegions()
   const count = list?.regions.length ?? 0
+  const toMesh = now.at === 'mesh'
+  strip.setAttribute('aria-label', toMesh ? t('Mesh') : t('Regions'))
   strip.replaceChildren(
     ...[
+      ...(toMesh ? meshLines(tool) : [
       make('div', { class: 'rg-line' }, make('span', { class: 'small dim', text: t('Coarse') }), slider, make('span', { class: 'small dim', text: t('Fine') }), make('button', { class: `small ${count ? '' : 'primary'}`, id: 'rg-segment', text: count ? t('Again') : t('Cut into regions'), title: t('Cuts the whole scan into its faces, a colour each. Regions corrected by hand stay as they are.'), disabled: Boolean(now.busy), click: () => regionCommand('segment').catch(fail) })),
       make('p', { class: 'small', role: 'status', text: now.busy ?? (count ? [tn(count, '{n} region', '{n} regions'), list.free > 0.005 * list.all ? t('{n} % in none', { n: num((100 * list.free) / list.all, 1) }) : ''].filter(Boolean).join(' · ') : t('Not cut into regions yet.')) }),
       tool ? make('p', { class: 'dim small', text: t(TOOLS[tool]) }) : make('p', { class: 'dim small', text: count ? t('Click a region to pick it, with Shift several.') : '' }),
+      ]),
       tool === 'flood' ? number('rg-deg', t('Angle'), 'deg', '°', [0.5, 45, 0.5], t('How far the surface may turn from one triangle to the next')) : null,
       tool === 'brush' ? number('rg-size', t('Size'), 'size', 'px', [4, 120, 2], t('The brush’s radius on the screen')) : null,
       ['rect', 'lasso', 'polygon'].includes(tool) ? make('label', { class: 'cut-tick small' }, through, t('What lies behind too')) : null,
@@ -96,6 +101,17 @@ function draw() {
     ].filter(Boolean),
   )
   if (keep) strip.querySelector(`#${keep}`)?.focus({ preventScroll: true })
+}
+
+/** The Mesh tab's: what is selected, what was edited, and what the part is measured against. */
+function meshLines(tool) {
+  const { mesh } = session.state
+  return [
+    make('p', { class: 'small', role: 'status', text: now.busy ?? (chosenLine() || t('Select a place on the scan and press what to do with it. The scan as opened is kept.')) }),
+    tool ? make('p', { class: 'dim small', text: t(TOOLS[tool]) }) : null,
+    againstRow('rg-against'),
+    mesh ? make('button', { class: 'ghost small', id: 'rg-opened', text: t('Take back every edit'), title: t('The scan as it was opened again, the part as it stands'), click: () => backToOpened().catch(fail) }) : null,
+  ]
 }
 
 /** The Regions rows for Objects, the largest first: { rows, more } by row, Objects' own row. */
@@ -118,7 +134,11 @@ export function initRegions(view) {
   strip = make('div', { class: 'rg-strip', id: 'st-regions', role: 'group', 'aria-label': t('Regions'), hidden: true })
   view.append(strip)
   initRegionTools(view)
-  on('tab', (id) => setTab(id === 'regions'))
-  for (const what of ['regions', 'state', 'picked', 'tool', 'ended', 'scan']) on(what, draw)
+  on('tab', (id) => {
+    now.at = id
+    setTab(id === 'regions' || id === 'mesh')
+    draw()
+  })
+  for (const what of ['regions', 'state', 'picked', 'tool', 'ended', 'scan', 'busy']) on(what, draw)
   draw()
 }

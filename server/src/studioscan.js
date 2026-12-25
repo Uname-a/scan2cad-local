@@ -27,23 +27,24 @@ export function poseIn(frame) {
  * What the scan is, whatever its pose: its counts, and how far three of its vertices lie from each other. Asked of the
  * engine each time, for a scan changed and changed back by Undo has the same name and numbers of its own.
  */
-async function likeness(scan, call) {
+async function likeness(scan, call, edit) {
   const n = scan.vertices ?? 0
   const at = []
   for (const vertex of [0, Math.floor(n / 3), Math.floor((2 * n) / 3)]) at.push((await call('scan_nearest', { at: { vertex } })).json.point)
   const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])).toFixed(2)
-  return JSON.stringify([scan.fileName, n, scan.triangles, far(at[0], at[1]), far(at[1], at[2]), far(at[0], at[2])])
+  return JSON.stringify([scan.fileName, n, scan.triangles, far(at[0], at[1]), far(at[1], at[2]), far(at[0], at[2]), edit])
 }
 
 /**
  * The scan as it is now, written out where it is not the one of had: { n (goes up with each), file, points (its
  * vertices in the engine's own order, a PLY), triangles, pose (as
- * written), like }, or null where the engine holds no triangles. dir: the session's folder.
+ * written), like }, or null where the engine holds no triangles. dir: the session's folder; edit: the number of its mesh's
+ * last edit (studio.js), as a smoothing elsewhere leaves those three where they were.
  */
-export async function wholeScan({ dir, had = null, call }) {
+export async function wholeScan({ dir, had = null, call, edit = 0 }) {
   const scan = (await call('session_state')).json?.scan
   if (!(scan?.triangles > 0)) return null
-  const like = await likeness(scan, call)
+  const like = await likeness(scan, call, edit)
   if (had?.like === like && fs.existsSync(had.file)) return had
   fs.mkdirSync(dir, { recursive: true })
   const n = (had?.n ?? 0) + 1
@@ -52,5 +53,5 @@ export async function wholeScan({ dir, had = null, call }) {
   await call('export_stl', { path: file })
   await call('export_cloud', { format: 'ply', path: points })
   if (had) for (const f of [had.file, had.points]) fs.rmSync(f, { force: true })
-  return { n, file, points, triangles: scan.triangles, pose: poseOf(scan), like }
+  return { n, file, points, triangles: scan.triangles, pose: poseOf(scan), edit, like }
 }

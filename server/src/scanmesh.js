@@ -34,10 +34,10 @@ export function writeScanMesh({ stl, file, max = MAX_SHEET_TRIANGLES }) {
 /**
  * The open session's scan as such a file, made once a session: its path. dir: the session's folder; then: the
  * session's queue, (fn({ call })) → its answer; write: writeScanMesh off the thread. The engine is held for the
- * writing out alone.
+ * writing out alone. edit: the number of its mesh's last edit there (studio.js), another file each.
  */
-export async function sessionScanMesh({ dir, then, write }) {
-  const file = path.join(dir, FILE)
+export async function sessionScanMesh({ dir, then, write, edit = 0 }) {
+  const file = path.join(dir, edit ? `${edit}-${FILE}` : FILE)
   if (fs.existsSync(file)) return file
   const stl = path.join(dir, 'scan-mesh.stl')
   try {

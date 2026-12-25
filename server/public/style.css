@@ -1191,6 +1191,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .pf-made { display: grid; gap: var(--s2); }
 .pf-made ul { margin: 0; padding-left: 1.2em; }
 .pf-made ul:empty { display: none; }
+.pf-made figure { margin: 0; }
+.pf-made figure img { display: block; width: 100%; height: auto; }
+#pf-copies { width: 6em; }
+#pf-with p { margin: 0; }
+#pf-with ul { list-style: none; margin: var(--s1) 0 0; padding: 0; max-height: 9em; overflow: auto; }
 .ver-dlg { width: min(680px, 94vw); }
 .ver-dlg form { padding: var(--s3) var(--s4) var(--s4); display: grid; gap: var(--s3); }
 .ver-dlg header h2, .ver-dlg p { margin: 0; }

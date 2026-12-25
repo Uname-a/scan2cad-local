@@ -276,6 +276,7 @@
   "Already on this computer (from {source})": "Already on this computer (from {source})",
   "Also above it, mm": "Also above it, mm",
   "Also export a printable STL": "Also export a printable STL",
+  "Also on the plate, one of each:": "Also on the plate, one of each:",
   "Alt": "Alt",
   "Alt + ← →": "Alt + ← →",
   "Alt+1": "Alt+1",
@@ -327,6 +328,8 @@
   "As a scan of this cleanup": "As a scan of this cleanup",
   "As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.": "As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.",
   "As it looks": "As it looks",
+  "As it will be printed: the part blue, a brim or tower grey. It has no supports.": "As it will be printed: the part blue, a brim or tower grey. It has no supports.",
+  "As it will be printed: the part blue, its supports orange, a brim or tower grey.": "As it will be printed: the part blue, its supports orange, a brim or tower grey.",
   "As large as it was scanned.": "As large as it was scanned.",
   "As meant": "As meant",
   "As the faces lie": "As the faces lie",
@@ -1442,6 +1445,7 @@
   "How far to turn. 360 is all the way round. A spring may turn more often: left empty, three times (1080).": "How far to turn. 360 is all the way round. A spring may turn more often: left empty, three times (1080).",
   "How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most": "How it is tidied and meshed: Draft thins the points for a quick look, Fine detail keeps the most",
   "How it was built": "How it was built",
+  "How many": "How many",
   "How many in all, with the first one counted.": "How many in all, with the first one counted.",
   "How many rows, with the first one counted.": "How many rows, with the first one counted.",
   "How much it counts beside the others. 0 only reads how far off it is.": "How much it counts beside the others. 0 only reads how far off it is.",
@@ -3236,6 +3240,7 @@
     "other": "The inbox folder already holds {n} scans."
   },
   "The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.": "The inbox folder is watched while the app runs: scans saved into it are built with the window closed. Quit, and the inbox waits until the app is started again.",
+  "The job as it will be printed, at an angle and from above": "The job as it will be printed, at an angle and from above",
   "The key could not be checked: {error}": "The key could not be checked: {error}",
   "The key for {provider} was removed with its old address: paste the key for the new one.": "The key for {provider} was removed with its old address: paste the key for the new one.",
   "The key is kept encrypted by {vault}: only your account on this computer can read it, and it is sent only to {provider}.": "The key is kept encrypted by {vault}: only your account on this computer can read it, and it is sent only to {provider}.",
@@ -5329,6 +5334,7 @@
     "one": "{n} part waits for your OK: it would use {model}, which costs money.",
     "other": "{n} parts wait for your OK: they would use {model}, which costs money."
   },
+  "{n} parts": "{n} parts",
   "{n} pass": "{n} pass",
   "{n} picked": {
     "one": "{n} picked",

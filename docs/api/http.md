@@ -1755,8 +1755,8 @@ in the scan's details file.
 |---|---|
 | `GET /api/slicers` | The slicers found on this computer: `{ slicers }`. |
 | `GET /api/slicers/{slicer}` | The printers set up in it: `{ machines }`. With `?machine=`: that printer's processes and filaments. |
-| `POST /api/jobs/{id}/print` | Slice the finished part's 3MF (or STL): `{ slicer, machine, process, filament, plate, orient }`. Answer: `{ slice, minutes, grams, layers, height, bed, warnings, project }`. `409` when it is already being sliced or has no 3MF or STL. |
-| `GET /api/jobs/{id}/print/{slice}` | The sliced job to save: G-code, or with `?kind=project` the slicer's project. `404` with `code: "again"` when it is no longer held. |
+| `POST /api/jobs/{id}/print` | Slice the finished part's 3MF (or STL): `{ slicer, machine, process, filament, plate, orient, copies, with }`. `copies` (1) of it and one of each part named in `with` (job ids) go on one plate, 50 at most. Answer: `{ slice, minutes, grams, layers, height, bed, warnings, project, parts, picture, supports }`: `picture` whether the job was drawn, `supports` whether it prints any (`null` where it was not drawn). `409` when it is already being sliced or has no 3MF or STL. |
+| `GET /api/jobs/{id}/print/{slice}` | The sliced job to save: G-code, or with `?kind=project` the slicer's project, `?kind=picture` a PNG of the job as it will be printed, at an angle and from above. `404` with `code: "again"` when it is no longer held. |
 | `POST /api/jobs/{id}/print/send` | `{ slice, printer, start }`: send it to a printer on the network, and start it when `start` is true. Answer: `{ name, started }`. |
 | `POST /api/printers` | Add or change a printer (`printers.js`). Its key is taken, never given back. |
 | `POST /api/printers/{printer}/test` | Try reaching it: `{ says, state }`. |

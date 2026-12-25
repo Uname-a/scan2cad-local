@@ -52,6 +52,8 @@ export function initPrinters(given) {
   $('#pf-machine').onchange = () => fillProfiles().catch(failedPrint)
   for (const id of ['#pf-process', '#pf-plate', '#pf-orient']) $(id).onchange = forget
   $('#pf-filament').onchange = fillPlates
+  $('#pf-copies').oninput = forget
+  $('#pf-with').onchange = forget
   $('#pf-slice').onclick = () => slice().catch(failedPrint)
   $('#pf-send').onclick = () => sendIt().catch(failedPrint)
   $('#pf-close').onclick = () => $('#print-dlg').close()
@@ -212,9 +214,16 @@ async function openPrint(job) {
   $('#pf-printer').innerHTML = options([...all.map((p) => ({ value: p.id, label: p.name })), { value: '', label: t('No printer: save the sliced file') }], all[0]?.id ?? '')
   $('#pf-msg').textContent = ''
   $('#pf-orient').checked = false
+  $('#pf-copies').value = 1
+  // The other finished parts of its group: a scan taken apart into its parts puts them in one.
+  const mates = job.group ? (app.state()?.jobs ?? []).filter((j) => j.id !== job.id && j.group?.toLowerCase() === job.group.toLowerCase() && printableJob(j)) : []
+  $('#pf-with').hidden = !mates.length
+  $('#pf-with-list').innerHTML = mates.map((j) => `<li><label class="row check"><input type="checkbox" value="${esc(j.id)}"> <span>${esc(j.name)}</span></label></li>`).join('')
   if (!$('#print-dlg').open) $('#print-dlg').showModal()
   await pickPrinter()
 }
+/** A part of the list at rest with a 3MF or STL of its own. */
+const printableJob = (j) => !['running', 'queued'].includes(j.status) && (j.outputs ?? []).some((f) => /\.(3mf|stl)$/i.test(f) && !/_(whole|inches)\./i.test(f))
 const printer = () => printers().find((p) => p.id === $('#pf-printer').value) ?? null
 
 async function pickPrinter() {
@@ -287,6 +296,7 @@ function failedPrint(err) {
 function forget() {
   if (made) made = { job: made.job }
   $('#pf-made').hidden = true
+  $('#pf-picture').hidden = true
   $('#pf-file').hidden = true
   $('#pf-send').hidden = true
   $('#pf-start').checked = false
@@ -298,7 +308,7 @@ const duration = (min) => (min >= 60 ? t('{h} h {m} min', { h: Math.floor(min / 
 async function slice() {
   forget()
   const job = made.job
-  const body = { slicer: $('#pf-slicer').value, machine: $('#pf-machine').value, process: $('#pf-process').value, filament: $('#pf-filament').value, plate: $('#pf-plate-wrap').hidden ? '' : $('#pf-plate').value, orient: !$('#pf-orient-wrap').hidden && $('#pf-orient').checked }
+  const body = { slicer: $('#pf-slicer').value, machine: $('#pf-machine').value, process: $('#pf-process').value, filament: $('#pf-filament').value, plate: $('#pf-plate-wrap').hidden ? '' : $('#pf-plate').value, orient: !$('#pf-orient-wrap').hidden && $('#pf-orient').checked, copies: Math.trunc(Number($('#pf-copies').value)) || 1, with: [...$('#pf-with-list').querySelectorAll('input:checked')].map((i) => i.value) }
   $('#pf-fields').disabled = true
   $('#pf-slice').disabled = true
   busy(t('Slicing…'))
@@ -306,12 +316,17 @@ async function slice() {
     const r = await app.api(`/api/jobs/${job}/print`, { method: 'POST', body: JSON.stringify(body) })
     if (made?.job !== job) return
     made = { job, ...r }
-    const facts = [r.minutes && duration(r.minutes), r.grams && t('{n} g of filament', { n: r.grams }), r.layers && t('{n} layers', { n: r.layers }), r.height && tu('{mm} mm high', { mm: lenAsIs(Math.round(r.height * 10) / 10, 1) }), r.bed && t('bed {n} °C', { n: r.bed })].filter(Boolean)
+    const facts = [r.parts > 1 && t('{n} parts', { n: r.parts }), r.minutes && duration(r.minutes), r.grams && t('{n} g of filament', { n: r.grams }), r.layers && t('{n} layers', { n: r.layers }), r.height && tu('{mm} mm high', { mm: lenAsIs(Math.round(r.height * 10) / 10, 1) }), r.bed && t('bed {n} °C', { n: r.bed })].filter(Boolean)
     $('#pf-facts').textContent = facts.join(' · ') || t('Sliced.')
     $('#pf-warn').innerHTML = r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')
     const p = printer()
     const project = p?.kind === 'bambu' || (!p && body.slicer === 'bambu')
     $('#pf-file').href = `/api/jobs/${job}/print/${r.slice}${project ? '?kind=project' : ''}`
+    $('#pf-picture').hidden = !r.picture
+    if (r.picture) {
+      $('#pf-picture img').src = `/api/jobs/${job}/print/${r.slice}?kind=picture`
+      $('#pf-picture figcaption').textContent = r.supports ? t('As it will be printed: the part blue, its supports orange, a brim or tower grey.') : t('As it will be printed: the part blue, a brim or tower grey. It has no supports.')
+    }
     $('#pf-made').hidden = false
     $('#pf-file').hidden = false
     $('#pf-send').hidden = !p
@@ -320,6 +335,8 @@ async function slice() {
     $('#pf-bambu').hidden = p?.kind !== 'bambu'
     $('#pf-slice').classList.remove('primary')
     busy('')
+    // Below the choices: what it came to is what is looked at next.
+    $('#pf-made').scrollIntoView({ block: 'end' })
     // Remembered for this printer's next part.
     if (p && (p.process !== body.process || p.filament !== body.filament || p.plate !== body.plate)) await app.api('/api/printers', { method: 'POST', body: JSON.stringify({ id: p.id, process: body.process, filament: body.filament, plate: body.plate, ...(p.slicer ? {} : { slicer: body.slicer, machine: body.machine }) }) }).then(app.refresh).catch(() => {})
   } finally {

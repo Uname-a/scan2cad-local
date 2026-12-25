@@ -630,8 +630,18 @@ agent tools and the command line. Nothing is taken out of Engineer.
   three; sending to a real QIDI X-Plus 4 (Klipper; whole, not started), the
   other kinds against pretend printers only. The job has the part's
   picture for the printer's screen (thumbnail.js), but a Bambu's. Not done: starting a Bambu
-  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers),
-  several parts on one plate, the job's picture before it is sent.
+  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers).
+  **Several on one plate, and the job's picture, 24 December.** The Print
+  window asks how many (up to 50 parts on a plate) and lists the other parts of
+  the same group, one of each; the slicer lays them out, and what does not fit
+  on one plate is refused. The sliced job is then drawn from its own G-code
+  (jobpicture.js): at an angle, and from above on the printer's bed, supports
+  orange, a brim or tower grey. Tried on this computer: OrcaSlicer and Bambu
+  Studio with four parts, with a 3MF beside an STL, and with 50, refused;
+  PrusaSlicer by its command line only, as it has no printer set up here;
+  the window in Chrome at two widths. Not tried: a job of several sent to a
+  printer, and a real job with supports drawn (a made G-code only). A group's
+  parts are the only others offered.
 - **D8 · A drawing of the part · Both · M · P2.** Added 23 December by a
   review of every open plan (`STUDIO.md`'s "other things" 7); built 24
   December.

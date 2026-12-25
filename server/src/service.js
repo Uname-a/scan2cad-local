@@ -103,7 +103,7 @@ import { OwnAgents, clientOf, requestFor } from './ownagents.js'
 import { agentRoutes } from './agentroutes.js'
 import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
-import { Slicing, sliceId } from './slicing.js'
+import { MOST_PARTS, Slicing, sliceId } from './slicing.js'
 import { KINDS as PRINTER_KINDS, printDir, printName, sendToPrinter, testPrinter } from './printers.js'
 import { CleanJobs, packPoints } from './cloud/cleanjobs.js'
 import { CardHost, useCardHost } from './cloud/cardhost.js'
@@ -2297,7 +2297,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
-    // A finished part sliced for a printer (ROADMAP D7): { slicer, machine, process, filament, plate, orient } → what the slicer
+    // A finished part sliced for a printer (ROADMAP D7): { slicer, machine, process, filament, plate, orient, copies, with } → what the slicer
     // made, kept in the part's folder; then sent: { slice, printer, start }; or saved: GET …/print/<slice>.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/print(?:\/(send|[0-9a-f]{8}))?$/)
     if (mm && (m === 'POST' || (m === 'GET' && mm[2] && mm[2] !== 'send'))) {
@@ -2307,6 +2307,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const gone = { error: 'That sliced job is no longer held: slice the part again.', code: 'again' }
       if (m === 'GET') {
         if (held?.id !== mm[2]) return send(res, 404, gone)
+        if (url.searchParams.get('kind') === 'picture') {
+          if (!held.files.picture) return send(res, 404, { error: 'This job was not drawn.' })
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
+          return fs.createReadStream(held.files.picture).pipe(res)
+        }
         const project = held.files.project && url.searchParams.get('kind') === 'project'
         const f = project ? held.files.project : held.files.gcode
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Content-Disposition': attachment(printName(held.base, project ? 'bambu' : 'gcode')), 'X-Content-Type-Options': 'nosniff' })
@@ -2316,7 +2321,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (mm[2] === 'send') {
         const one = settings.printer(String(b.printer ?? ''))
         if (!one) return send(res, 404, { error: 'There is no such printer.' })
-        if (!held || held.id !== b.slice || partFile(j)?.print !== held.of) return send(res, 409, gone)
+        if (!held || held.id !== b.slice || held.of.some((x) => partFile(jobs.get(x.id) ?? { id: x.id })?.print !== x.print)) return send(res, 409, gone)
         const file = PRINTER_KINDS[one.kind].takes === 'project' ? held.files.project : held.files.gcode
         if (!file) return send(res, 400, { error: `${one.name} takes a job sliced by Bambu Studio or OrcaSlicer.` })
         if (one.machine && held.machine !== one.machine) return send(res, 400, { error: `This was sliced for ${held.machine}, and ${one.name} is ${one.machine}: slice it again.`, code: 'again' })
@@ -2331,16 +2336,23 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const part = partFile(j)
       if (!part) return send(res, 409, { error: 'The part has no 3MF or STL to print: switch one on in Settings › Pipeline and build it again.' })
       if (slicingNow.has(j.id)) return send(res, 409, { error: 'This part is being sliced now.' })
+      // More on the same plate: of this part, and other finished ones, one of each.
+      const copies = b.copies === undefined ? 1 : Number(b.copies)
+      const ids = [...new Set((Array.isArray(b.with) ? b.with : []).map(String))].filter((id) => id !== j.id)
+      if (!Number.isInteger(copies) || copies < 1 || copies + ids.length > MOST_PARTS) return send(res, 400, { error: `From 1 to ${MOST_PARTS} parts go on one plate.` })
+      const more = ids.map((id) => ({ id, part: jobs.get(id) ? partFile(jobs.get(id)) : null }))
+      const none = more.find((x) => !x.part)
+      if (none) return send(res, 409, { error: `${jobs.get(none.id)?.name ?? 'One of the parts'} has no 3MF or STL to print.` })
       slicingNow.add(j.id)
       const ac = new AbortController()
       res.on('close', () => !res.writableEnded && ac.abort())
       try {
         const id = sliceId()
         sliced.delete(j.id)
-        const made = await (await slicing()).slice({ slicer: String(b.slicer ?? ''), machine: String(b.machine ?? ''), process: String(b.process ?? ''), filament: String(b.filament ?? ''), plate: String(b.plate ?? ''), orient: b.orient === true, input: part.file, dir: printDir(jobs.dirOf(j.id)), signal: ac.signal })
-        sliced.set(j.id, { id, ...made, of: part.print, base: path.basename(part.file).replace(/\.[^.]+$/, ''), machine: String(b.machine) })
+        const made = await (await slicing()).slice({ slicer: String(b.slicer ?? ''), machine: String(b.machine ?? ''), process: String(b.process ?? ''), filament: String(b.filament ?? ''), plate: String(b.plate ?? ''), orient: b.orient === true, input: part.file, others: [...Array(copies - 1).fill(part.file), ...more.map((x) => x.part.file)], dir: printDir(jobs.dirOf(j.id)), signal: ac.signal })
+        sliced.set(j.id, { id, ...made, of: [{ id: j.id, print: part.print }, ...more.map((x) => ({ id: x.id, print: x.part.print }))], base: `${path.basename(part.file).replace(/\.[^.]+$/, '')}${copies + more.length > 1 ? `_x${copies + more.length}` : ''}`, machine: String(b.machine) })
         syslog(`${j.name}: sliced for ${b.machine} (${b.process}, ${b.filament})`)
-        return send(res, 200, { slice: id, minutes: made.minutes, grams: made.grams, layers: made.layers, height: made.height, bed: made.bed ?? null, warnings: made.warnings, project: Boolean(made.files.project) })
+        return send(res, 200, { slice: id, minutes: made.minutes, grams: made.grams, layers: made.layers, height: made.height, bed: made.bed ?? null, warnings: made.warnings, project: Boolean(made.files.project), parts: copies + more.length, picture: Boolean(made.files.picture), supports: made.supports ?? null })
       } finally {
         slicingNow.delete(j.id)
       }

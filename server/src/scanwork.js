@@ -219,6 +219,9 @@ export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args,
 /** A part's STEP read for its drawing (drawread.js readDrawing), off the service's thread. */
 export const drawReadApart = (args, { signal } = {}) => once('drawRead', args, { signal })
 
+/** A sliced job's picture (jobpicture.js pictureOf), off the service's thread: null where it cannot be drawn. */
+export const jobPictureApart = (gcode, out, bed, { signal } = {}) => once('jobPicture', { gcode, out, bed }, { signal })
+
 /** A part and its readings packed for the copy to send (copymesh.js copyMesh), off the service's thread. */
 export const copyMeshApart = (args, { signal } = {}) => once('copyMesh', args, { signal })
 
@@ -333,6 +336,9 @@ const WORK = {
   },
   async drawRead(st, args) {
     return (await import('./drawread.js')).readDrawing(args)
+  },
+  async jobPicture(st, { gcode, out, bed }) {
+    return (await import('./jobpicture.js')).pictureOf(gcode, out, bed)
   },
   async copyMesh(st, args) {
     return (await import('./copymesh.js')).copyMesh(args)

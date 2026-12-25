@@ -1343,7 +1343,9 @@ millimetres), as a reference beside the part open in Studio, in place of the
 one there was: `{ reference: { name, faces, flat, triangles, size, pose, seq } }`.
 `flat` says whether it has flat faces to pick; `pose` is where it stands
 (`{ r: nine numbers, a row after a row, t: three }`), null as its file has it.
-It is kept with the part until it is taken away, and no part of it.
+It is kept with the part until it is taken away, and no part of it. `laid` says
+whether the scan was laid on it: then it goes along when the scan is aligned
+again, and back when that is undone; else it stays as its file has it.
 `GET …/studio/reference/faces` gives its triangles, as a shape's `faces`.
 
 #### `GET` and `POST /api/jobs/{id}/studio/reference`
@@ -1358,7 +1360,8 @@ It is kept with the part until it is taken away, and no part of it.
   pose, `args` what `align_datum` takes to make it, `near` the percentage of
   the scan within 0.5 mm of the reference, `within` that within the part's
   tolerance, `rms` over the near, mm.
-- `{ pose }`: the reference moved there; `{ remove: true }`: taken away.
+- `{ pose, laid }`: the reference moved there, `laid` whether the scan lies on
+  it there (left out: true unless `pose` is null); `{ remove: true }`: taken away.
 
 #### `GET` and `POST /api/jobs/{id}/studio/views`
 
@@ -1480,10 +1483,11 @@ the next came first), `solid` whether the part was then a closed solid,
 #### `POST /api/jobs/{id}/studio/shape`
 
 The part as it stands, built and read:
-`{ seq, solid, faces, colours, fit, before, failed }`. `seq` numbers the shapes
-of this session (not the state's `seq`); with nothing changed since the last,
-the last is answered again. `solid: false`: no closed solid, so no files and no
-`fit`. `faces` and `colours` say whether those files are there. `failed`:
+`{ seq, bodies?, solid, faces, colours, fit, before, failed }`. `seq` numbers the
+shapes of this session (not the state's `seq`); with nothing changed since the
+last, the last is answered again. `bodies`: as they are now, given where the
+state was read before the engine had built them. `solid: false`: no closed
+solid, so no files and no `fit`. `faces` and `colours` say whether those files are there. `failed`:
 `{ id, name, message }[]`, the features that did not build. The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 

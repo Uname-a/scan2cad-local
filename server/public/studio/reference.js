@@ -46,14 +46,26 @@ async function take(note) {
   lay()
   emit('reference')
 }
-export const refresh = async () => take((await api('studio/reference')).reference)
+/** Counts what is asked: an answer to a question before the last says how it stood before. */
+let asked = 0
+/** The scan's pose it was last asked about. */
+let scanThen = null
+const scanPose = () => JSON.stringify(session.state?.scan?.pose ?? null)
+export const refresh = async () => {
+  const mine = ++asked
+  scanThen = scanPose()
+  const { reference } = await api('studio/reference')
+  if (mine === asked) await take(reference)
+}
 export const change = async (body) => {
+  const mine = ++asked
   const got = await api('studio/reference', { body })
-  if ('reference' in got) await take(got.reference)
+  if ('reference' in got && mine === asked) await take(got.reference)
   return got
 }
 /** A file sent as the reference, in place of the one there is. */
 export async function sendReference(file) {
+  asked++
   const res = await fetch(`/api/jobs/${jobId}/studio/reference/${encodeURIComponent(file.name)}`, { method: 'PUT', body: file })
   const body = await res.json().catch(() => null)
   if (!res.ok) throw new Error(body?.error ?? res.statusText)
@@ -178,4 +190,6 @@ export async function takeAway() {
 
 export function initReference() {
   on('opened', () => refresh().catch(fail))
+  // Aligned again, or that undone: one the scan was laid on goes along (server studioref.js standsWith).
+  on('state', () => now.note && scanPose() !== scanThen && refresh().catch(fail))
 }

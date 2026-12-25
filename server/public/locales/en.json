@@ -4069,6 +4069,8 @@
   "The record keeps the first {kept}; all {sent} were sent.": "The record keeps the first {kept}; all {sent} were sent.",
   "The record keeps the first {kept}; more may have been sent.": "The record keeps the first {kept}; more may have been sent.",
   "The reference": "The reference",
+  "The reference goes along too: the scan was laid on it.": "The reference goes along too: the scan was laid on it.",
+  "The reference stays where it is: the scan was not laid on it.": "The reference stays where it is: the scan was not laid on it.",
   "The reference: nothing of it is part of what you build": "The reference: nothing of it is part of what you build",
   "The reference’s file": "The reference’s file",
   "The region picked a ring of triangles larger.": "The region picked a ring of triangles larger.",

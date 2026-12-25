@@ -126,7 +126,7 @@ function takeShape(shape) {
     // Waiting to be built when the state was read (a sketch the part was turned with), and built since.
     return was.has(f.id) || (f.status === NOT_BUILT && shape.unbuilt && !shape.unbuilt.includes(f.id)) ? { ...f, status: 'ok', message: undefined } : f
   })
-  session.state = { ...session.state, features, fit: shape.fit, before: shape.before ?? session.state.before, building: false }
+  session.state = { ...session.state, features, bodies: shape.bodies ?? session.state.bodies, fit: shape.fit, before: shape.before ?? session.state.before, building: false }
 }
 
 /** What the part is built from, as the state says it: the same twice, the same part. Names, elements, dimensions and sections are not of it. */

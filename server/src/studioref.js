@@ -19,7 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { outline } from '../public/facemesh.js'
 import { nearestOn } from '../public/mesh/signed.js'
-import { after, back, placed, pointed } from '../public/studio/rigid.js'
+import { after, back, between, placed, pointed } from '../public/studio/rigid.js'
 import { writeFileAtomic } from './atomic.js'
 import { overSurface } from './cloud/placeadded.js'
 import { applyTo, compose, fitSteady, intrusion, invert, measure, pairsPose, poseFrom, prepareScan, rodrigues, solve6, voxelFor } from './cloud/register.js'
@@ -55,6 +55,34 @@ export function keepReference(dir, note) {
   writeFileAtomic(path.join(dir, NOTE), JSON.stringify(note))
   return note
 }
+/** Two places of the scan so near are one: Undo brings back the same numbers, a part opened again nearly so. */
+const SAME = 1e-6
+const samePose = (a, b) => (between(a, b) ? Object.entries(between(a, b)) : []).every(([k, list]) => list.every((v, i) => Math.abs(v - (k === 'r' && i % 4 === 0 ? 1 : 0)) < SAME))
+/** So many places of the scan are remembered with where the reference stood then. */
+const PLACES_KEPT = 200
+/**
+ * What is kept of a reference, as it stands with the scan where it lies now (scan: its pose). One the scan was laid on goes
+ * along when that is aligned again; one that was not stays as its file has it. How it stood with the scan at each place is kept
+ * (places: [{ scan, pose, laid }]; at: which was the last), so that undoing an alignment brings both back.
+ */
+export function standsWith(note, scan) {
+  const places = note.places ?? [{ scan, pose: note.pose ?? null, laid: Boolean(note.pose) }]
+  let at = places.findIndex((p) => samePose(p.scan, scan))
+  if (at < 0) {
+    const last = places[note.at ?? places.length - 1]
+    at = places.push({ scan, laid: last.laid, pose: last.laid ? after(between(last.scan, scan), last.pose) : last.pose }) - 1
+  }
+  return { ...note, places, at, pose: places[at].pose, laid: places[at].laid }
+}
+/** It stood elsewhere, with the scan where it is: pose; laid: whether the scan lies on it there. */
+export function stoodAt(note, scan, pose, laid = pose !== null) {
+  const now = standsWith(note, scan)
+  const places = now.places.with(now.at, { scan, pose, laid })
+  const from = Math.max(0, Math.min(places.length - PLACES_KEPT, now.at))
+  return { ...now, places: places.slice(from), at: now.at - from, pose, laid }
+}
+/** As the window is told it. */
+export const toldOf = ({ places: _p, at: _a, ...note }) => note
 export function dropReference(dir) {
   for (const f of [NOTE, REFERENCE_FILE]) fs.rmSync(path.join(dir, f), { force: true })
 }

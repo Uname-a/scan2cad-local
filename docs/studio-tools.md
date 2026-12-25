@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan 365280f (ScanRuler 0.15.11). Run of 2026-12-24.
+Engine: Banana Scan 7d8cde7 (ScanRuler 0.15.11). Run of 2026-12-24, late: every
+answer as on `365280f`, to the last digit shown.
 
 Seventy-four of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would

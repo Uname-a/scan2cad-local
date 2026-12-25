@@ -447,8 +447,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
-- **The engine is Banana Scan `365280f`.** The above is in it, with slots and
-  the virtual caliper; its wall thickness and deviation share one search tree,
+- **The engine is Banana Scan `7d8cde7`.** The above is in it, with slots and
+  the virtual caliper, and since `365280f` what a surface, a face, a pattern and an
+  alignment can do by themselves; its wall thickness and deviation share one search tree,
   with the same readings. What a flatness, a profile and the deviation's fit
   read is now the very points the surface was fitted on, so these can shift a
   little.

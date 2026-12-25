@@ -25,6 +25,8 @@ const AMBIGUOUS = 0.9
 export const MAX_INSIDE = 0.02
 /** The best fit turned half round is taken in its place only where it scores this much more (fitTwo). */
 const TURN_BETTER = 0.05
+/** Two fits are told apart by what passes inside only where it differs by this many times the scatter of its count (asGood). */
+const TOLD_BY = 2
 /** The step a fit is turned by about each of the scan's axes to find another nearly as good (fitTwo), degrees. */
 const SPIN_STEP = 20
 
@@ -969,8 +971,9 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
   }
   const judge = (T) => {
     const m = measure(S.P, S.n, T, D.P, D.N, dgrid, 1.5 * v, 1, S.N)
-    const inside = Math.max(intrusion(src, T, dst, 1.5 * v, 6 * v), intrusion(dst, invert(T), src, 1.5 * v, 6 * v))
-    return { T, ...m, inside, score: scoreOf(m.overlap, inside) }
+    const out = intrusion(src, T, dst, 1.5 * v, 6 * v)
+    const inside = Math.max(out, intrusion(dst, invert(T), src, 1.5 * v, 6 * v))
+    return { T, ...m, inside, scatter: Math.sqrt(inside / (inside === out ? S.n : D.n)), score: scoreOf(m.overlap, inside) }
   }
   /** Ranked on a thousand points, as the starts below: a fit's worth judged both ways. */
   const quickly = (T1) => {
@@ -1014,25 +1017,31 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
   // same turned end for end, matched by its edges alone, found the right way round. The matched points seldom offer
   // that pose themselves. Only then, and taken only where clearly better: tried after every fit, on Revo's merges a
   // turned fit nearly as good made a near-symmetric part's right fit doubtful, and one a little better (a cup's 17 %
-  // in common against 12 %) was wrong. Ranked on a thousand points, as the starts above; the best two told apart made
-  // fine.
+  // in common against 12 %) was wrong. Nor only where the best itself is so contradicted: Revo's D-shaped plate laid
+  // beside the other, 23 % in common and passing through nothing, hid the one laid on it turned over (91 % in common,
+  // 7.6 % inside), and with it the way to the true place (35 %, nothing inside). So the first that lays as much on the
+  // other as the best and passes inside it is turned; where it is not the best, about its own middle alone, which found
+  // the plate and takes a sixth of the time. Ranked on a thousand points, as the starts above; the best two
+  // told apart, where better than the best, made fine.
   const turned = []
-  if (fined.length && fined[0].inside > MAX_INSIDE) {
+  const through = fined.find((f) => f.inside > MAX_INSIDE && f.overlap >= fined[0].overlap)
+  if (through) {
     const ms = middleOf(S.P, S.n)
     const md = middleOf(D.P, D.n)
     const quick = []
+    const near = [3 * v, 1.5 * v, v]
     for (const M of halfTurns(S.P, S.n, ms)) {
-      const T = compose(fined[0].T, M)
+      const T = compose(through.T, M)
       const at = applyTo(T, ...ms)
       const laid = T.slice()
       for (let a = 0; a < 3; a++) laid[12 + a] += md[a] - at[a]
-      for (const [T0, gates] of [[T, [3 * v, 1.5 * v, v]], [laid, [10 * v, 5 * v, 3 * v, 1.5 * v, v]]]) {
+      for (const [T0, gates] of through === fined[0] ? [[T, near], [laid, [10 * v, 5 * v, ...near]]] : [[T, near]]) {
         quick.push(quickly(icp(few, nf, T0, D.P, D.N, dgrid, gates, { iters: 8, NP: fewN }).T))
       }
     }
     quick.sort((x, y) => y.score - x.score)
     for (const q of quick) {
-      if (turned.length >= 2) break
+      if (turned.length >= 2 || q.score <= fined[0].score) break
       if (turned.some((t) => apart(t.start, q.T, S.P, S.n) < 2 * v)) continue
       turned.push({ start: q.T })
     }
@@ -1046,15 +1055,18 @@ export function fitTwo(src, dst, { seed = 1 } = {}) {
   const better = [...turned, ...spun].filter((t) => t.score > fined[0].score + TURN_BETTER)
   const fine = [...fined, ...better].sort((x, y) => y.score - x.score || x.rms - y.rms)
   const best = fine[0]
-  // Another fit, elsewhere, nearly as good: a part that looks the same turned (a symmetric one).
-  const other = [...fine.slice(1), ...spun.filter((t) => !better.includes(t))].sort((x, y) => y.score - x.score).find((f) => !better.includes(f) && apart(f.T, best.T, S.P, S.n) > 5 * v)
+  // Another fit, elsewhere, nearly as good: a part that looks the same turned (a symmetric one). Any of them, not the
+  // best scored alone: that one may be out for passing inside or lying loosely where the next is not.
+  const elsewhere = [...fine.slice(1), ...spun.filter((t) => !better.includes(t))].sort((x, y) => y.score - x.score).filter((f) => apart(f.T, best.T, S.P, S.n) > 5 * v)
+  const other = elsewhere.find((f) => asGood(f, best)) ?? elsewhere[0]
   const second = other ? other.score : 0
   return {
     T: best.T,
     overlap: best.overlap,
     rms: best.rms,
     inside: best.inside,
-    ambiguous: Boolean(other && best.score - other.score <= (1 - AMBIGUOUS) * best.overlap && other.inside <= MAX_INSIDE && other.rms <= 1.5 * best.rms),
+    scatter: best.scatter,
+    ambiguous: Boolean(other && asGood(other, best)),
     second,
   }
 }
@@ -1117,8 +1129,22 @@ function halfTurns(P, n, c = middleOf(P, n)) {
   return axesOf(P, n, c).map((u) => turnAbout(u, c, 180))
 }
 
-/** A fit's worth: the share of a scan it lays on the other, less twenty times the share it passes inside it. */
-const scoreOf = (overlap, inside) => overlap - 20 * inside
+/** What passes inside counts this many times against what is in common. */
+const INSIDE_COSTS = 20
+/** A fit's worth: the share of a scan it lays on the other, less INSIDE_COSTS times the share it passes inside it. */
+const scoreOf = (overlap, inside) => overlap - INSIDE_COSTS * inside
+
+/**
+ * Whether one fit is nearly as good as the best: its score within a tenth of the best's overlap, or within what the
+ * points passing inside can tell. Those are few and count twenty times: where two scans share little, a handful
+ * decides. Revo's cup shares 11 % with another of its scans, the turntable, at any turn; one turn read 14 points of
+ * 7,774 inside and the next 21, a gap of 0.018 where a tenth of the overlap is 0.011, and the cup was placed 70 mm off
+ * as told apart. f and best: { score, overlap, inside, scatter (of inside: a count's, its root), rms }.
+ */
+export const asGood = (f, best) => {
+  const scatter = Math.hypot(f.scatter, best.scatter)
+  return best.score - f.score <= Math.max((1 - AMBIGUOUS) * best.overlap, TOLD_BY * INSIDE_COSTS * scatter) && f.inside - TOLD_BY * f.scatter <= MAX_INSIDE && f.rms <= 1.5 * best.rms
+}
 
 /** What a second and third sample are drawn with, added to the pair's seed (fitSteady). */
 const SAMPLES = [0, 7919, 15838]
@@ -1129,8 +1155,9 @@ const SAMPLES = [0, 7919, 15838]
  * 0.005 mm off, and the cap's offered fit came out 6 mm off with one and under 0.7 with the rest. Two are fitted; a
  * third where those two land apart. The fit two samples agree on is taken, not the best scored: the plate's right fit
  * passes 8 % inside the other (its rim seen rounded in one scan, sharp in the other) and scores below a wrong one 23 %
- * in common, which three of ten samples found. Where all three land apart, the best scored is taken and called
- * ambiguous, for the person to judge. Returns fitTwo's answer with samples (how many were fitted), or null where the
+ * in common, which three of ten samples found. Unless the third, landing elsewhere, is as good (asGood): then the
+ * better of the two places is taken and called ambiguous. Where all three land apart, the best scored is taken and
+ * called ambiguous, for the person to judge. Returns fitTwo's answer with samples (how many were fitted), or null where the
  * samples agree on nothing fitted.
  */
 export function fitSteady(src, dst, { seed = 1 } = {}) {
@@ -1149,6 +1176,9 @@ export function fitSteady(src, dst, { seed = 1 } = {}) {
     for (let y = x + 1; y < runs.length; y++) {
       if (same(runs[x], runs[y])) {
         pick = { f: better(runs[x], runs[y]) }
+        // The one left over, which landed elsewhere: as good as the two or better, and they agree on one of two places.
+        const odd = runs.find((r) => r && !same(r, runs[x]) && !same(r, runs[y]))
+        if (odd && asGood(odd, pick.f)) pick = { f: { ...better(pick.f, odd), ambiguous: true } }
         break
       }
     }

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { IDENTITY, MAX_INSIDE, applyTo, compose, fitAll, fitDots, fitSteady, fitTwo, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
+import { IDENTITY, MAX_INSIDE, applyTo, asGood, compose, fitAll, fitDots, fitSteady, fitTwo, intrusion, invert, isRigid, pairsPose, prepareScan, turnOf, voxelFor } from '../src/cloud/register.js'
 import { mergeMask } from '../src/cloud/merge.js'
 import { addStep, readState, saveList, setPoses, undo, useList, writeState } from '../src/cloud/clean.js'
 import { CleanJobs, runClean } from '../src/cloud/cleanjobs.js'
@@ -497,6 +497,74 @@ test('by shape: a cup with a ring of lugs, seen from two sides, is placed right 
   const miss = Math.max(...CUP_CORNERS.map((p) => Math.hypot(...applyTo(compose(out[1].T, poses[1]), ...p).map((x, a) => x - p[a]))))
   if (out[1].placed) assert.ok(miss < 0.1 + 0.5, `placed ${miss.toFixed(2)} mm off`)
   else assert.ok(['ambiguous', 'conflict', 'sheet', 'little'].includes(out[1].why), out[1].why)
+})
+
+test('two fits told apart by what passes inside only where the count can tell (CLEANUP.md K58)', () => {
+  const n = 7774
+  const fit = (overlap, within, rms = 0.2) => ({ overlap, inside: within / n, scatter: Math.sqrt(within) / n, score: overlap - (20 * within) / n, rms })
+  // Revo's cup and its turntable, two turns of it: 14 points inside against 21, placed 70 mm off as told apart.
+  assert.ok(asGood(fit(0.111, 21), fit(0.111, 14)))
+  // Where much passes inside, or little lies on the other, it is told as before.
+  assert.ok(!asGood(fit(0.111, 100), fit(0.111, 14)))
+  assert.ok(!asGood(fit(0.9, 590), fit(0.35, 5)))
+  assert.ok(!asGood(fit(0.3, 0), fit(0.5, 0)))
+  // As good, but for a point or two past what may pass inside: still another place it could be.
+  assert.ok(asGood(fit(0.6, 0.0205 * n), fit(0.6, 0.0185 * n)))
+  assert.ok(!asGood(fit(0.6, 0.0205 * n, 0.4), fit(0.6, 0.0185 * n)))
+})
+
+test('by shape: a round table seen under a cup, and by itself with strays about it, fits at any turn: offered, never placed (CLEANUP.md K58)', () => {
+  // As Revo's cup: the two scans share the turntable alone, and the strays that happen to pass inside it told one turn
+  // from the next. It was placed 79 mm off.
+  let s = 7919
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
+  const off = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd())
+  const at = (r, t, z) => [r * Math.cos(t), r * Math.sin(t), z]
+  const spots = Array.from({ length: 14 }, () => at(45 * Math.sqrt(rnd()), 2 * Math.PI * rnd(), 0))
+  const table = (from) => {
+    const out = []
+    for (let i = 0; i < 12723; i++) {
+      const r = 45 * Math.sqrt(rnd())
+      const t = 2 * Math.PI * rnd()
+      if (r > from) out.push(at(r, t, 0.03 * off()))
+    }
+    for (let i = 0; i < 2828; i++) {
+      const t = 2 * Math.PI * rnd()
+      out.push([(45 + 0.03 * off()) * Math.cos(t), (45 + 0.03 * off()) * Math.sin(t), -5 * rnd()])
+    }
+    return out
+  }
+  const first = table(18).filter((p) => !spots.some((h) => Math.hypot(p[0] - h[0], p[1] - h[1]) < 4))
+  for (let i = 0; i < 15834; i++) {
+    const t = 2 * Math.PI * rnd()
+    first.push(at(18 + (Math.cos(12 * t) > 0.5 ? 1.5 : 0) + 0.03 * off(), t, 70 * rnd()))
+  }
+  const second = table(30)
+  for (let i = 0; i < 20; i++) {
+    const p = at(30 + 15 * rnd(), 2 * Math.PI * rnd(), (rnd() < 0.5 ? -1 : 1) * (3 + 5 * rnd()))
+    for (let k = 0; k < 6; k++) second.push(p.map((x) => x + 0.8 * off()))
+  }
+  const pose = poseOf([5, 12, 110], [4, -9, 6])
+  const sh = [first, second.map((p) => applyTo(pose, ...p))].map((l, k) => shuffledOf({ positions: Float32Array.from(l.flat()), count: l.length }, k))
+  const v = voxelFor(sh[0].positions, sh[0].count, 2500)
+  const out = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  assert.equal(out[1].placed, false, 'placed at a turn nothing tells')
+  assert.equal(out[1].why, 'ambiguous')
+})
+
+test('by shape: a plate turned over between scans is found where another fit hides the one passing inside (CLEANUP.md K58)', () => {
+  // As Revo's D-shaped plate: laid turned over it passes through the other, and turned half round from there it is
+  // right; a fit beside the other, passing through nothing, kept that from being tried. It was offered 25 mm off.
+  const plate = diff(union(box([0, 0, 0], [28, 40, 10]), cyl('z', [28, 20, 0], 20, 0, 10)), cyl('z', [24, 20, 0], 13, 7, 11))
+  const pose = poseOf([166, 22, 60], [10, -12, 40])
+  const { pieces } = rawPieces(plate, { spacing: 0.4, seed: 4, pose })
+  const sh = pieces.map(shuffledOf)
+  const v = voxelFor(sh[0].positions, sh[0].count, 2500)
+  const [, at] = fitAll(sh.map((c) => prepareScan(c.positions, c.count, v)), { fixed: [0] })
+  const T = at.placed ? at.T : at.doubt?.T
+  assert.ok(T, `nothing offered: ${at.why}`)
+  const miss = Math.max(...[[0, 0, 0], [48, 20, 10], [0, 40, 0], [28, 0, 10]].map((p) => Math.hypot(...applyTo(compose(T, pose), ...p).map((x, a) => x - p[a]))))
+  assert.ok(miss < 0.1 + 0.4, `${at.placed ? 'placed' : 'offered'} ${miss.toFixed(2)} mm off`)
 })
 
 test('by shape and markers: the cup its shape leaves open, its turn told by the turntable’s markers; the cup turned on them, never placed so (CLEANUP.md K70)', () => {

@@ -121,12 +121,24 @@ agent tools and the command line. Nothing is taken out of Engineer.
   outline was cut at, each of its pieces apart (walldraft.js draftSlabs): a made
   plate with two towers, its walls at 2.5°, goes from 64.8 to 100 % within
   ±0.1 mm, all eight sizes. Both on made parts only, not on a real casting.
-  Still open: the made cap with outside rounds of R1 falls to the general
-  route, at 93.1 %, its outline fitted in 89 pieces that cross each other. The
-  CAD scripts lean
-  and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
-  Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
-  (heightgrid.js).
+  **Small rounds on the outside, 25 December** (leaningsolid.js). A solid part
+  whose walls lean is built outline by outline: each cut where its walls run
+  straight, clear of the rounds above and below, its corners drawn sharp, stood
+  up over its own height, drafted, and its edges rounded last. The lean is read
+  off where the scan's points lie, not off their normals, which 0.05 mm of noise
+  bends from 2° to 1.4°. A hollow whose outside rounds are smaller than its wall
+  is hollowed first and rounded after, and what stands on its roof is built the
+  same way. On 29 scans of made boxes, caps, covers and an L with a boss and a
+  hollow, rounds of 0.5, 1 and 2 mm, noise of 0.02 and 0.05 mm: every size right,
+  the outline within 0.021 mm, the draft within 0.01°, 98.4 to 100 % of the
+  model's surface on the true one. The cap with rounds of R1 goes from 93.2 to
+  100 % of the scan within ±0.1 mm. Left: at 0.05 mm of noise a round of 0.5 mm
+  is mostly not read and its edge stays sharp; one cover at that noise came out
+  as a solid with a hollow, its wall then no number of its own; no real casting
+  tried whose true sizes are known, and the scan of the real freeform cap stays
+  beyond the route (2.4 %, as before). The CAD scripts lean and hollow the part
+  since 25 November (exact in FreeCAD, within 0.013 % in Fusion; not yet run in
+  SOLIDWORKS), and cut it to a fitted roof (heightgrid.js).
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends

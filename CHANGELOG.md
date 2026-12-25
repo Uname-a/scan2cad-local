@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Moulded parts with small rounds.** Without an AI model, a solid moulded or
+  cast part whose walls lean is now built as it was drawn: its outline is taken
+  where the walls run straight, not on a round, so the part no longer comes out
+  too small or with wrong corners. Each boss and hollow is a step of its own, and
+  the draft, each round and each height are numbers you can change. A cover with
+  small rounds outside is hollowed to its wall too, and what stands on its roof
+  is built with it.
+
 - **A large mesh turns on a slow card.** On the cleanup page, where the graphics
   card cannot keep up, a mesh of millions of triangles is drawn coarser while
   you turn it, and whole as soon as you stop. Drawn by software alone, 4.4

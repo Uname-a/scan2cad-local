@@ -192,7 +192,7 @@ test('a part’s half and its mirror, and a body cut by a fitted surface', () =>
   const other = scriptPlan({ ...tray, features: features.map((f) => (f.kind === 'cutPlane' ? { ...f, keep: -1 } : f.kind === 'mirror' ? { ...f, join: false } : f)) }).steps
   assert.deepEqual([other.at(-2).from, other.at(-1).key], [0, 'b63'])
   const none = scriptPlan({ ...tray, features: features.map((f) => (f.plane ? { ...f, plane: { kind: 'face' } } : f.kind === 'split' ? { ...f, heights: undefined } : f)) })
-  assert.deepEqual(none.missed, ['Roof: a surface', 'Top: a split — the body is not cut there', 'Half: its plane is not given', 'Mirror: its plane is not given'])
+  assert.deepEqual(none.missed, ['Roof: a surface fitted to the scan', 'Top: a split — the body is not cut there', 'Half: its plane is not given', 'Mirror: its plane is not given'])
 })
 
 test('the SOLIDWORKS macro extrudes along the sketch’s own normal, a cut turned round to it', () => {
@@ -359,7 +359,7 @@ test('plane cuts across a coordinate plane, and extrudes up to planes or between
   assert.deepEqual(ends(toZ(1, 0)), [[], -2, 1, { to: 'lift' }])
   assert.deepEqual(ends(toZ(-1, 5)), [[], -1, 3, { from: 'lift' }])
   assert.deepEqual(off({ ...features[2], plane: { kind: 'section', id: 99 } }), ['Trim: its plane is not given'])
-  assert.deepEqual(off({ ...features[2], body: 11 }, { features: [sketch, { id: 11, kind: 'network', name: 'Grip' }, { ...features[2], body: 11 }] }), ['Grip: a network', 'Trim: the body it cuts is not here'])
+  assert.deepEqual(off({ ...features[2], body: 11 }, { features: [sketch, { id: 11, kind: 'network', name: 'Grip' }, { ...features[2], body: 11 }] }), ['Grip: a surface of patches laid over the scan', 'Trim: the body it cuts is not here'])
   // The sections come with the tree, off the session.
   const call = async (tool) => ({ json: tool === 'reverse_feature_list' ? { features } : tool === 'session_state' ? { elements, sections: [{ ...sections[0], across: 'XY plane', chains: 2 }, { id: 9, name: 'Broken' }] } : { parameters: [] } })
   const read = await readTree(call)
@@ -454,6 +454,6 @@ test('an extrude up to a body whose distance is not known: in Fusion and SOLIDWO
   assert.deepEqual(end(from, [{ kind: 'line', ends: [[0, 0, 0], [0, 0, 5]], madeBy: { id: 2 } }]), { why: 'where it met the body at the last build is not known' })
   // A body no script makes, or none at all.
   const gone = (body, more = []) => scriptPlan({ features: [...features.slice(0, 3), ...more, { ...features[3], extent: { kind: 'fromBody', to: 3, body } }] }).missed
-  assert.deepEqual(gone(9, [{ id: 9, kind: 'network', name: 'Grip' }]), ['Grip: a network', 'Post: the body it starts from is not here'])
+  assert.deepEqual(gone(9, [{ id: 9, kind: 'network', name: 'Grip' }]), ['Grip: a surface of patches laid over the scan', 'Post: the body it starts from is not here'])
   assert.deepEqual(gone(12), ['Post: the body it starts from is not here'])
 })

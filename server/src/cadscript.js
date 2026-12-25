@@ -40,7 +40,7 @@ export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations'
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
 
 /** A kind no script builds, in words; one not here by its own name. */
-const KIND_WORDS = { import: 'a body brought in from a STEP', replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', untrim: 'a face as a surface of its own', refitBody: 'a body’s faces moved onto the scan', moveFace: 'faces moved', fill: 'an opening filled', sheet: 'a sheet', rib: 'a rib filled in from one line' }
+const KIND_WORDS = { network: 'a surface of patches laid over the scan', surface: 'a surface fitted to the scan', import: 'a body brought in from a STEP', replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', untrim: 'a face as a surface of its own', refitBody: 'a body’s faces moved onto the scan', moveFace: 'faces moved', fill: 'an opening filled', sheet: 'a sheet', rib: 'a rib filled in from one line' }
 
 /** The curves in 3D a feature is led by, by name (PARITY.md X15): a sweep's path, a loft's guides, what a pattern stands along. */
 function curvesOf(f, features) {

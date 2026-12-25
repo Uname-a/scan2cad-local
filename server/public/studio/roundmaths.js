@@ -20,7 +20,8 @@ const tidied = (v) => Object.values(WAYS).find((w) => v[0] * w[0] + v[1] * w[1] 
 export function givenOf(fit, bounds) {
   const sides = bounds ? bounds.max.map((v, i) => v - bounds.min[i]) : [40, 40, 40]
   const middle = bounds ? bounds.max.map((v, i) => r4((v + bounds.min[i]) / 2)) : [0, 0, 0]
-  const even = (v) => Math.max(1, Math.round(v))
+  // A part of a millimetre or two is not rounded to one.
+  const even = (v) => (v >= 2 ? Math.round(v) : r4(Number(v.toPrecision(1))) || 1)
   const usual = { kind: 'cylinder', d: even(Math.min(...sides) / 2), halfAngle: 15, length: even(sides[2]), at: middle, dir: WAYS.z }
   if (!fit?.center || !(fit.radius > 0) || !['cylinder', 'cone', 'sphere', 'circle'].includes(fit.kind)) return usual
   return {

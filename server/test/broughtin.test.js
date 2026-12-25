@@ -75,7 +75,7 @@ test('two in a row are one body, a surface is none, and what is of a sheet comes
   assert.deepEqual(e.exported(), [2], 'one export, after the last of them')
   const plan = wholePlan(tree, 'freecad')
   assert.deepEqual(plan.steps.map((s) => s.name), ['S', 'Base', 'Cut', 'R1'])
-  assert.deepEqual(cadScripts('x', tree).brought, ['Thread M10: a thread', 'Knurl: a emboss', 'Top: a surface', 'Cut: a split — the body is not cut there'])
+  assert.deepEqual(cadScripts('x', tree).brought, ['Thread M10: a thread', 'Knurl: a emboss', 'Top: a surface fitted to the scan', 'Cut: a split — the body is not cut there'])
   assert.deepEqual(plan.missed, [])
 })
 

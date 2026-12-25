@@ -10,6 +10,8 @@ const bounds = { min: [0, 0, 0], max: [40, 30, 12] }
 
 test('with nothing picked it begins as a cylinder up the middle of the scan, with a fit picked as that fit', () => {
   assert.deepEqual(givenOf(null, bounds), { kind: 'cylinder', d: 6, halfAngle: 15, length: 12, at: [20, 15, 6], dir: [0, 0, 1] })
+  const tiny = givenOf(null, { min: [0, 0, 0], max: [0.8, 0.9, 0.42] })
+  assert.deepEqual([tiny.d, tiny.length], [0.2, 0.4])
   const cone = givenOf({ kind: 'cone', center: [1, 2, 3], axis: [0.00001, 0, 1], radius: 4.00004, halfAngle: 12.5, length: 9 }, bounds)
   assert.deepEqual(cone, { kind: 'cone', d: 8.0001, halfAngle: 12.5, length: 9, at: [1, 2, 3], dir: [0, 0, 1] })
   assert.equal(givenOf({ kind: 'circle', center: [0, 0, 0], normal: [1, 0, 0], radius: 5 }, bounds).kind, 'cylinder')

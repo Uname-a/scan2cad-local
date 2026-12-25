@@ -102,6 +102,7 @@ import { scanIsMesh } from './scanmesh.js'
 import { partFaces } from './stepfaces.js'
 import { Measuring } from './measurerun.js'
 import { measureRoutes } from './measureroutes.js'
+import { stepRoutes } from './steproutes.js'
 import { MM_PER, UNITS, chooseUnits } from './units.js'
 import { SAMPLE, writeSample } from './sample.js'
 import { agentFarewell, agentSession, agentSessions, mcpSetup } from './external.js'
@@ -1795,6 +1796,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     if (await photoRoutes({ req, res, p, m, url, send, readJson, jobs, headers: outFileHeaders })) return
     if (await planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs: planRuns, jobs, maxUpload })) return
     if (await measureRoutes({ req, res, p, m, send, readJson, measuring })) return
+    if (await stepRoutes({ req, res, p, m, send, sendFile, readJson, jobs, studio, fileName: safeName, schema: () => settings.get().pipeline.stepSchema, conflicts: STUDIO_CONFLICTS })) return
     // The part built again with another model, as a new job beside it (jobs.runAgain): { provider, model }, provider 'none' for the built-in route.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/again$/)
     if (mm && m === 'POST') {

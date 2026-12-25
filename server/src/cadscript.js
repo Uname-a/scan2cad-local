@@ -12,8 +12,10 @@
 // A part cut by a surface fitted to the scan (a moulded roof) is cut by the same
 // surface, read off the engine as heights (heightgrid.js).
 //
-// What a script cannot build (a thread, a sweep, other surfaces …) is
-// named at its top and when it runs; the STEP beside it holds the part whole.
+// What a script cannot build (a thread, a sweep, other surfaces …) comes into
+// FreeCAD and Fusion as the body it left, from a STEP at that point of the tree
+// (broughtin.js, PARITY.md X38); into SOLIDWORKS it does not, and is named at
+// the macro's top and when it runs. The STEP beside them holds the part whole.
 // A pattern of a body extruded from a sketch (details.js's hole patterns) is
 // drawn as its copies in that sketch: the same part, its count a number there.
 //
@@ -24,6 +26,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { orElse } from './afresh.js'
+import { CANNOT, broughtWords, drawable, settle } from './broughtin.js'
 import { angleCorner, angleEnds, sketchTies, TIE_WORDS } from './cadties.js'
 import { gearSections, gearTooth } from './gearoutline.js'
 import { wholeAnswer } from './spilled.js'
@@ -197,9 +200,17 @@ export function bodyKeys(features) {
   return key
 }
 
+/** The bodies a cut, join or intersection with no target worked on, by the features they are numbered by: the engine took every one it met. */
+function metBodies(f) {
+  if (!f.op || f.op === 'new' || f.target != null || !Array.isArray(f.result?.bodies)) return []
+  return [...new Set(f.result.bodies.map(Math.floor))].filter((n) => n !== f.id)
+}
+
 /** An extrude's or revolve's target body: the key, or null for a new body. */
 function targetKey(f, bodyKey) {
-  return f.op && f.op !== 'new' && f.target != null ? bodyKey(f.target) : null
+  if (!f.op || f.op === 'new') return null
+  const met = f.target ?? metBodies(f)[0]
+  return met != null ? bodyKey(met) : null
 }
 
 /**
@@ -535,8 +546,11 @@ export function leftOutWords(features) {
  * The steps both scripts take, in the tree's order: sketches with their pieces
  * in the part's frame, extrudes and revolves of them, booleans, rounds,
  * chamfers and holes; each step what it needs and no more.
+ *
+ * bring(f), for a tree whose missing bodies are brought in (wholePlan): what the engine had after a feature no script
+ * builds ({ bodies, there }, broughtin.js), or null. cannot(step, steps): why the program asked for cannot build a step.
  */
-export function scriptPlan({ features = [], parameters = [], elements = [], sections = [] }) {
+export function scriptPlan({ features = [], parameters = [], elements = [], sections = [] }, { bring = null, cannot = () => null } = {}) {
   const planes = { elements, sections }
   const steps = []
   const missed = []
@@ -555,12 +569,18 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     }
     return Math.ceil(2 * far + 20)
   }
-  for (const f of features) {
-    if (f.suppressed) continue
+  // Sketches with a piece no script draws, by number: what is made of one is another part.
+  const short = new Map()
+  const one = (f) => {
+    if (['extrude', 'revolve', 'gear'].includes(f.kind) && metBodies(f).length > 1) {
+      missed.push(`${f.name}: made on ${metBodies(f).length} bodies at once`)
+      return
+    }
     if (f.kind === 'sketch') {
       if (!f.frame?.basisU) {
         missed.push(`${f.name}: its plane is not given`)
-        continue
+        short.set(f.id, 'its sketch’s plane is not given')
+        return
       }
       const pieces = []
       const drawn = []
@@ -570,7 +590,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         // Only the loops the part is made of: a fitted piece that closes no loop would leave the profile open.
         if (keep && !keep.has(e.id)) continue
         const p = drawnPiece(e, f.frame)
-        if (!p) missed.push(`${f.name}: a ${e.kind} piece`)
+        if (!p) (missed.push(`${f.name}: a ${e.kind} piece`), short.set(f.id, `its sketch has a ${e.kind} piece`))
         else (pieces.push(p), drawn.push(e.id))
       }
       const held = sketchTies({ entities: f.sketch?.entities, constraints: f.sketch?.constraints, drawn, frame: f.frame })
@@ -606,7 +626,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         }
         if (why) missed.push(`${f.name}: ${why}`)
         else steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: false, from: span.from, to: span.to, exprs: span.exprs })
-        continue
+        return
       }
       // Up to a body, or from one (SCANRULER-0.15.md SR5): Fusion's and SOLIDWORKS' own extrude up to a body, which finds
       // it again as the part changes; one from a body as the same extrude turned round, from its typed end back up to the
@@ -616,7 +636,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         const up = x.kind === 'toBody'
         if (unmade(features, x.body, made) || !features.some((g) => g.id === Math.floor(Number(x.body)) || g.name === x.body)) {
           missed.push(`${f.name}: the body it ${up ? 'reaches to' : 'starts from'} is not here`)
-          continue
+          return
         }
         const n = unit3(sk.frame.normal ?? cross3(sk.frame.basisU, sk.frame.basisV))
         const at = up ? (Number.isFinite(x.from) ? x.from : 0) : Number.isFinite(x.to) ? x.to : 0
@@ -629,11 +649,11 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         const span = end === null ? null : at < end ? { from: at, to: end, exprs: { from: expr } } : { from: end, to: at, exprs: { to: expr } }
         const upTo = { kind: x.kind, body: bodyKey(typeof x.body === 'number' ? Math.floor(x.body) : x.body), at, start: add(sk.frame.origin, mul(n, at)), dir: n, toward: end === null ? 0 : Math.sign(end - at), ways, ...(expr ? { expr } : {}), ...(span ? {} : { why: f.found?.why ?? NOT_READ }) }
         steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: false, ...(span ?? { exprs: {} }), upTo })
-        continue
+        return
       }
       if (!sk || !['distance', 'symmetric'].includes(x.kind)) {
         missed.push(`${f.name}: ${sk ? `an extent ${x.kind ?? 'not given'}` : 'from a face, not a sketch'}`)
-        continue
+        return
       }
       steps.push({ kind: 'extrude', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), symmetric: x.kind === 'symmetric', total: x.total, from: x.from, to: x.to, exprs: { total: e['extent.total'], from: e['extent.from'], to: e['extent.to'] } })
     } else if (f.kind === 'revolve') {
@@ -641,7 +661,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const axis = f.axis?.kind === 'element' ? elementAxis(elements, f.axis) : null
       if (!sk || !axis) {
         missed.push(`${f.name}: ${sk ? 'its axis is not a measured line' : 'no sketch'}`)
-        continue
+        return
       }
       steps.push({ kind: 'revolve', name: f.name, key: `b${f.id}`, sketch: sk.name, op: f.op ?? 'new', target: targetKey(f, bodyKey), at: axis.at, dir: axis.dir, angle: f.angleDeg ?? 360 })
     } else if (f.kind === 'boolean') {
@@ -651,7 +671,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const lost = asked.filter((t) => unmade(features, t, made))
       if (lost.length && (f.op !== 'join' || lost.length === asked.length)) {
         missed.push(`${f.name}: ${f.op === 'join' ? 'what it joins' : 'the body it works with'} is not here`)
-        continue
+        return
       }
       const tools = asked.filter((t) => !lost.includes(t))
       steps.push({ kind: 'boolean', name: f.name, op: f.op, body: bodyKey(f.body), tools: tools.map(bodyKey), ...(f.keep ? { keep: true } : {}) })
@@ -661,20 +681,20 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       if (runs.length < (f.variable?.length ?? 0)) missed.push(`${f.name}: ${f.variable.length - runs.length} of the edges its radius runs along are not given by place`)
       if (runs.length) steps.push({ kind: 'fillet', name: f.edges?.length || f.edgesWhere?.length ? `${f.name} (running)` : f.name, body: bodyKey(f.body), points: [], runs })
       const { points, unread } = edgePoints(f)
-      if (!points.length && f.variable?.length) continue
+      if (!points.length && f.variable?.length) return
       if (!points.length) {
         missed.push(`${f.name}: its edges are not given by place`)
-        continue
+        return
       }
       if (unread) missed.push(`${f.name}: ${unread} of its edges are not given by place`)
       if (f.kind === 'chamfer' && f.mode && f.mode !== 'equal') {
         missed.push(`${f.name}: a chamfer of two distances`)
-        continue
+        return
       }
       const size = f.kind === 'fillet' ? f.radius : f.distance
       if (!(size > 0)) {
         missed.push(`${f.name}: its size is read off the scan as it builds`)
-        continue
+        return
       }
       steps.push({ kind: f.kind, name: f.name, body: bodyKey(f.body), points, size, expr: exprsOf(f)[f.kind === 'fillet' ? 'radius' : 'distance'] })
     } else if (f.kind === 'hole') {
@@ -682,14 +702,14 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const depth = f.depth ?? null
       if (!(r > 0)) {
         missed.push(`${f.name}: its size follows a face or element`)
-        continue
+        return
       }
       if (f.axis?.kind === 'point' && Array.isArray(f.axis.at)) steps.push({ kind: 'hole', name: f.name, body: bodyKey(f.body), from: 'face', at: f.axis.at, r, depth })
       else {
         const axis = f.axis?.kind === 'element' ? elementAxis(elements, f.axis) : null
         if (!axis) {
           missed.push(`${f.name}: its axis is a face of the body`)
-          continue
+          return
         }
         steps.push(...(axisHole(f.name, bodyKey(f.body), axis, r, depth) ?? [{ kind: 'hole', name: f.name, body: bodyKey(f.body), from: 'axis', at: axis.at, dir: axis.dir, r, depth }]))
       }
@@ -714,11 +734,11 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const fr = planeFrame(f.plane, planes)
       if (!fr?.basisU || ![1, -1].includes(f.keep)) {
         missed.push(`${f.name}: its plane is not given`)
-        continue
+        return
       }
       if (unmade(features, f.body, made)) {
         missed.push(`${f.name}: the body it cuts is not here`)
-        continue
+        return
       }
       const R = reach()
       const c = [[-R, -R], [R, -R], [R, R], [-R, R]]
@@ -730,7 +750,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const fr = planeFrame(f.plane, planes)
       if (!fr?.normal) missed.push(`${f.name}: its plane is not given`)
       else steps.push({ kind: 'mirror', name: f.name, body: bodyKey(f.body), key: f.join === false ? `b${f.id}` : null, at: fr.origin, normal: fr.normal })
-    } else if (f.kind === 'surface' && (cutters.has(f.id) || cutters.has(f.name))) continue
+    } else if (f.kind === 'surface' && (cutters.has(f.id) || cutters.has(f.name))) return
     else if (f.kind === 'split' && f.heights) steps.push({ kind: 'trim', name: f.name, body: bodyKey(f.body), away: f.heights.away, surface: heightSurface(f.heights) })
     else if (f.kind === 'split') missed.push(`${f.name}: a split — the body is not cut there`)
     else if (f.kind === 'gear') {
@@ -740,10 +760,47 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     }
     else missed.push(`${f.name}: a ${f.kind}`)
   }
-  return { steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value })) }
+  // Of no solid by themselves: said as missing only where nothing brought in after them holds them.
+  let waiting = []
+  for (const f of features) {
+    // One the engine could not build made nothing of the part.
+    if (f.suppressed || (bring && (f.rolledBack || f.result?.status === 'failed'))) continue
+    const [had, named] = [steps.length, missed.length]
+    one(f)
+    if (!bring) continue
+    if (f.kind === 'sketch') {
+      if (short.has(f.id)) waiting.push(...missed.splice(named))
+      continue
+    }
+    const sk = f.sketchId != null ? sketchOf(features, f.sketchId) : null
+    const why = missed.slice(named).map((m) => m.replace(`${f.name}: `, '')).join('; ') || short.get(sk?.id) || steps.slice(had).map((s) => cannot(s, steps)).find(Boolean)
+    const got = why ? bring(f) : null
+    if (!got?.bodies) continue
+    missed.length = named
+    if (!got.bodies.length) {
+      waiting.push(`${f.name}: ${why}`)
+      continue
+    }
+    steps.length = had
+    steps.push({ kind: 'body', name: f.name, why, after: f.id, there: got.there ?? null, bodies: got.bodies.map((b) => ({ key: `b${b.id}`, name: b.name, step: b.step })), ...(waiting.length ? { also: waiting.map((m) => ({ name: m.split(': ')[0], why: m.split(': ').slice(1).join(': ') })) } : {}) })
+    waiting = []
+    for (const b of got.bodies) made.add(Math.floor(b.id))
+  }
+  missed.push(...waiting)
+  return { steps: bring ? settle(steps) : steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value })) }
 }
 
 const IDENT = /^[A-Za-z_]\w*$/
+
+/** The plan for a program that takes a body where a step cannot be built ('freecad', 'fusion'), of a tree with its bodies (bringbodies.js). */
+export function wholePlan(tree, program, bring = null) {
+  const had = new Map((tree.brought ?? []).map((b) => [b.feature, b]))
+  const plan = scriptPlan(tree, { cannot: CANNOT[program], bring: bring ?? ((f) => had.get(f.id) ?? null) })
+  if (program !== 'fusion') return { ...plan, steps: drawable(plan.steps, program) }
+  // Its gears after its bodies: a helical one with no body to bring in is named as missing.
+  const { steps, missed } = gearsAsSketches(plan.steps)
+  return { ...plan, steps: drawable(steps, program), missed: [...plan.missed, ...missed] }
+}
 
 /** Names FreeCAD's spreadsheet refuses as an alias: a unit's (h is the hour), a constant's or a cell's (z1). Any of three letters or fewer is taken for one. */
 const NO_ALIAS = /^([A-Za-z\d]{1,3}|[A-Za-z]{1,2}\d{1,5}|kipf|thou|sqft|mmol|[munkM]?[Oo]hm|[mk]?VA[Rr]?)$/
@@ -765,7 +822,7 @@ export function fcAliases(parameters) {
 const fcExpr = (e, names) => String(e).replace(/[A-Za-z_]\w*/g, (w) => (names.has(w) ? `Parameters.${names.get(w)}` : w))
 
 /** An extrude up to a body or from one that FreeCAD cannot build: no distance found at the last build. */
-const freecadCannot = (s) => s.kind === 'extrude' && s.upTo && !(Number.isFinite(s.from) && Number.isFinite(s.to))
+const freecadCannot = (s) => Boolean(CANNOT.freecad(s))
 
 /** What the FreeCAD macro alone leaves out, said as the others are. */
 export function freecadMissed(steps) {
@@ -910,6 +967,36 @@ function freecadTies(s, v, plainly) {
   })
 }
 
+/** A body brought in, as the program's tree calls it. */
+const broughtLabel = (s, k = 0) => `${s.name} (its body, from a STEP)${k ? ` ${k + 1}` : ''}`
+
+/** Of a script's steps, those that are the program's own and those that are bodies: comment lines at its top. */
+function broughtLines(steps) {
+  const said = broughtWords(steps)
+  const own = steps.filter((s) => s.kind !== 'body').length
+  return said.length ? [`# ${own} of its steps are built here; brought in as the body the part had just after, from a STEP in this file: ${oneLine(said.join('; '))}.`] : []
+}
+
+const FREECAD_BROUGHT = String.raw`def leave(there, new):
+    # What the part no longer has once a body is brought in, out of sight.
+    for k in list(bodies):
+        try: n = int(float(k[1:]))
+        except ValueError: continue
+        if k in new or n in [int(float(x[1:])) for x in new] or (there is not None and n not in there): bodies.pop(k).Visibility = False
+def brought(name, label, packed):
+    import base64, os, tempfile, zlib
+    fd, file = tempfile.mkstemp('.step')
+    try:
+        with os.fdopen(fd, 'wb') as f: f.write(zlib.decompress(base64.b64decode(packed)))
+        shape = Part.read(file)
+    finally: os.remove(file)
+    solids = shape.Solids
+    if not solids: raise RuntimeError('no solid in its STEP')
+    o = doc.addObject('Part::Feature', name)
+    o.Label = label
+    o.Shape = solids[0] if len(solids) == 1 else Part.makeCompound(solids)
+    return o`
+
 /** The FreeCAD macro: Part workbench objects, each parametric, the parameters in a spreadsheet. */
 export function freecadMacro({ name, steps, missed: all, parameters }) {
   const missed = [...all, ...freecadMissed(steps)]
@@ -920,6 +1007,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push('# Run it (Macro > Macros... > Execute): a new document is made with the sketches, extrusions, revolves,')
   L.push('# booleans, rounds, chamfers, holes, drafts, shells and mirrors as objects you can edit, and the parameters in the')
   L.push('# "Parameters" spreadsheet. The STEP beside this file holds the part whole.')
+  L.push(...broughtLines(steps))
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import FreeCAD as App')
   L.push('import Part')
@@ -980,6 +1068,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push("        raise RuntimeError('FreeCAD did not make it')")
   L.push('    return obj')
   L.push(FREECAD_TIES)
+  if (steps.some((s) => s.kind === 'body')) L.push(FREECAD_BROUGHT)
   if (steps.some((s) => s.kind === 'gear')) L.push(FREECAD_GEAR)
   const unsaid = looseOf(steps)
   if (unsaid.length) L.push(`loose += ${py(unsaid)}`)
@@ -1051,12 +1140,12 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
       if (s.runs) {
         B.push(`base = bodies[${py(s.body)}]`, `found = [run_edge(base, *r) for r in ${py(s.runs.map((r) => [r.at.map(num), r.from.map(num), num(r.r[0]), num(r.r[1])]))}]`)
         B.push(`if not all(found): raise RuntimeError('no edge of the part where it was')`)
-        B.push(`${v} = doc.addObject('Part::Fillet', 'Fillet${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Edges = found`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
+        B.push(`${v} = doc.addObject('Part::Fillet', 'Fillet${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Edges = found`, `made(${v})`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
       } else {
       B.push(`base = bodies[${py(s.body)}]`, `found = edges_near(base, ${py(s.points.map((p) => p.map(num)))})`)
       B.push(`if not found: raise RuntimeError('no edge of the part where it was')`)
       B.push(`${v} = doc.addObject(${py(s.kind === 'fillet' ? 'Part::Fillet' : 'Part::Chamfer')}, ${py(`${s.kind === 'fillet' ? 'Fillet' : 'Chamfer'}${i}`)})`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`)
-      B.push(`${v}.Edges = [(k, ${num(s.size)}, ${num(s.size)}) for k in found]`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
+      B.push(`${v}.Edges = [(k, ${num(s.size)}, ${num(s.size)}) for k in found]`, `made(${v})`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
       }
     } else if (s.kind === 'hole') {
       B.push(`base = bodies[${py(s.body)}]`)
@@ -1069,6 +1158,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
       B.push(`cyl = doc.addObject('Part::Cylinder', 'HoleTool${i}')`, `cyl.Radius = ${num(s.r)}`, `cyl.Height = length`, `cyl.Placement = App.Placement(start, App.Rotation(V(0, 0, 1), axis))`)
       B.push(`${v} = doc.addObject('Part::Cut', 'Hole${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.Base = base`, `${v}.Tool = cyl`, `bodies[${py(s.body)}] = ${v}`)
     }
+    else if (s.kind === 'body') B.push(`came = {${s.bodies.map((b, k) => `${py(b.key)}: brought(${py(`Brought${i}${k ? `_${k}` : ''}`)}, ${py(broughtLabel(s, k))}, ${py(b.step)})`).join(', ')}}`, `leave(${s.there ? py(s.there) : 'None'}, came)`, 'bodies.update(came)')
     else if (s.kind === 'gear') {
       B.push(`# ${oneLine(s.line)}`)
       B.push(`tooth = ${py(s.tooth.map((p) => [p.kind, (p.poles ?? [p.a, p.m, p.b].filter(Boolean)).map((q) => q.map(num))]))}`)
@@ -1118,6 +1208,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push('    import FreeCADGui')
   L.push("    FreeCADGui.SendMsgToActiveView('ViewFit')")
   L.push(`print(${py(`${name}: built from its feature tree.`)})`)
+  if (broughtWords(steps).length) L.push(`print(${py(`Brought in as bodies: ${broughtWords(steps).join('; ')}`)})`)
   L.push("for m in missed: print('Not rebuilt: ' + m)")
   L.push("for m in loose: print('Left out of a sketch, its pieces held where they lie: ' + m)")
   return `${L.join('\n')}\n`
@@ -1141,10 +1232,12 @@ export function fusionScript({ name, steps: all, missed: left, parameters }) {
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
   L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
+  L.push(...broughtLines(steps))
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import json')
   L.push(`NAME = ${py(name)}`)
   L.push(`MISSED = ${py(missed)}`)
+  L.push(`BROUGHT = ${py(broughtWords(steps))}`)
   L.push(`PARAMS = json.loads(${py(JSON.stringify(parameters.map((p) => [p.name, p.expression, Number.isFinite(p.value) ? p.value : null])))})`)
   // As JSON text in the script: its true, false and null are no Python.
   L.push(`STEPS = json.loads(${py(JSON.stringify(fusionSteps(steps)))})`)
@@ -1157,6 +1250,7 @@ export function fusionScript({ name, steps: all, missed: left, parameters }) {
 export const fusionSteps = (steps) => gearsAsSketches(steps).steps.map(fusionStep)
 
 function fusionStep(s) {
+  if (s.kind === 'body') return { kind: 'body', name: s.name, label: broughtLabel(s), there: s.there, bodies: s.bodies.map(({ key, step }) => ({ key, step })) }
   if (s.kind !== 'sketch') return s
   if (s.teeth) return { kind: 'sketch', name: s.name, origin: s.frame.origin, normal: s.frame.normal, u: s.frame.basisU, v: s.frame.basisV, pieces: s.pieces.map(({ uv: _uv, ...p }) => p), teeth: s.teeth }
   const plain = (list) => list.map(({ uv: _uv, con: _con, back: _back, ...p }) => p)
@@ -1191,6 +1285,8 @@ def run(context):
         known, refused = add_parameters(design, PARAMS)
         missed = list(MISSED) + refused + build_steps(app, design.rootComponent, STEPS, known)
         said = NAME + ': built from its feature tree.'
+        if BROUGHT:
+            said += '\n\nBrought in as bodies:\n- ' + '\n- '.join(BROUGHT)
         if missed:
             said += '\n\nNot rebuilt here (the STEP has them):\n- ' + '\n- '.join(missed)
         ui.messageBox(said)
@@ -2031,8 +2127,16 @@ Sub Finish(nm As String)
 End Sub
 `
 
-/** The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps }. */
+/**
+ * The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps, brought }.
+ * brought: what FreeCAD and Fusion have as a body, said where it is one of them alone, and solidworksMissed what the SOLIDWORKS macro leaves out with it.
+ */
 export function cadScripts(name, tree) {
   const plan = scriptPlan(tree)
-  return { freecad: freecadMacro({ name, ...plan }), fusion: fusionScript({ name, ...plan }), solidworks: solidworksMacro({ name, ...plan }), missed: [...plan.missed, ...freecadMissed(plan.steps)], steps: plan.steps.length }
+  const fc = wholePlan(tree, 'freecad')
+  const fu = wholePlan(tree, 'fusion')
+  const missed = [...new Set([...fc.missed, ...freecadMissed(fc.steps), ...fu.missed])]
+  const [inFc, inFu] = [broughtWords(fc.steps), broughtWords(fu.steps)]
+  const brought = [...inFc.map((w) => (inFu.includes(w) ? w : `${w} (FreeCAD alone)`)), ...inFu.filter((w) => !inFc.includes(w)).map((w) => `${w} (Fusion alone)`)]
+  return { freecad: freecadMacro({ name, ...fc }), fusion: fusionScript({ name, ...fu }), solidworks: solidworksMacro({ name, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
 }

@@ -13,7 +13,6 @@ const B = `${D}, ${Q}`
 const IN_SKETCH = mark('in the sketch editor')
 const IN_CLEAN = mark('in “Clean the scan”, in the main window')
 const ON_REGIONS = mark('“Cut into regions” over the view, on the Regions tab')
-const FILES = mark('the main window: More files, on the finished part')
 const PICKBAR = mark('the bar “What a click takes” under the view')
 const HISTORY = mark('the History, at the left')
 
@@ -129,7 +128,7 @@ export const THEIRS = [
   // Out
   [D, ['LiveTransfer', 'Live Transfer'], { at: mark('the main window: More files, the scripts that rebuild it in FreeCAD, Fusion or SOLIDWORKS'), item: 'X36' }],
   [Q, ['QSConnect'], { at: mark('the main window: More files, the scripts that rebuild it in FreeCAD, Fusion or SOLIDWORKS'), item: 'X36' }],
-  [B, ['STEP export'], { at: FILES }],
+  [B, ['STEP export'], 'write-step'],
   [B, ['IGES', 'Parasolid', 'ACIS', 'CATIA'], { at: mark('STEP carries the same shape to any of them') }],
   [D, ['LiveCapture', 'Live Capture'], { at: mark('the main window: a scanner switched on under Settings, Add-ons') }],
   [Q, ['QUICKSURFACE AI'], { at: mark('the main window: drop a scan and the app models it, or your own agent does') }],

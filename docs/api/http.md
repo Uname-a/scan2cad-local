@@ -468,6 +468,30 @@ component by its own name, where it lay in the scan (`stepassembly.js`): of
 the scan's own job or of any of the parts. It holds the parts finished so
 far; `404` with fewer than two.
 
+### `GET /api/jobs/{id}/step`
+
+The bodies in the finished part's STEP: `{ file, bodies, schema }`, each
+`{ n, name, colour, surface }` (`n` from 1, `colour` as `#rrggbb` or null),
+and the AP Settings asks for. `404` where the part has no STEP, `409` while
+it is worked on.
+
+### `POST /api/jobs/{id}/step`
+
+That STEP again with what is chosen of it, as the answer (`stepchosen.js`);
+nothing is kept with the part.
+
+| Field | What |
+|---|---|
+| `bodies` | Their `n`, or null for all. |
+| `what` | `solids` (the default) or `surfaces`: each solid's skin, as a shell. |
+| `schema` | `AP214` or `AP242`; without it, what Settings says. |
+| `names`, `colours` | `false` leaves them out: each body is then Body 1, Body 2 … |
+| `units` | `mm` or `in`. The part keeps its true size; the file says its unit. |
+
+A file in inches, or of surfaces, is read back with the CAD kernel and its
+faces and area compared before it is given; `400` where they are not the
+part's. IGES and Parasolid are not written.
+
 ### `POST /api/jobs/{id}/details`
 
 What a job is to be, changed before its first run: any of `description`,
@@ -1340,6 +1364,13 @@ where they look from. A view is what `public/studio/wearing.js` writes. `POST`
 takes the same and answers `{ ok: true }`; it needs no open session, and is no
 change of the part.
 
+#### `POST /api/jobs/{id}/studio/step`
+
+The part as it stands in the session, written as a STEP: the fields of
+`POST /api/jobs/{id}/step`, with `bodies` by the engine's numbers. The part
+need not be kept first. The engine writes solids and patch networks; a body
+that is another surface cannot be asked for.
+
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 
 A file for one of the tools to read: a STEP for `reverse_import_step`, sent as
@@ -1913,7 +1944,7 @@ in the scan's details file.
 |---|---|
 | `GET /api/fusion/addin` | The Fusion add-in, `Scan2CAD-for-Fusion.zip`, to unpack and add in Fusion. |
 | `GET /api/fusion/parts` | The finished parts the add-in can build: `{ version, parts }`. |
-| `GET /api/fusion/parts/{id}` | One part's build plan: its feature tree as steps. `404` when it is gone, being changed, or has no tree. |
+| `GET /api/fusion/parts/{id}` | One part's build plan: its feature tree as steps. `format` is 1; 2 where a sketch has a gear's teeth; 3 where a step is a `body`, brought in from a STEP it carries because Fusion cannot build it (`brought` names them). `404` when it is gone, being changed, or has no tree. |
 | `GET /api/mcp/bundle` | `Scan2CAD-Local.mcpb`, the Claude Desktop extension made for this install ([mcp.md](mcp.md#claude-desktop-extension)). |
 
 The add-in (`server/integrations/fusion/Scan2CAD/`) finds the app through the

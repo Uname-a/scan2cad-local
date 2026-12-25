@@ -194,7 +194,7 @@ export const GUIDE = [
     title: mark('Into your CAD program'),
     text: [
       mark('The Save button at the top saves the part in the file it was built for, a STEP as a rule, and “More files” beside it has all the others.'),
-      mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters; what they cannot build is named, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.'),
+      mark('The STEP opens anywhere. The FreeCAD macro, the Fusion script and the SOLIDWORKS macro build the part again with its history and parameters. What FreeCAD and Fusion cannot build comes in as the body it made, at its place in the history, and the steps after it are built on that; the SOLIDWORKS macro names it, and the STEP holds it. Scan faces (Engineer) shows the flat and round faces the app read off the scan.'),
       mark('With Scan faces open, the scan’s points are coloured by the face each lies on and the faces are listed with their sizes: the words beside one cut the part there, make the hole or the boss, or start a sketch on a flat one.'),
     ],
   },

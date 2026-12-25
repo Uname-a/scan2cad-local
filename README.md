@@ -238,9 +238,11 @@ revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors, with it
 spreadsheet in FreeCAD, user parameters in Fusion). In FreeCAD: Macro →
 Macros… → Execute (or open the file and run it). In Fusion: Utilities →
 Add-Ins → Scripts and Add-Ins, the + beside My Scripts, then this file's
-folder. What a script cannot build (a thread, a freeform body) is named at
-its top and when it runs; the STEP holds the whole part. Fusion sketches
-square to an axis only.
+folder. What a script cannot build (a thread, a freeform body, in Fusion a
+sketch that leans to the axes) comes in as the body it made, from a STEP the
+script carries, at its place in the tree, and the steps after it are built on
+that; the script says at its top and when it runs which they are. The
+SOLIDWORKS macro names them instead; the STEP holds the whole part.
 
 **After each part:** Settings → Inbox → "Copy each finished part to" copies
 each part the inbox makes to a folder of its own there. In the desktop app,

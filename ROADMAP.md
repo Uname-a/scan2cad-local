@@ -173,7 +173,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   root fillet, helical and leaning, plain) run in FreeCAD 1.0 and 1.1 are valid
   solids and the same as the engine's own, 0.001 mm³ apart. For Fusion and
   SOLIDWORKS a spur gear is a sketch of its teeth and an extrude; a helical one
-  is still named there, not drawn. Those two scripts were not run in their
+  comes into Fusion as its body (`PARITY.md` X38), and is named in SOLIDWORKS,
+  not drawn. Those two scripts were not run in their
   programs.
   **27 November:** the turned hub fitted again in finer pieces where that fits
   better (its grooves were one wide arc each, 0.66 mm off), and the teeth's

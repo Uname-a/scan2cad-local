@@ -58,6 +58,7 @@ import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
 import { copyForm } from './copyform.js'
 import { repeatForm, repeated } from './repeatform.js'
+import { stepBox } from './stepbox.js'
 import { holding, waitWith, waitingFor } from './waiting.js'
 
 /**
@@ -99,6 +100,7 @@ const OWN = {
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
+  step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
   'thin-wall': { form: thinForm, ok: mark('OK'), wait: mark('There is no line to put a wall on yet'), then: (r) => (joinSteps(r.from, session.state.steps), wallMade(r), refreshShape()) },
   variants: { form: variantsForm, ok: mark('Done'), wait: mark('The files are being made'), then: () => {} },

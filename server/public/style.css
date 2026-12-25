@@ -1099,6 +1099,17 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .ask-dlg form { padding: var(--s4); display: grid; gap: var(--s4); }
 .ask-dlg p { margin: 0; white-space: pre-line; }
 .ask-dlg .acts { display: flex; justify-content: flex-end; gap: var(--s2); }
+/* What a STEP is to hold (stepform.js), in a box of the main window and in Studio's. */
+.step-form { display: grid; gap: var(--s2); }
+.step-form p { margin: 0; }
+.sf-bodies { max-height: 30vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--s1) var(--s2); margin: 0; display: grid; gap: var(--s1); }
+.sf-line { display: flex; align-items: center; gap: var(--s2); }
+.sf-line label { flex: 0 0 84px; margin: 0; }
+.sf-line select { flex: 1; min-width: 0; margin: 0; }
+.sf-ticks { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.sf-tick { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; }
+.sf-tick input { flex: none; width: auto; margin: 0; }
+.sf-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); }
 .toast { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 10; max-width: min(460px, 90vw); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius-s); padding: 10px var(--s3); box-shadow: 0 8px 24px rgb(0 0 0 / .18); font-size: var(--fs-s); display: flex; gap: var(--s3); align-items: flex-start; }
 .toast.bad { border-left-color: var(--bad); }
 .toast > span { flex: 1; }

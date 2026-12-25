@@ -5,7 +5,8 @@
 // The STEP is AP214, or AP242 where Settings asks for it. Not in inches:
 // Banana Scan's export writes millimetres, its mending of the file works in
 // them, and a STEP file says its unit, so a CAD program set to inches opens
-// the millimetre STEP at its true size.
+// the millimetre STEP at its true size. One in inches, or of some bodies or
+// their surfaces alone, is made beside it when asked for (stepchosen.js).
 
 import fs from 'node:fs'
 import path from 'node:path'

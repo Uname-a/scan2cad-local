@@ -157,6 +157,7 @@ export const ICONS = {
   hole: p('M3 8v8l9 4.5 9-4.5V8') + p('M12 3.5L21 8l-9 4.5L3 8zM12 12.5v8') + '<ellipse cx="12" cy="8" rx="3.2" ry="1.6"/>',
   sheet: p('M3 18l5-3.5h8a2.5 2.5 0 0 0 2.5-2.5V4M3 20.5l5-3.5h8a5 5 0 0 0 5-5V4h-2.5M3 18v2.5'),
   pattern: p('M3.5 3.5h6v6h-6z') + dash('M14.5 3.5h6v6h-6zM3.5 14.5h6v6h-6zM14.5 14.5h6v6h-6z', '2 1.5'),
+  copyFeature: p('M3.5 7.5h9v9h-9z') + dash('M11.5 3.5h9v9h-9z', '2 1.5') + p('M15 16l3 3-3 3M18 19h-7'),
   mirror: AXIS + p('M9 6v12H2.5z') + dash('M15 6v12h6.5z', '2 1.8'),
   importStep: p('M20 9.5V21H4V3h9.5zM13.5 3v6.5H20M12 11v7M9 15l3 3 3-3'),
 

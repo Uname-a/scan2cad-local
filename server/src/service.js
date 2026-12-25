@@ -44,6 +44,7 @@ import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
 import { noteChosen } from './chosen.js'
+import { readGroups, writeGroups } from './studiogroups.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
@@ -2439,7 +2440,18 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust))?$/)
+    // The groups of its History, kept beside the part (studiogroups.js).
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/groups$/)
+    if (mm && (m === 'GET' || m === 'POST')) {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        const dir = jobs.dirOf(mm[1])
+        return send(res, 200, m === 'GET' ? { groups: readGroups(dir) } : writeGroups(dir, (await readJson(req)).groups))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
+      }
+    }
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|shape|scan|regions|trust))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2453,8 +2465,9 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
-        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
+        if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })
         if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })

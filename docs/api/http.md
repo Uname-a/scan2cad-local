@@ -1412,6 +1412,20 @@ given that no scan said, from "Size it all" or the numbers beside a dimension
 plane of the part); `was` what the scan reads. The report and the result's
 `chosen` list those the part still has as they were given.
 
+#### `POST /api/jobs/{id}/studio/together`
+
+`{ calls: { tool, args }[] }`, changes held back in the window, run in order and
+built once, at the last (`studiogroups.js`): `reverse_feature_update`,
+`_suppress`, `_move`, `_remove` and `reverse_parameter_set`, up to 200. Answers
+`{ ok: true, state }`, or `{ ok: false, index, error, state }` where one is
+refused: none of them is done then.
+
+#### `GET /api/jobs/{id}/studio/groups`, `POST …`
+
+The groups of the History: `{ groups: { id, name, features, folded }[] }`,
+`features` the ids of features that stand one after the other. Kept beside the
+part; they change nothing of it.
+
 #### `GET /api/jobs/{id}/studio/regions`
 
 The regions the scan was cut into (`studioregions.js`), as last changed:

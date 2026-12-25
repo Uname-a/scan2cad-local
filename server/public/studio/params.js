@@ -11,6 +11,7 @@ import { plainly } from './plaintext.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
 import { make, picture, popMenu } from './shell-ui.js'
+import { waitingFor } from './waiting.js'
 
 let box = null
 /** What was refused last: { id (0 for the row that adds), text, typed, seq (the part's state it was refused at) }. */
@@ -21,7 +22,7 @@ let fresh = { name: '', expression: '' }
 const waiting = () => (session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null)
 
 async function set(p, expression) {
-  if (!expression || expression === p.expression) {
+  if (!expression || expression === (waitingFor({ parameter: p.id })?.value ?? p.expression)) {
     refused = null
     return draw()
   }
@@ -62,7 +63,8 @@ const said = (id) => (refused?.id === id ? make('p', { class: 'st-refused', role
 function row(p) {
   const users = usersOf(p)
   const field = make('input', { type: 'text', spellcheck: 'false', 'aria-label': t('Expression of {name}', { name: p.name }), 'aria-invalid': refused?.id === p.id ? 'true' : null, 'data-key': `p${p.id}`, ...(p.unit === 'mm' ? { 'data-mm': '', 'data-said': '', title: inches() ? t('In inches: 0.25, 1/4 or 6.35 mm. A number inside a formula is in millimetres.') : null } : {}) })
-  field.value = refused?.id === p.id ? refused.typed : p.expression
+  const wait = waitingFor({ parameter: p.id })?.value
+  field.value = refused?.id === p.id ? refused.typed : (wait ?? p.expression)
   field.disabled = session.busy
   field.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') field.blur()
@@ -76,7 +78,7 @@ function row(p) {
   field.addEventListener('blur', () => refused?.id === p.id && field.value === p.expression && set(p, p.expression))
   const more = make('button', { class: 'ghost st-more', 'aria-haspopup': 'menu', title: t('More'), 'aria-label': t('What to do with {name}', { name: p.name }) }, picture('more'))
   more.onclick = () => menu(p, more)
-  const value = `${p.unit === 'mm' ? len(p.value) : num(p.value)}${p.unit ? ` ${unitWord(p.unit)}` : ''}`
+  const value = wait !== undefined ? t('waits') : `${p.unit === 'mm' ? len(p.value) : num(p.value)}${p.unit ? ` ${unitWord(p.unit)}` : ''}`
   return make(
     'li',
     { class: 'st-param' },

@@ -23,6 +23,7 @@ import { initPalette, openPalette } from './palette.js'
 import { initPickBar, takeKey } from './pickbar.js'
 import { initDock } from './dock.js'
 import { initRibbon } from './ribbon.js'
+import { buildNow, waits } from './waiting.js'
 import { beat, canStep, discard, keep, on, open, redo, reset, session, stepWord, undo } from './session.js'
 import { step } from './shell-act.js'
 import { $, dragEdge, make, popMenu } from './shell-ui.js'
@@ -140,7 +141,7 @@ const names = (list) => list.map((f) => f.name).join(', ')
 async function update() {
   const none = Boolean(session.shape && !session.shape.solid)
   // Nothing to make a part of: the service says what to do, there is nothing to ask.
-  if (byHand() && none && !openNow()) return step(keep)
+  if (byHand() && none && !openNow() && !waits().length) return step(keep)
   const failed = session.state.features.filter((f) => f.status === 'failed')
   const rolled = session.state.features.filter((f) => f.rolledBack)
   const why = []
@@ -155,6 +156,7 @@ async function update() {
   endPick(null)
   await keepNow()
   // What the open tool only showed is gone with it: there may be nothing left to keep.
+  if (!(await buildNow())) return
   if (session.state?.changed) await step(keep)
 }
 
@@ -217,7 +219,7 @@ function syncHead() {
   $('#st-redo').disabled = held || !canStep('redo')
   $('#st-undo').title = `${t('Undo')}${stepWord('undo') ? `: ${stepWord('undo')}` : ''} (Ctrl+Z)`
   $('#st-redo').title = `${t('Redo')}${stepWord('redo') ? `: ${stepWord('redo')}` : ''} (Ctrl+Y)`
-  $('#st-keep').disabled = held || !s.changed
+  $('#st-keep').disabled = held || !(s.changed || waits().length)
   // Opened from the changes saved last time, the part is "changed" with nothing to go back on.
   $('#st-reset').disabled = held || !s.changed || !s.canUndo
   $('#st-discard').disabled = !s || Boolean(session.ended) || ['open', 'keep'].includes(session.doing)

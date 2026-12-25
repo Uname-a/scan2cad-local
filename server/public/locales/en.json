@@ -81,6 +81,7 @@
   "A cloud provider": "A cloud provider",
   "A construction piece is part of no outline: an axis, a line to mirror about": "A construction piece is part of no outline: an axis, a line to mirror about",
   "A copy at another scale": "A copy at another scale",
+  "A copy goes by a sketch, or by a hole on a flat face: take the one these are made from along.": "A copy goes by a sketch, or by a hole on a flat face: take the one these are made from along.",
   "A corner of the polygon is behind you now: draw it again.": "A corner of the polygon is behind you now: draw it again.",
   "A curve runs through three points or more.": "A curve runs through three points or more.",
   "A cutting plane that stands on the scan, to see inside and to cut along (K)": "A cutting plane that stands on the scan, to see inside and to cut along (K)",
@@ -93,11 +94,13 @@
   "A fallback in the cloud may take over from a model on this computer: the part then goes to its provider": "A fallback in the cloud may take over from a model on this computer: the part then goes to its provider",
   "A fault report": "A fault report",
   "A fault report…": "A fault report…",
+  "A feature with its sketch and what is made on it, copied to another flat face: the copies are edited apart.": "A feature with its sketch and what is made on it, copied to another flat face: the copies are edited apart.",
   "A feature: say what it is": "A feature: say what it is",
   "A file of its own, its scale in its name. The mesh here stays the part’s true size.": "A file of its own, its scale in its name. The mesh here stays the part’s true size.",
   "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.": "A file that does not say its units is read in millimetres; a part under 8 mm is offered in inches. To correct the size from the real part, measure a length in Measure, type what calipers read, and build again: the scan is scaled to it.",
   "A first look round": "A first look round",
   "A flat face of the part": "A flat face of the part",
+  "A flat face of the part: the middle of the sketch goes to the place clicked": "A flat face of the part: the middle of the sketch goes to the place clicked",
   "A flat region of the scan": "A flat region of the scan",
   "A hint here": "A hint here",
   "A hole of Ø{dia} mm was seen {deep} mm deep, not to its end: a single laser line held square to it reaches deeper than crossed lines.": "A hole of Ø{dia} mm was seen {deep} mm deep, not to its end: a single laser line held square to it reaches deeper than crossed lines.",
@@ -112,6 +115,7 @@
   "A mat’s or a fixture’s markers kept by name: scans made on it later are placed on it by themselves": "A mat’s or a fixture’s markers kept by name: scans made on it later are placed on it by themselves",
   "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick": "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick",
   "A name for a preset": "A name for a preset",
+  "A name for the group:": "A name for the group:",
   "A name for this list": "A name for this list",
   "A new cleanup of this scan alone, where it lies; this one stays as it is": "A new cleanup of this scan alone, where it lies; this one stays as it is",
   "A new name for the group “{name}”": "A new name for the group “{name}”",
@@ -515,6 +519,7 @@
     "one": "Build it now",
     "other": "Build all {n} now"
   },
+  "Build now": "Build now",
   "Build the part": {
     "one": "Build the part",
     "other": "Build {n} parts"
@@ -614,6 +619,8 @@
   "Changes from last time are still here": "Changes from last time are still here",
   "Changes not kept yet": "Changes not kept yet",
   "Changes so far": "Changes so far",
+  "Changes to sizes, order and parameters wait, and are built once when you say so": "Changes to sizes, order and parameters wait, and are built once when you say so",
+  "Changes wait here and are built once.": "Changes wait here and are built once.",
   "Changes you have not sent with “Update the part” are kept with the part. When you open it again, a line under Features offers them: “Take them up” puts them back as they were, “Let them go” removes them.": "Changes you have not sent with “Update the part” are kept with the part. When you open it again, a line under Features offers them: “Take them up” puts them back as they were, “Let them go” removes them.",
   "Change…": "Change…",
   "Changing a sketch": "Changing a sketch",
@@ -734,6 +741,7 @@
   "Click a flat face of the scan: the one that is to lie flat (Esc to stop).": "Click a flat face of the scan: the one that is to lie flat (Esc to stop).",
   "Click a flat face of the scan: the part is turned until it lies flat": "Click a flat face of the scan: the part is turned until it lies flat",
   "Click a flat face that stands up: the one that is to look to the front (Esc to stop).": "Click a flat face that stands up: the one that is to look to the front (Esc to stop).",
+  "Click a flat face, where the middle of the sketch is to go": "Click a flat face, where the middle of the sketch is to go",
   "Click a flat place on the scan: a plane is fitted to it.": "Click a flat place on the scan: a plane is fitted to it.",
   "Click a flat region of the scan": "Click a flat region of the scan",
   "Click a flat region of the scan, close to the straight edge you mean": "Click a flat region of the scan, close to the straight edge you mean",
@@ -831,6 +839,8 @@
   "Click what to keep": "Click what to keep",
   "Click where it begins and where it ends. An end on another is joined to it.": "Click where it begins and where it ends. An end on another is joined to it.",
   "Click where it begins, where it ends, and a point on it.": "Click where it begins, where it ends, and a point on it.",
+  "Click where it goes": "Click where it goes",
+  "Click where it goes first": "Click where it goes first",
   "Click {n} more place on the scan.": {
     "one": "Click {n} more place on the scan.",
     "other": "Click {n} more places on the scan."
@@ -912,6 +922,8 @@
   "Copy the whole answer": "Copy the whole answer",
   "Copy this point": "Copy this point",
   "Copy to": "Copy to",
+  "Copy to a face": "Copy to a face",
+  "Copy to a face…": "Copy to a face…",
   "Copy where it stands": "Copy where it stands",
   "Corners": "Corners",
   "Cost": "Cost",
@@ -1501,6 +1513,8 @@
   "Graphics card (NVIDIA)": "Graphics card (NVIDIA)",
   "Grid {n} mm": "Grid {n} mm",
   "Group": "Group",
+  "Group them": "Group them",
+  "Group {n}": "Group {n}",
   "Group…": "Group…",
   "Grow": "Grow",
   "Grow the selection by a few points’ width": "Grow the selection by a few points’ width",
@@ -1533,6 +1547,7 @@
   "Hints placed on the scan": "Hints placed on the scan",
   "Hints, in the 3D view: a feature said in words (\"a Ø8 bore, through\"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.": "Hints, in the 3D view: a feature said in words (\"a Ø8 bore, through\"), an area to ignore, a plane the part is symmetric about. Prepare keeps only the scan inside a box, leaves out what you brush or lasso over (putty, a clamp), and smooths it. Both are used by the next build.",
   "History": "History",
+  "Hold the rebuild": "Hold the rebuild",
   "Hold the scanner {near} to {far} mm from the part. Nearer or further, it reads nothing, or reads it badly.": "Hold the scanner {near} to {far} mm from the part. Nearer or further, it reads nothing, or reads it badly.",
   "Hold the {n} they nearly keep": {
     "one": "Hold the {n} they nearly keep",
@@ -1950,6 +1965,8 @@
   "Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.": "Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.",
   "Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.": "Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.",
   "Made from": "Made from",
+  "Made on": "Made on",
+  "Made on it": "Made on it",
   "Made or changed by the AI model since the part was opened": "Made or changed by the AI model since the part was opened",
   "Made or changed by your own AI agent since the part was opened": "Made or changed by your own AI agent since the part was opened",
   "Made to fit, to print": "Made to fit, to print",
@@ -2258,6 +2275,7 @@
   "Noise: {median} mm median, {p90} mm at the 90th percentile.": "Noise: {median} mm median, {p90} mm at the 90th percentile.",
   "None": "None",
   "None of the scan lies inside this box, so nothing was compared.": "None of the scan lies inside this box, so nothing was compared.",
+  "None of them is built, for number {n} is refused: {why}": "None of them is built, for number {n} is refused: {why}",
   "None of these parts has a STEP.": "None of these parts has a STEP.",
   "None yet": "None yet",
   "Not a number": "Not a number",
@@ -2404,7 +2422,15 @@
   "Once this month’s spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.": "Once this month’s spend reaches it, no new run with a paid model starts until next month, and a run may spend only what the month has left; 0 for none.",
   "One STEP of its parts, in place": "One STEP of its parts, in place",
   "One beside the other: turn either and both turn": "One beside the other: turn either and both turn",
+  "One change waits.": {
+    "one": "One change waits.",
+    "other": "{n} changes wait."
+  },
   "One closed skin: every hole shut, what was not scanned drawn across": "One closed skin: every hole shut, what was not scanned drawn across",
+  "One feature copied.": {
+    "one": "One feature copied.",
+    "other": "{n} features copied."
+  },
   "One file with the part in 3D, its colours and its numbers: whoever gets it needs no app and no internet, only a browser": "One file with the part in 3D, its colours and its numbers: whoever gets it needs no app and no internet, only a browser",
   "One fit to all": "One fit to all",
   "One flat wall can be pulled many ways, and none beside it leans as it does: pick a second wall with Shift.": "One flat wall can be pulled many ways, and none beside it leans as it does: pick a second wall with Shift.",
@@ -2418,6 +2444,10 @@
   },
   "One over the other": "One over the other",
   "One over the other in one view: drag the line between them": "One over the other in one view: drag the line between them",
+  "One relation to the part’s planes or edges stayed behind.": {
+    "one": "One relation to the part’s planes or edges stayed behind.",
+    "other": "{n} relations to the part’s planes or edges stayed behind."
+  },
   "One scale in every direction": "One scale in every direction",
   "One side has not been seen, an opening of about {area} mm²: turn the part over and scan that side too.": "One side has not been seen, an opening of about {area} mm²: turn the part over and scan that side too.",
   "One side of the part was never scanned, and was filled in. A scan of it can be added to this part.": "One side of the part was never scanned, and was filled in. A scan of it can be added to this part.",
@@ -2569,6 +2599,7 @@
   "Pick": "Pick",
   "Pick a face": "Pick a face",
   "Pick a face, a feature or a region, or drag a handle": "Pick a face, a feature or a region, or drag a handle",
+  "Pick a feature in the History first: a sketch, or what is made from one.": "Pick a feature in the History first: a sketch, or what is made from one.",
   "Pick a marker first: click its number.": "Pick a marker first: click its number.",
   "Pick a piece, or two, to see what they can be held by.": "Pick a piece, or two, to see what they can be held by.",
   "Pick a point": "Pick a point",
@@ -3098,6 +3129,7 @@
   "Sheet": "Sheet",
   "Shell": "Shell",
   "Shift": "Shift",
+  "Shift + click takes several that stand one after the other.": "Shift + click takes several that stand one after the other.",
   "Shift + click: these alone": "Shift + click: these alone",
   "Shift + drag": "Shift + drag",
   "Shift + middle-drag": "Shift + middle-drag",
@@ -3341,6 +3373,7 @@
   "Take it into the app": "Take it into the app",
   "Take off": "Take off",
   "Take out": "Take out",
+  "Take out of {name}": "Take out of {name}",
   "Take out what is picked": "Take out what is picked",
   "Take photo {n} away": "Take photo {n} away",
   "Take place {n} away": "Take place {n} away",
@@ -3395,6 +3428,7 @@
   "That face is not flat: pick another.": "That face is not flat: pick another.",
   "That face looks the same way as the one that lies flat. Click one that stands up.": "That face looks the same way as the one that lies flat. Click one that stands up.",
   "That far off, a piece would have nothing left: give a smaller distance, or the other side.": "That far off, a piece would have nothing left: give a smaller distance, or the other side.",
+  "That is no flat face of the part as it stands without the copy.": "That is no flat face of the part as it stands without the copy.",
   "That is no rectangle, slot, polygon or circle: draw along it stretch by stretch instead.": "That is no rectangle, slot, polygon or circle: draw along it stretch by stretch instead.",
   "That is not a STEP file.": "That is not a STEP file.",
   "That is not a pose: 16 numbers in square brackets.": "That is not a pose: 16 numbers in square brackets.",
@@ -3622,6 +3656,7 @@
   "The other": "The other",
   "The other reading": "The other reading",
   "The other scan in 3D, to pick matching points on": "The other scan in 3D, to pick matching points on",
+  "The other way round": "The other way round",
   "The outline is open at {n} place.": {
     "one": "The outline is open at {n} place.",
     "other": "The outline is open at {n} places."
@@ -3708,6 +3743,7 @@
   "The queue starts at {time}": "The queue starts at {time}",
   "The radius of a corner rounded; empty: as the scan has it": "The radius of a corner rounded; empty: as the scan has it",
   "The radius of the round.": "The radius of the round.",
+  "The rebuild is held: OK puts this with the changes that wait.": "The rebuild is held: OK puts this with the changes that wait.",
   "The record is long: only its last part is shown.": "The record is long: only its last part is shown.",
   "The record keeps the first {kept}; all {sent} were sent.": "The record keeps the first {kept}; all {sent} were sent.",
   "The record keeps the first {kept}; more may have been sent.": "The record keeps the first {kept}; more may have been sent.",
@@ -4128,6 +4164,7 @@
   "Turned about an axis": "Turned about an axis",
   "Turned about an axis of its own.": "Turned about an axis of its own.",
   "Turned about {axis}.": "Turned about {axis}.",
+  "Turned by": "Turned by",
   "Turned by {deg}°, so that the scan stands square.": "Turned by {deg}°, so that the scan stands square.",
   "Turned by {deg}°: the face picked lies flat.": "Turned by {deg}°: the face picked lies flat.",
   "Turned by {deg}°: the first face lies flat, the second looks to the front.": "Turned by {deg}°: the first face lies flat, the second looks to the front.",
@@ -4172,6 +4209,7 @@
   "Undo, redo": "Undo, redo",
   "Undoing…": "Undoing…",
   "Uneven on purpose, and checked as a scan’s own markers are: no row, and no group laid out like another. A dot need only be near its place.": "Uneven on purpose, and checked as a scan’s own markers are: no row, and no group laid out like another. A dot need only be near its place.",
+  "Ungroup": "Ungroup",
   "Units": "Units",
   "Units of the file": "Units of the file",
   "Units put in": "Units put in",
@@ -4403,6 +4441,7 @@
   "With Scan faces open, the scan’s points are coloured by the face each lies on and the faces are listed with their sizes: the words beside one cut the part there, make the hole or the boss, or start a sketch on a flat one.": "With Scan faces open, the scan’s points are coloured by the face each lies on and the faces are listed with their sizes: the words beside one cut the part there, make the hole or the boss, or start a sketch on a flat one.",
   "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.": "With a CSV of named points beside them (a header of name, x, y, z, and nx, ny, nz and tol if wanted), each point is read off the scan too, against its own tolerance.",
   "With a STEP of the part beside it, the scan is checked against the CAD part instead": "With a STEP of the part beside it, the scan is checked against the CAD part instead",
+  "With its sketch and what is made on it": "With its sketch and what is made on it",
   "With no tool open, the last tool again": "With no tool open, the last tool again",
   "With nothing from it for {n} more minute, the part goes on without it.": {
     "one": "With nothing from it for {n} more minute, the part goes on without it.",
@@ -4562,6 +4601,10 @@
   "already processed": "already processed",
   "an angle": "an angle",
   "an open surface made a wall": "an open surface made a wall",
+  "and one more": {
+    "one": "and one more",
+    "other": "and {n} more"
+  },
   "and {n} more": "and {n} more",
   "and {n} more, red in History": {
     "one": "and {n} more, red in History",
@@ -4825,6 +4868,7 @@
   "its middle {v} ± {u} mm off": "its middle {v} ± {u} mm off",
   "its place lies {mm} mm off the CAD part": "its place lies {mm} mm off the CAD part",
   "its place {v} ± {u} mm off": "its place {v} ± {u} mm off",
+  "its plane is not found": "its plane is not found",
   "its texture": "its texture",
   "its wall moved": "its wall moved",
   "joined": "joined",
@@ -4854,6 +4898,7 @@
   "lower limit": "lower limit",
   "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off": "made again of even triangles about {mm} mm, smaller where it turns: {from} → {to} triangles, at most {max} mm off",
   "made by {feature}": "made by {feature}",
+  "made on it": "made on it",
   "made with another version of the app": "made with another version of the app",
   "making the change": "making the change",
   "making the mesh": "making the mesh",
@@ -5257,10 +5302,12 @@
   "up to {n} % of its size": "up to {n} % of its size",
   "upper limit": "upper limit",
   "used by {features}": "used by {features}",
+  "uses it": "uses it",
   "usually {about}": "usually {about}",
   "values": "values",
   "vertical distance": "vertical distance",
   "volume {mm3} mm³": "volume {mm3} mm³",
+  "waits": "waits",
   "walls the scale left too thin made at least {wall} mm, tops and bottoms {top} mm: their faces moved by up to {by} mm": "walls the scale left too thin made at least {wall} mm, tops and bottoms {top} mm: their faces moved by up to {by} mm",
   "walls {mm} mm thick (built as a moulded part, not sheet metal)": "walls {mm} mm thick (built as a moulded part, not sheet metal)",
   "watertight": "watertight",
@@ -5555,9 +5602,17 @@
   },
   "{n} faces outside their tolerance": "{n} faces outside their tolerance",
   "{n} fail": "{n} fail",
+  "{n} failed": {
+    "one": "{n} failed",
+    "other": "{n} failed"
+  },
   "{n} fault left": {
     "one": "{n} fault left",
     "other": "{n} faults left"
+  },
+  "{n} feature": {
+    "one": "{n} feature",
+    "other": "{n} features"
   },
   "{n} feature does not build, and will be missing from the part: {names}.": {
     "one": "{n} feature does not build, and will be missing from the part: {names}.",
@@ -6114,6 +6169,9 @@
   "“Fit as meant” on the Reference tab takes faces of the scan and offers what they nearly keep together, such as one size, one axis or a bolt circle, and the round and standard numbers near theirs. What is ticked is what the scan cannot tell from exact; click a number to take it, or type your own. The box says before OK if the scan speaks against it.": "“Fit as meant” on the Reference tab takes faces of the scan and offers what they nearly keep together, such as one size, one axis or a bolt circle, and the round and standard numbers near theirs. What is ticked is what the scan cannot tell from exact; click a number to take it, or type your own. The box says before OK if the scan speaks against it.",
   "“Weak” ({a}°) must be smaller than “Strong” ({b}°).": "“Weak” ({a}°) must be smaller than “Strong” ({b}°).",
   "“{first}” was larger than “{last}”: the two are exchanged.": "“{first}” was larger than “{last}”: the two are exchanged.",
+  "“{name}” could not be made there: {why}": "“{name}” could not be made there: {why}",
+  "“{name}” goes by an axis of the part, which does not go along: draw its axis in its sketch, or leave it out.": "“{name}” goes by an axis of the part, which does not go along: draw its axis in its sketch, or leave it out.",
+  "“{name}” is made from a sketch that does not go along.": "“{name}” is made from a sketch that does not go along.",
   "“{name}” is only previewed. Keep it?": "“{name}” is only previewed. Keep it?",
   "“{name}” is open in Banana Scan: bring its changes back or discard them first.": "“{name}” is open in Banana Scan: bring its changes back or discard them first.",
   "“{name}” is open in Studio, so this part cannot be opened there until that is done.": "“{name}” is open in Studio, so this part cannot be opened there until that is done.",
@@ -6122,6 +6180,7 @@
   "“{name}” is still open. Ask without it?": "“{name}” is still open. Ask without it?",
   "“{name}” is still open. Update the part without it?": "“{name}” is still open. Update the part without it?",
   "“{name}” no longer builds: {why}": "“{name}” no longer builds: {why}",
+  "“{name}” reaches to a plane fitted to the scan, which does not go along.": "“{name}” reaches to a plane fitted to the scan, which does not go along.",
   "“{text}” at ({at})": "“{text}” at ({at})",
   "−{n} points": "−{n} points",
   "−{n} triangle": {

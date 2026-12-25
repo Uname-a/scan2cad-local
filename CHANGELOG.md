@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The History does more.** Drag a feature to another place, or move it with
+  Alt and an arrow; the engine's reason is said where it cannot go. Shift +
+  click takes several, and *Group* folds them away under a name. Rest on a
+  feature to see what it is made on and what is made on it; its menu lists them.
+  *Hold the rebuild* lets sizes, order and parameters wait and builds them once.
+  *Copy to a face* copies a feature with its sketch and what is made on it to
+  another flat face, turned as you say, each copy edited apart. A feature that
+  failed opens with why, at the field it is about where that is known.
+
 - **A sketch shows what holds it, and is sized in one go.** In the sketch editor,
   the main window's and Studio's, pieces that can still move, pieces only the
   scan holds, pieces fully held and pieces held too much each have their own

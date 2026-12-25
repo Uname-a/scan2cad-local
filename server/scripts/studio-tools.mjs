@@ -226,6 +226,15 @@ const TRIED = {
   'fit-cylinder': { on: 'the bore', box: () => ({ at: [-10, 22, 4] }), said: (j) => near(j.element.fit.radius, 5, 0.05, 'radius') },
   'fit-cone': { on: 'the cone', box: () => ({ at: [-37.5, -18, 15] }), said: (j) => near(j.element.fit.halfAngle, 19.65, 0.2, 'half angle') },
   'fit-sphere': { on: 'the ball', box: () => ({ at: [-45, 20, 24] }), said: (j) => near(j.element.fit.radius, 9, 0.05, 'radius') },
+  'round-numbers': {
+    on: 'a cylinder, a cone and a ball by their numbers',
+    run: async () => {
+      await must('element_construct', { kind: 'cylinder', method: 'cylinder-coords', params: { d: 10, length: 20, nx: 0, ny: 0, nz: 1, cx: 0, cy: 0, cz: 5 } })
+      await must('element_construct', { kind: 'sphere', method: 'sphere-coords', params: { d: 12, cx: 1, cy: 2, cz: 3 } })
+      return call('element_construct', { kind: 'cone', method: 'cone-coords', params: { d: 10, halfAngle: 15, length: 12, nx: 0, ny: 0, nz: 1, cx: 0, cy: 0, cz: 5 } })
+    },
+    said: (j) => near(j.element.fit.halfAngle, 15, 1e-6, 'half angle'),
+  },
   'fit-slot': { on: 'the slot', box: () => ({ at: [2, -25, 4] }), said: (j) => `${near(j.element.fit.length, 18, 0.05, 'length')}, ${near(j.element.fit.width, 6, 0.05, 'width')}` },
   'fit-circle': { on: 'the bore’s rim', box: () => ({ at: [[-10, 22, 8], [-15, 27, 8], [-20, 22, 8]] }), said: (j) => near(j.element.fit.radius, 5, 0.3, 'radius') },
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
@@ -357,7 +366,13 @@ const TRIED = {
 
   // Surface
   freeform: { on: 'the lump', box: () => ({ at: [-18, 0, 13], planes: [{ point: [-18, 0, 8.3], normal: [0, 0, 1] }] }), said: (j) => isTrue(j.closed && j.valid, 'a closed solid') },
-  'network-auto': { part: 'pebble', on: 'the pebble', box: () => ({}), said: (j) => isTrue(j.patches?.length > 0, `${j.patches?.length} patches`) },
+  // As its box has it (autoform.js): a way, and a count where one is given.
+  'network-auto': { part: 'pebble', on: 'the pebble, evenly in 60 patches', run: () => call('reverse_network_auto', { mode: 'organic', patches: 60, limit: 540 }), said: (j) => isTrue(j.closed && j.complete && j.layout?.patches > 0, `${j.layout?.patches} patches, closed`) },
+  surface: {
+    on: 'the lump, its net turned by 30°',
+    run: () => call('reverse_feature_add', { feature: { kind: 'surface', region: { box: LUMP }, shape: 'freeform', fit: { net: { u: 6, v: 6 }, expandPct: 5, along: [Math.cos(Math.PI / 6), 0.5, 0], normal: [0, 0, 1] } } }),
+    said: (j) => near(j.result.surface.rms, 0, 0.1, 'rms in mm'),
+  },
   'network-draw': { on: 'four curves on the plate’s top', box: () => ({ curves: PATCH.map((p, i) => ({ points: [p, PATCH[(i + 1) % 4]] })), fill: [[32, 22, 8]] }), said: (j) => isTrue(j.patches?.length > 0, `${j.patches?.length} patch`) },
   'network-edit': {
     on: 'the network of four curves',

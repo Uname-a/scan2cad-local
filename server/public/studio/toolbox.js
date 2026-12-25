@@ -23,6 +23,7 @@ import { measureForm } from './measure.js'
 import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
+import { roundForm } from './roundform.js'
 import { folded } from './plaintext.js'
 import { thinForm, wallMade } from './thinform.js'
 import { variantsForm } from './variantsform.js'
@@ -57,6 +58,7 @@ import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
+import { autoForm } from './autoform.js'
 import { copyForm } from './copyform.js'
 import { curveForm } from './curveform.js'
 import { runOf } from './curveline.js'
@@ -95,7 +97,9 @@ const OWN = {
   ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  round: { form: roundForm, ok: mark('OK'), wait: mark('Give its numbers first'), then: () => {} },
   network: { form: networkForm, ok: mark('Keep'), wait: mark('No region is closed yet'), then: (r) => joinSteps(r.from, session.state.steps) },
+  auto: { form: autoForm, ok: mark('Keep'), wait: mark('Nothing is laid out yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   close: { form: closeForm, ok: mark('Keep'), wait: mark('Nothing is cut yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   fill: { form: fillForm, ok: mark('Keep'), wait: mark('Click an open edge first'), then: (r) => joinSteps(r.from, session.state.steps) },
   side: { form: sideForm, ok: mark('OK'), wait: mark('Choose the pieces to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
@@ -180,6 +184,12 @@ export async function editFeature(id) {
   if (row.kind === 'curve') {
     const full = await featureFull(id).catch(() => null)
     if (full?.source) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'curve', entry: { ...commandOf('curve'), ok: mark('OK') } }, { editing: full })
+  }
+  // A network laid out by itself has no curves to change: read again, and laid out anew.
+  if (row.kind === 'network') {
+    const full = await featureFull(id).catch(() => null)
+    const laid = full?.region?.laid
+    if (laid) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'network', entry: { ...commandOf('network-auto'), ok: mark('OK') } }, { feature: id, name: row.name, way: laid.even, patches: laid.patches })
   }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)

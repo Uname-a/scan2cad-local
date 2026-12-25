@@ -26,9 +26,6 @@ const EXTEND = mark('Draws it longer than what was measured.')
 
 /** By the ribbon's id (commands.js), the field's path. */
 const HELPS = {
-  'network-auto': {
-    limit: mark('Seconds it may take in all, laying out the scan and building its patches. Past that it is given up. Left empty, five minutes for each.'),
-  },
   construct: {
     refs: mark('What it is made of. The furthest place of the scan: one plane or axis, for the direction. A mean: two planes or more.'),
     params: mark('Its numbers, in order: an offset or an angle. For the furthest place: 1 as the direction points, −1 the other way.'),

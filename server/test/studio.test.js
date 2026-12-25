@@ -892,3 +892,139 @@ test('a reference beside the part: read, kept, the scan laid on it by numbers al
   assert.equal(edits.length, 0)
   await studio.discard('j1')
 })
+
+/** An engine whose mesh tools are a step of its history each, the scan's points told again after each edit. */
+const meshed = (more = {}) => ({
+  answer: async (name, args, { e }) => {
+    const own = await more.answer?.(name, args, { e })
+    if (own) return own
+    if (!/^mesh_/.test(name) || args?.preview) return null
+    Object.assign(e, { past: [...e.past, name], future: [] })
+    return { json: { report: { tool: name } }, text: '{}', images: [] }
+  },
+  steps: more.steps,
+  result: more.result,
+})
+
+test('an edit of the scan’s mesh is one step to undo, whatever it is to the engine, and says what was done (PARITY.md X34)', async () => {
+  const { studio, e, names } = rig(meshed())
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  const r = await studio.mesh('j1', { edit: 'reduce', given: { tolerance: 0.02, maxTriangles: 900 } })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.json, { report: { tool: 'mesh_reduce' } })
+  assert.deepEqual(e.past, ['A', 'mesh_reduce', 'mesh_apply_reduced', 'mesh_use_edited'])
+  assert.deepEqual(r.state.mesh, { edits: ['Reduce the mesh: within 0.02 mm'], against: 'opened' })
+  assert.equal(r.state.undo, 'Reduce the mesh: within 0.02 mm')
+  assert.deepEqual(r.state.did.length, 2)
+
+  let s = (await studio.undo('j1')).state
+  assert.deepEqual(e.past, ['A'])
+  assert.equal(s.mesh, null)
+  assert.equal(s.redo, 'Reduce the mesh: within 0.02 mm')
+  s = (await studio.redo('j1')).state
+  assert.equal(e.past.length, 4)
+  assert.equal(s.mesh.edits.length, 1)
+  // By the engine's own tool, the same.
+  await studio.call('j1', 'history_undo', {})
+  assert.deepEqual(e.past, ['A'])
+  // Another step instead: the edit is gone for good.
+  s = (await studio.call('j1', 'reverse_feature_add', add('B'))).state
+  assert.equal(s.mesh, null)
+  assert.equal(s.canRedo, false)
+  // Back to the opening, past an edit.
+  await studio.mesh('j1', { edit: 'flip', given: {} })
+  s = (await studio.reset('j1')).state
+  assert.deepEqual([s.mesh, s.steps, e.past], [null, 0, []])
+  assert.equal(names().filter((n) => n === 'project_load').length, 1)
+})
+
+test('an edit refused half way leaves nothing of it, and one only looked at is no step', async () => {
+  const { studio, e } = rig(meshed({ answer: (name) => {
+    if (name === 'mesh_apply_reduced') throw refusal('failed', 'Nothing to reduce.')
+  } }))
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  const r = await studio.mesh('j1', { edit: 'reduce', given: { tolerance: 0.02, maxTriangles: 900 } })
+  assert.deepEqual([r.ok, r.error, e.past], [false, 'Nothing to reduce.', ['A']])
+  assert.equal(r.state.mesh, null)
+  assert.equal(r.state.did.length, 1)
+  const look = await studio.mesh('j1', { edit: 'remesh', given: { size: 1, edgesDeg: 30 }, preview: true })
+  assert.deepEqual([look.ok, look.state.mesh, e.past], [true, null, ['A']])
+  // What is selected is named by numbers: those of a scan not the one in use are not sent.
+  await assert.rejects(studio.mesh('j1', { edit: 'delete', given: { vertices: [1] }, of: 3 }), code('bad'))
+  await assert.rejects(studio.mesh('j1', { against: 'both' }), code('bad'))
+})
+
+test('a copy made under All tools and not in use is in the way, and one taken into use there counts as an edit', async (t) => {
+  for (const name of ['mesh_smooth', 'mesh_use_edited']) {
+    TOOLS.set(...tool(name, false))
+    t.after(() => TOOLS.delete(name))
+  }
+  let copy = null
+  const { studio } = rig(meshed({ answer: (name, args, { e }) => (name === 'session_state' ? { json: { history: { undo: e.past.at(-1) ?? null }, scan: { fileName: 'a.stl' }, plugins: { mesh: { copy }, reverse: { bodies: [] } } } } : null) }))
+  await studio.open('j1')
+  copy = { triangles: 10, edits: [] }
+  await assert.rejects(studio.mesh('j1', { edit: 'flip', given: {} }), code('bad'))
+  copy = null
+  await studio.call('j1', 'mesh_smooth', {})
+  const { state } = await studio.call('j1', 'mesh_use_edited', {})
+  assert.equal(state.mesh.edits.length, 1)
+  assert.ok(state.scan.edit > 0)
+})
+
+test('with an edited mesh the part is measured against the scan as opened, or against the edited one where asked', async () => {
+  const asked = []
+  const { studio, dir } = rig(meshed({ steps: { measure: async (args) => {
+    asked.push(args)
+    for (const f of ['live-scan.bin', 'live-reference.bin']) fs.writeFileSync(path.join(args.dir, f), 'x')
+    return { measured: 5, ...(args.T ? { fit: { withinT: 88.8, rms: 0.05 } } : {}) }
+  } } }))
+  fs.writeFileSync(path.join(dir, 'deviation-scan.ply'), 'x')
+  await studio.open('j1')
+  assert.equal((await studio.shape('j1')).fit.withinT, 98)
+  await studio.mesh('j1', { edit: 'flip', given: {} })
+  const own = await studio.shape('j1')
+  assert.deepEqual([own.fit.withinT, own.against], [88.8, 'opened'])
+  assert.equal(asked.at(-1).points, undefined)
+  const r = await studio.mesh('j1', { against: 'edited' })
+  assert.equal(r.state.mesh.against, 'edited')
+  const other = await studio.shape('j1')
+  assert.deepEqual([other.fit.withinT, other.against], [98, 'edited'])
+  assert.equal(asked.at(-1).T, undefined)
+  await studio.undo('j1')
+  const none = await studio.shape('j1')
+  assert.deepEqual([none.fit.withinT, none.against], [98, undefined])
+})
+
+test('handed over with an edited mesh: the project is parted, and opened again the mesh is put back in it', async () => {
+  const parted = []
+  const joined = []
+  const steps = {
+    partMesh: async (args) => (parted.push(args), { lost: 0 }),
+    joinMesh: async (args) => (joined.push(args), fs.writeFileSync(args.out, 'joined'), { lost: 0 }),
+  }
+  const { studio, dir, edits, calls, list } = rig(meshed({ steps }))
+  await studio.open('j1')
+  await studio.mesh('j1', { edit: 'flip', given: {} })
+  await studio.keep('j1')
+  const file = path.join(dir, ENGINE_EDIT_FILE)
+  assert.deepEqual([parted[0].saved, parted[0].out, parted[0].edits], [file, file, ['Turn triangles over: all of them']])
+  assert.equal(parted[0].project, path.join(dir, 'out', 'Part.bananascan'))
+  assert.equal(edits.length, 1)
+
+  // The part made of it, with the mesh beside.
+  list.j1.status = 'done'
+  fs.writeFileSync(path.join(dir, 'studio-mesh.ply'), 'ply')
+  fs.writeFileSync(path.join(dir, 'studio-mesh.json'), JSON.stringify({ of: 'x', edits: ['Fill holes: up to 5 mm'] }))
+  const { state } = await studio.open('j1')
+  assert.equal(joined.length, 1)
+  assert.equal(calls.findLast(([n]) => n === 'project_load')[1].path, joined[0].out)
+  assert.deepEqual(state.mesh, { edits: ['Fill holes: up to 5 mm'], against: 'opened' })
+  assert.equal(state.changed, false)
+  // Discarded: what the part had is as it was.
+  await studio.mesh('j1', { edit: 'flip', given: {} })
+  await studio.discard('j1')
+  assert.ok(fs.existsSync(path.join(dir, 'studio-mesh.ply')))
+  assert.equal(parted.length, 1)
+})

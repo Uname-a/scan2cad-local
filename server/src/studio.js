@@ -27,6 +27,8 @@
 //   POST /api/jobs/:id/studio/body { seq } | { seq, rays }  { bends, edges } | { walls }: the shape's own form (bodyshape.js)
 //   POST /api/jobs/:id/studio/variant { name, values, stl }  { name, files, volume, size } | { name, error }, state (variants.js)
 //   POST /api/jobs/:id/studio/scan          { scan: { n, triangles, pose } | null }; the scan whole, written out
+//   POST /api/jobs/:id/studio/mesh { edit, given, of, preview? } | { against }
+//                                           { ok, json, error, state }: the scan's mesh edited (studiomesh.js), or what the part is measured against
 //   GET  /api/jobs/:id/studio/scan/:n       its triangles, a binary STL
 //
 // Codes: 'busy' (the engine is wanted elsewhere), 'ended' (this part is not
@@ -36,7 +38,7 @@
 // with, or no solid: the session goes on), 'bad', 'refused' (an undo, a redo).
 //
 // State: { job, seq, since, changed, steps, building, canUndo, canRedo, undo, redo, T, features, rollback, parameters,
-// elements, dimensions, sections, bodies, tree, scan, fit, before, did } — docs/api/http.md says each. seq goes up by
+// elements, dimensions, sections, bodies, tree, scan, mesh, fit, before, did } — docs/api/http.md says each. seq goes up by
 // one with every step of the engine's history made, undone or redone; the shape's seq counts the shapes.
 //
 // The engine is held from the moment a part is opened until its session is
@@ -61,7 +63,7 @@ import { compareCounts, compareScore } from './profile.js'
 import { readTrust, restsFor } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
-import { bodyShapeApart, layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
+import { bodyShapeApart, joinMeshApart, layOnReferenceApart, measureLiveApart, partMeshApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
 import { exportChosen } from './stepchosen.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
@@ -71,6 +73,7 @@ import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from '.
 import { datumsFor } from './inspect.js'
 import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn } from './studioref.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
+import { dropNext, HAND_FILE, keptMesh, meshEdit } from './studiomesh.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { buildVariant, checkedVariant } from './variants.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
@@ -145,6 +148,13 @@ export function toolChanges(tool, args = null) {
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }
 
+/** How many of the engine's steps the next undo or redo is: those of one edit but its last are false (session.steps). */
+function reach({ steps, undone }, how) {
+  let n = 1
+  while (how === 'undo' ? steps.at(-1 - n) === false : undone.at(-n) === false) n++
+  return n
+}
+
 /** Where the scan lies, to tell that it was moved. */
 const boundsOf = (state) => JSON.stringify([state?.scan?.bounds ?? null, state?.scan?.pose ?? null])
 
@@ -207,7 +217,7 @@ export class Studio {
     this.heardMs = heardMs
     this.later = later
     this.papers = papers
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readBody: bodyShapeApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, writeStep: stepChosenApart, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readBody: bodyShapeApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, writeStep: stepChosenApart, partMesh: partMeshApart, joinMesh: joinMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -263,7 +273,7 @@ export class Studio {
   }
 
   #dropAutosave(dir) {
-    for (const f of [AUTOSAVE_FILE, AUTOSAVE_NOTE, AUTOSAVE_NEW, ASKED_FILE]) {
+    for (const f of [AUTOSAVE_FILE, AUTOSAVE_NOTE, AUTOSAVE_NEW, ASKED_FILE, HAND_FILE]) {
       try {
         fs.rmSync(path.join(dir, f), { force: true })
       } catch {
@@ -396,9 +406,18 @@ export class Studio {
       // The sketch open in the window's editor, or null: see sketch().
       sketch: null,
       earlier: saved?.did ?? [],
-      // One item a step of the engine's history since the opening: its line, or null where one call made several.
+      // One item a step of the engine's history since the opening: its line, null where one call made several, or false: one with the next, undone and done again with it.
       steps: [],
       undone: [],
+      // The scan's mesh as edited (studiomesh.js): { id, edits: a line each } as this session found it, or null; each edit since, { at: the steps
+      // there were with it, id, line }; the last id given; and which of the two the part is measured against.
+      meshBase: null,
+      meshed: [],
+      meshIds: 0,
+      meshWas: 0,
+      against: saved?.mesh?.against ?? 'opened',
+      // Opened anew on the way, with no history behind it (#asOpened).
+      anew: false,
       // What its fitted elements rest on, as read (trust.js).
       evidence: new Map(),
       mark: null,
@@ -438,8 +457,10 @@ export class Studio {
         await this.#load(s, { call, signal })
         await this.#refresh(s, { must: true })
         s.scanAt = boundsOf(s.state)
-        s.fit = await this.#score(s, tryCall)
-        if (!s.byHand) s.before ??= s.fit
+        // Against the scan as opened, a part with an edited mesh is measured with its shape; how well it fitted, its last run says.
+        const kept = this.#edits(s).length ? this.#result(id).review : null
+        s.fit = this.#againstOpened(s) ? null : await this.#score(s, tryCall)
+        if (!s.byHand) s.before ??= Number.isFinite(kept?.withinT) ? { withinT: kept.withinT, rms: kept.rms ?? null } : s.fit
         s.state = { ...s.state, fit: s.fit, before: s.before }
       } catch (err) {
         const stopped = signal.aborted
@@ -455,23 +476,76 @@ export class Studio {
     })
   }
 
-  /** The part (or the saved session) opened in the engine, and the mark "reset" goes back to. */
-  async #load(s, { call, signal }) {
+  /** The part (or the saved session, or project: the part as it stood) opened in the engine, and the mark "reset" goes back to. */
+  async #load(s, { call, signal }, project = null) {
+    s.anew = project !== null
+    s.meshed = []
+    if (project) s.meshBase = null
+    const opened = project ?? (await this.#withMesh(s, signal))
     await call('session_reset', { discard: true })
     const from = this.now()
-    await call('project_load', { path: s.project, discard: true })
+    await call('project_load', { path: opened, discard: true })
     s.saveMs = this.now() - from
     try {
-      await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.bodiless ? { solidMs: 0 } : s.saved ? { solidMs: 10000 } : {}) })
+      await this.steps.waitForBodies(call, { log: () => {}, signal, ...(s.bodiless ? { solidMs: 0 } : s.saved || project ? { solidMs: 10000 } : {}) })
     } catch (err) {
       // A session may have been left at a point with no solid: the person goes on from there. A finished part has one.
-      if (!(s.saved || s.byHand) || err.code !== 'no_solid') throw err
+      if (!(s.saved || s.byHand || project) || err.code !== 'no_solid') throw err
     }
     s.mark = (await call('history_checkpoint'))?.json?.checkpoint
     if (!s.mark) throw new Error('The engine keeps no mark of the part.')
     s.steps = []
     s.undone = []
     s.depth = 0
+  }
+
+  /** The project to open: a part whose mesh was edited here before, with that mesh in the scan's place (studiomesh.js). */
+  async #withMesh(s, signal) {
+    const found = (edits) => (s.meshBase = edits?.length ? { id: ++s.meshIds, edits } : null)
+    found(s.saved ? this.#autosaved(s.id)?.mesh?.edits : null)
+    const kept = s.saved ? null : keptMesh(s.dir)
+    if (!kept) return s.project
+    const out = path.join(s.dir, STUDIO_DIR, 'opened.bananascan')
+    fs.mkdirSync(path.dirname(out), { recursive: true })
+    const got = await this.steps.joinMesh({ project: s.project, dir: s.dir, out, opened: this.#openedPoints(s) }, { signal })
+    if (got.other) {
+      this.log(`Studio: the edited mesh kept with ${s.name} is of another scan: it is left out`)
+      return s.project
+    }
+    found(kept.edits)
+    return out
+  }
+
+  /** The vertices of the scan as opened, as the engine numbers them, and the pose they were written in. */
+  #openedPoints(s) {
+    const ply = path.join(s.dir, 'scan-points.ply')
+    return fs.existsSync(ply) ? { ply, pose: s.points } : null
+  }
+
+  /** The edits of the mesh in use, a line each: none, and it is the scan as opened. */
+  #edits(s) {
+    return [...(s.meshBase?.edits ?? []), ...s.meshed.filter((m) => m.at <= s.steps.length).map((m) => m.line)]
+  }
+  /** What tells the mesh in use from another in this session: 0, the scan as opened. */
+  #meshId(s) {
+    return s.meshed.findLast((m) => m.at <= s.steps.length)?.id ?? s.meshBase?.id ?? 0
+  }
+  /** Whether the mesh is edited and the part measured against the scan as opened, which the engine does not hold. */
+  #againstOpened(s) {
+    return s.against === 'opened' && this.#meshId(s) !== 0
+  }
+
+  /** What is handed over to be made the part: out, the project with the scan as opened in it, and the edited mesh beside it. False where the mesh is not edited. */
+  async #handMesh(s, saved, out, signal) {
+    dropNext(s.dir)
+    const edits = this.#edits(s)
+    if (!edits.length) return false
+    await this.#part(s, { saved, out, dir: s.dir, edits }, signal)
+    return true
+  }
+  async #part(s, args, signal) {
+    const { lost } = await this.steps.partMesh({ project: this.#project(this.jobs.get(s.id)), ...args, opened: this.#openedPoints(s) }, { signal })
+    if (lost) this.log(`Studio: ${lost} selection${lost === 1 ? '' : 's'} on the edited mesh of ${s.name} ${lost === 1 ? 'has' : 'have'} no place on the scan as opened`)
   }
 
   /** The session over, the engine let go: called with nothing of it running on the engine but the step that calls it. */
@@ -509,6 +583,7 @@ export class Studio {
     this.#dropAutosave(s.dir)
     dropDraft(s.dir)
     dropPinDraft(s.dir)
+    dropNext(s.dir)
     this.log(`Studio: ${s.name} is closed, nothing kept`)
     return { ok: true }
   }
@@ -683,7 +758,7 @@ export class Studio {
     await call('project_save', { path: fresh })
     s.saveMs = this.now() - from
     s.unsavedAt = null
-    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, solid: s.shape?.of === s.seq ? s.shape.answer.solid : null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
+    writeFileAtomic(path.join(s.dir, AUTOSAVE_NOTE), JSON.stringify({ finished: this.jobs.get(s.id)?.finished ?? null, did: this.#did(s), before: s.before, ...(this.#edits(s).length ? { mesh: { edits: this.#edits(s), against: s.against } } : {}), solid: s.shape?.of === s.seq ? s.shape.answer.solid : null, ...(left ? { left } : {}), at: new Date(this.now()).toISOString() }))
     fs.renameSync(fresh, path.join(s.dir, AUTOSAVE_FILE))
     s.wrote = true
   }
@@ -713,14 +788,17 @@ export class Studio {
       if (s.byHand) {
         // The session as saved is what the run ends on, and stays until it has: one that fails is picked up from it.
         await this.#autosave(s, call)
+        const parted = await this.#handMesh(s, path.join(s.dir, AUTOSAVE_FILE), path.join(s.dir, HAND_FILE), signal)
         keepDraft(s.dir)
         keepPins(s.dir)
-        const made = this.jobs.finishByHand(id, { project: AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s) })
+        const made = this.jobs.finishByHand(id, { project: parted ? HAND_FILE : AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s), ...(parted ? { also: [AUTOSAVE_FILE] } : {}) })
         this.log(`Studio: ${s.name} is closed, the part to be checked and exported`)
         this.#finish(s)
         return made
       }
-      await call('project_save', { path: path.join(s.dir, ENGINE_EDIT_FILE) })
+      const edited = path.join(s.dir, ENGINE_EDIT_FILE)
+      await call('project_save', { path: edited })
+      await this.#handMesh(s, edited, edited, signal)
       // Queued while the engine is still held: it starts once the session is over. One that is refused leaves the session open.
       const job = this.jobs.edit(id, { fromEngine: true, studio: this.#did(s) })
       this.#dropAutosave(s.dir)
@@ -740,7 +818,7 @@ export class Studio {
 
   /** Whether the part stands otherwise than as kept. */
   #changed(s) {
-    return s.saved || s.steps.length > 0
+    return s.saved || s.anew || s.steps.length > 0
   }
 
   /**
@@ -758,9 +836,10 @@ export class Studio {
   /**
    * The part read again after a step, and the history's steps matched with what was done: line, what the call did;
    * how: 'undo', 'redo', 'restore' (n steps) for the history's own; changes: the tool may have changed the part.
+   * made: how many steps the call made, where that is known; mesh: the scan's mesh is another by them.
    * A reading that fails leaves the state as it was, unless must.
    */
-  async #refresh(s, { line = null, how = null, n = 1, changes = false, must = false } = {}) {
+  async #refresh(s, { line = null, how = null, n = 1, changes = false, must = false, made: known = null, mesh = false } = {}) {
     const { call } = this.#calls(s.abort.signal)
     try {
       const at = (await call('history_checkpoint'))?.json ?? {}
@@ -772,9 +851,12 @@ export class Studio {
         for (let i = 0; i < n; i++) s.steps.push(s.undone.pop() ?? null)
       } else {
         // Full, or cut down to its size, the history grows no more though a step was made.
-        const made = grew > 0 ? grew : changes && (grew < 0 || s.depth >= HISTORY_STEPS) ? 1 : 0
+        const made = known ?? (grew > 0 ? grew : changes && (grew < 0 || s.depth >= HISTORY_STEPS) ? 1 : 0)
         if (made) {
-          s.steps.push(...Array(made - 1).fill(null), line ?? 'A change')
+          // Of those undone, none can be done again.
+          s.meshed = s.meshed.filter((m) => m.at <= was)
+          s.steps.push(...Array(made - 1).fill(known ? false : null), line ?? 'A change')
+          if (mesh) s.meshed.push({ at: s.steps.length, id: ++s.meshIds, line: line ?? 'The edited mesh taken into use' })
           s.undone = []
           s.putBack = false
         }
@@ -788,6 +870,15 @@ export class Studio {
       s.closedFrom = closedFrom(full.features)
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
+      const edit = this.#meshId(s)
+      if (edit !== s.meshWas) {
+        // Read off the mesh there was before.
+        s.evidence.clear()
+        s.scanMesh = null
+        s.meshWas = edit
+      }
+      const edits = this.#edits(s)
+      const editAt = (steps) => s.meshed.find((m) => m.at === steps)?.line
       s.state = {
         job: s.id,
         seq: s.seq,
@@ -800,8 +891,8 @@ export class Studio {
         canUndo: Boolean(session.history?.undo),
         // What a variant did and was taken back is nothing of the person's to do again.
         canRedo: Boolean(session.history?.redo) && !(s.putBack && !s.undone.length),
-        undo: label(session.history?.undo),
-        redo: label(session.history?.redo),
+        undo: editAt(s.steps.length) ?? label(session.history?.undo),
+        redo: editAt(s.steps.length + reach(s, 'redo')) ?? label(session.history?.redo),
         T: s.T,
         features: (brief.features ?? []).map((f) => ({ ...f, suppressed: f.status === 'suppressed', rolledBack: f.status === 'rolled back' })),
         rollback: brief.rollback ?? null,
@@ -812,7 +903,8 @@ export class Studio {
         systems: session.scan?.systems ?? [],
         bodies: (session.plugins?.reverse?.bodies ?? []).map((b) => ({ ...b, solid: b.closed === true })),
         tree: summarizeModel(brief, full, parameters),
-        scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds, pose: poseOf(session.scan), points: s.points } : null,
+        scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds, pose: poseOf(session.scan), points: s.points, ...(edit ? { edit } : {}) } : null,
+        mesh: edits.length ? { edits, against: s.against } : null,
         fit: s.fit,
         before: s.before,
         did: this.#did(s),
@@ -902,16 +994,23 @@ export class Studio {
 
   async #history(id, how) {
     const s = this.#of(id)
-    return this.#then(s, how, async ({ call }) => {
+    return this.#then(s, how, async ({ call, tryCall }) => {
       if (how === 'redo' && s.putBack && !s.undone.length) throw new StudioError('refused', 'There is nothing to redo.')
+      const n = reach(s, how)
       try {
         await call(`history_${how}`)
       } catch (err) {
         if (err.code === 'cancelled' || err.code === 'page_lost') throw err
         throw new StudioError('refused', plain(err))
       }
-      return { state: await this.#refresh(s, { how }) }
+      return { state: await this.#refresh(s, { how, n: 1 + (await this.#rest(how, n - 1, tryCall)) }) }
     })
+  }
+  /** The other steps of one that is several to the engine and one to the person; how many of them there were. */
+  async #rest(how, n, tryCall) {
+    let done = 0
+    while (done < n && (await tryCall(`history_${how}`))) done++
+    return done
   }
 
   /** The part as opened: back to the mark, or opened afresh where the history no longer reaches it. */
@@ -920,12 +1019,91 @@ export class Studio {
     return this.#then(s, 'reset', async ({ call, tryCall, signal }) => {
       dropDraft(s.dir)
       dropPinDraft(s.dir)
-      const r = s.steps.length < HISTORY_STEPS ? await tryCall('history_restore', { checkpoint: s.mark }) : null
+      const r = s.steps.length < HISTORY_STEPS && !s.anew ? await tryCall('history_restore', { checkpoint: s.mark }) : null
       const n = r?.json?.undone?.length ?? 0
       if (r && n === s.steps.length) return { state: await this.#refresh(s, { how: 'restore', n }) }
+      if (s.anew) s.earlier = s.anewFrom
       await this.#load(s, { call, signal })
       s.seq++
       return { state: await this.#refresh(s, { must: true }) }
+    })
+  }
+
+  // ---- the scan's mesh (studiomesh.js, PARITY.md X34, X35)
+
+  /**
+   * One edit of the scan's mesh, taken into use: edit, its name, given, its sizes and what of the scan it is of, by the
+   * vertices' numbers in the scan whole written out last (of: its n); preview: only what it would do. One step to undo.
+   * edit 'opened': the scan as opened again, which begins a new history. Or against: 'opened' or 'edited', what the part
+   * is measured against from now on. Answers { ok, json: the engine's answer, error, state }.
+   */
+  async mesh(id, { edit = null, given = {}, of = null, preview = false, against = null } = {}) {
+    const s = this.#of(id)
+    if (against !== null) {
+      if (!['opened', 'edited'].includes(against)) throw new StudioError('bad', 'Measured against the scan as opened, or as edited: opened or edited.')
+      if (against !== s.against) {
+        Object.assign(s, { against, shape: null, fit: null })
+        s.state = { ...s.state, fit: null, mesh: s.state.mesh && { ...s.state.mesh, against } }
+      }
+      return { ok: true, json: null, error: null, state: s.state }
+    }
+    if (edit === 'opened') return this.#asOpened(s)
+    const { calls, line } = meshEdit(edit, given, { preview: preview === true })
+    return this.#then(s, 'mesh', async ({ call }) => {
+      if (['vertices', 'a', 'b'].some((k) => given[k]) && (of !== s.whole?.n || s.whole?.edit !== this.#meshId(s))) throw new StudioError('bad', 'The scan has changed since that was selected: select it again.')
+      if ((await call('session_state')).json?.plugins?.mesh?.copy) throw new StudioError('bad', 'A tool under All tools has made an edited copy of the scan that is not in use: take it into use with “Use the edited mesh for analysis”, or throw it away with “Discard the edits”, first.')
+      let made = 0
+      let json = null
+      try {
+        for (const [tool, args] of calls) {
+          const r = await call(tool, args)
+          json ??= r.json ?? {}
+          if (!preview) made++
+        }
+        if (preview) return { ok: true, json, error: null, state: s.state }
+        await call('mesh_use_edited')
+        made++
+      } catch (err) {
+        if (err.code === 'page_lost') throw err
+        // None of it where one is refused or it is stopped: not with the step's own signal.
+        if (!preview) await this.#takeBack(s, made)
+        if (err.code === 'cancelled') throw err
+        return { ok: false, json: null, error: plain(err), state: s.state }
+      }
+      return { ok: true, json, error: null, state: await this.#refresh(s, { line, made, mesh: true }) }
+    })
+  }
+
+  /** The engine's steps past those the session knows of taken back; made: how many there are at least. */
+  async #takeBack(s, made) {
+    const { tryCall } = this.#calls(s.abort.signal)
+    let back = 0
+    for (; back < 8; back++) {
+      const steps = (await tryCall('history_checkpoint'))?.json?.steps ?? 0
+      if (!(steps > s.depth) && back >= made) break
+      if (!(await tryCall('history_undo'))) break
+    }
+    if (!back) return
+    s.undone = []
+    s.putBack = true
+    await this.#refresh(s, { how: 'restore', n: 0 })
+  }
+
+  /** The scan as opened again in the mesh's place, the part as it stands. The engine has no step for that: the part is opened anew, and what was done before is not undone step by step any more. */
+  async #asOpened(s) {
+    return this.#then(s, 'mesh', async ({ call, signal }) => {
+      if (!this.#edits(s).length) throw new StudioError('bad', 'The mesh is as it was opened.')
+      const dir = path.join(s.dir, STUDIO_DIR)
+      fs.mkdirSync(dir, { recursive: true })
+      const [saved, out] = [path.join(dir, 'edited.bananascan'), path.join(dir, 'anew.bananascan')]
+      await call('project_save', { path: saved })
+      await this.#part(s, { saved, out, dir, edits: this.#edits(s) }, signal)
+      if (!s.anew) s.anewFrom = s.earlier
+      s.earlier = [...this.#did(s), 'The scan’s mesh as it was opened again']
+      s.shape = null
+      await this.#load(s, { call, signal }, out)
+      s.seq++
+      return { ok: true, json: null, error: null, state: await this.#refresh(s, { must: true }) }
     })
   }
 
@@ -1042,8 +1220,10 @@ export class Studio {
           if (READS_INTO_PART.has(tool)) this.#dropRead(s, checked.args)
         }
         const seq = s.seq
+        // One of the person's that is several of the engine's goes whole.
+        const more = refused || !['undo', 'redo'].includes(how) ? 0 : await this.#rest(how, reach(s, how) - 1, calls.tryCall)
         // Refused, some of it may have been done all the same (the first of several features).
-        const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 } : { line: `${by ? `${by}: ` : ''}${didLine(def, checked.args, r?.json, s.state)}`, changes: !refused }) : null
+        const state = changes ? await this.#refresh(s, how ? { how: refused ? 'restore' : how, n: refused ? 0 : how === 'restore' ? (r?.json?.undone?.length ?? 0) : 1 + more } : { mesh: tool === 'mesh_use_edited' && !refused, line: `${by ? `${by}: ` : ''}${didLine(def, checked.args, r?.json, s.state)}`, changes: !refused }) : null
         if (s.sketch && tool === 'reverse_feature_rollback') s.sketch.from ??= s.steps.length
         if (refused) return { ...no(refused), ...(state && s.seq !== seq ? { state } : {}) }
         if (tool === 'reverse_body_review' && r.json?.places?.length) r = { ...r, json: await this.#carriedOn(s, r.json, checked.args, calls.tryCall) }
@@ -1168,14 +1348,19 @@ export class Studio {
         const step = path.join(dir, 'part.step')
         const written = await tryCall('reverse_export_step', { path: step })
         const makers = written ? await readMakers(tryCall) : null
+        // The scan's mesh edited: its points as the engine has them, or those of the scan as opened, which the engine has not and the app measures alone.
+        const own = this.#againstOpened(s)
+        const now = s.state.scan?.pose ?? null
+        const edited = this.#meshId(s) !== 0 && !own ? await this.#whole(s, call) : null
+        const from = edited ? { points: edited.points, move: between(edited.pose, now) } : { ...(own && !fs.existsSync(path.join(s.dir, 'deviation-scan.ply')) ? { points: path.join(s.dir, 'scan-points.ply') } : {}), move: between(s.points, now) }
         // The app's measure beside the engine's: another process.
-        const [colours, fit, faces] = await Promise.all([
-          this.steps.measure({ stl, jobDir: s.dir, dir, move: between(s.points, s.state.scan?.pose ?? null) }, { signal }).catch(() => null),
-          this.#score(s, tryCall),
+        const [colours, score, faces] = await Promise.all([
+          this.steps.measure({ stl, jobDir: s.dir, dir, ...from, ...(own ? { T: s.T } : {}) }, { signal }).catch(() => null),
+          own ? null : this.#score(s, tryCall),
           written ? this.steps.readFaces({ step, file: path.join(dir, 'faces.bin'), made: makers }, { signal }).catch(() => null) : null,
         ])
         if (signal.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
-        Object.assign(answer, { faces: Boolean(faces), colours: Boolean(colours?.measured), fit })
+        Object.assign(answer, { faces: Boolean(faces), colours: Boolean(colours?.measured), fit: own ? (colours?.fit ?? null) : score, ...(this.#meshId(s) ? { against: s.against } : {}) })
       }
       s.fit = answer.fit
       s.state = { ...s.state, fit: s.fit, building: false }
@@ -1237,7 +1422,7 @@ export class Studio {
   /** The scan's triangles for the sketch editor (scanmesh.js): their file. */
   async scanMesh(id) {
     const s = this.#of(id)
-    s.scanMesh ??= sessionScanMesh({ dir: path.join(s.dir, STUDIO_DIR), then: (fn) => this.#then(s, 'export_stl', fn, { quiet: true }), write: (args) => this.steps.scanMesh(args, { signal: s.abort.signal }) }).catch((err) => {
+    s.scanMesh ??= sessionScanMesh({ dir: path.join(s.dir, STUDIO_DIR), edit: this.#meshId(s), then: (fn) => this.#then(s, 'export_stl', fn, { quiet: true }), write: (args) => this.steps.scanMesh(args, { signal: s.abort.signal }) }).catch((err) => {
       s.scanMesh = null
       throw this.session === s && !s.over ? err : new StudioError('ended', OVER)
     })
@@ -1247,8 +1432,11 @@ export class Studio {
   /** The scan whole (studioscan.js), for the window to cut and select on: { n, triangles, pose }, or null where it has no triangles. */
   async scanWhole(id) {
     const s = this.#of(id)
-    const got = await this.#then(s, 'export_stl', async ({ call }) => (s.whole = (await wholeScan({ dir: path.join(s.dir, STUDIO_DIR), had: s.whole, call })) ?? null), { quiet: true })
+    const got = await this.#then(s, 'export_stl', ({ call }) => this.#whole(s, call), { quiet: true })
     return got && { n: got.n, triangles: got.triangles, pose: got.pose }
+  }
+  async #whole(s, call) {
+    return (s.whole = (await wholeScan({ dir: path.join(s.dir, STUDIO_DIR), had: s.whole, call, edit: this.#meshId(s) })) ?? null)
   }
 
   /** Its file, by its number, or with points its vertices' in the engine's order; null where it is another's. */

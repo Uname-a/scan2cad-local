@@ -1261,7 +1261,8 @@ nothing: `state` is the state last read.
 | `systems` | The coordinate systems named beside the part's own: `{ name, origin, x, y, z }`, in its coordinates. |
 | `bodies` | `{ id, name, visible, volume, faces, closed, bounds, solid }[]`. |
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
-| `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). |
+| `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). `edit`: a number that changes with each edit of its mesh, absent for the scan as opened. |
+| `mesh` | The scan's mesh as edited in Studio: `{ edits: string[], against: "opened" \| "edited" }`, what was done and what the part is measured against; null for the scan as opened. |
 | `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
 | `did` | What was done, a short line each, undone steps left out. What the AI model did begins with `AI model: `. |
 
@@ -1510,6 +1511,23 @@ its triangles itself (`studioscan.js`); the last is answered again while the
 scan is the same. Answer: `{ scan: { n, triangles, pose } }`, or `{ scan: null }`
 where the scan came as points. `pose` is as in the state: how the scan lay when
 the file was written.
+
+#### `POST /api/jobs/{id}/studio/mesh`
+
+`{ edit, given, of?, preview? }`: one edit of the scan's mesh (`studiomesh.js`),
+taken into use at once and one step to undo. `edit` is `fill`, `islands`, `flip`,
+`delete`, `smooth`, `reduce`, `cut`, `defeature`, `remesh`, `sharpen`, `rim` or
+`split`; `given` its sizes, mm and degrees, none left out, as a size given stays
+the engine's for the next scan. `given.vertices` (`sharpen`: `a` and `b`) are
+numbers from the scan whole last written out, `of` its `n`; `400` where the scan
+has changed since. With `preview: true` nothing is changed: `defeature`, `remesh`,
+`sharpen`, `rim` and `split` only. `edit: "opened"` puts the scan as opened back
+in the mesh's place, the part as it stands; the history begins anew.
+`{ against: "opened" | "edited" }` says which of the two the part is measured
+against from now on. Answer: `{ ok, json, error, state }`, `json` the engine's
+answer. The scan as opened stays in the part's project and is what its review,
+report and inspection PDF measure against; the edited mesh is kept beside the
+part as `studio-mesh.ply` and put back when the part is opened in Studio.
 
 #### `GET /api/jobs/{id}/studio/scan/{n}`, `…/points`
 

@@ -989,9 +989,10 @@ export class JobStore {
 
   /**
    * A part modelled by hand handed over from Studio (byhand.js): the second half of its run queued, from the session's
-   * project (a file beside the job, note its note) and what was done. Not finished, it is as it was, the project kept.
+   * project (a file beside the job, note its note; also: others that go with it once the part is made) and what was done.
+   * Not finished, it is as it was, the project kept.
    */
-  finishByHand(id, { project, note, did = [] }) {
+  finishByHand(id, { project, note, did = [], also = [] }) {
     const job = this.jobs.get(id)
     if (!job) throw new Error('No such job')
     if (job.status !== BY_HAND) throw new Error('This scan is not waiting to be modelled by hand.')
@@ -999,7 +1000,7 @@ export class JobStore {
     if (!handReady(dir)) throw new Error('The prepared scan is gone: prepare it again.')
     if (!fs.existsSync(path.join(dir, project))) throw new Error('What was made in Studio was not saved.')
     const was = { status: BY_HAND, stage: BY_HAND, progress: job.progress ?? 25, finished: job.finished ?? null, result: null }
-    return this.start(id, { resume: true, handed: { project, note, did, was }, asked: true })
+    return this.start(id, { resume: true, handed: { project, note, did, was, ...(also.length ? { also } : {}) }, asked: true })
   }
 
   /**

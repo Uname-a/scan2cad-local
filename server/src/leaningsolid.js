@@ -38,8 +38,11 @@ export const LEANING_FITS = 97
 /** Nor lacks anything the scan has (profile.js missedFeatures): a notch or a bevel is less than 3 % of a part. */
 export const standsAlone = (fit) => fit.withinT >= LEANING_FITS && !fit.missed
 export const LEANING_LEAST = 60
-/** What rounding its edges may still bring it, % of the scan: further behind the best of the others than this, it is not rounded. */
-const ROUNDS_BRING = 25
+/**
+ * What rounding its edges may still bring it, % of the scan: further behind the best of the others than this, it is not
+ * rounded. A block of 30 x 20 x 12 mm, R3 all round, has 46 % of its skin on its rounds more than 0.1 mm off a sharp corner.
+ */
+const ROUNDS_BRING = 46
 /** Points it must fit better by than a moulded shell or a revolve, to be kept over that. */
 const OVER = 5
 export const fitsOver = (leaning, other) => leaning >= other + OVER

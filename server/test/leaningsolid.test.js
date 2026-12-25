@@ -324,7 +324,7 @@ test('it is not rounded, and taken off, where it lies far behind what is built a
   const edges = [{ mid: [0, 0, 5], radius: 1, round: true, radii: [1, 1] }]
   for (const [best, kept] of [[95, false], [80, true]]) {
     const s = stand({ edges })
-    const m = await buildLeaning({ ...s, ends, body: 'Body moulded', score: async () => 60, best })
+    const m = await buildLeaning({ ...s, ends, body: 'Body moulded', score: async () => 40, best })
     assert.equal(m !== null, kept)
     assert.equal(s.added.some((f) => f.kind === 'fillet'), kept)
     assert.equal(s.live().length > 0, kept)

@@ -136,9 +136,25 @@ agent tools and the command line. Nothing is taken out of Engineer.
   is mostly not read and its edge stays sharp; one cover at that noise came out
   as a solid with a hollow, its wall then no number of its own; no real casting
   tried whose true sizes are known, and the scan of the real freeform cap stays
-  beyond the route (2.4 %, as before). The CAD scripts lean and hollow the part
-  since 25 November (exact in FreeCAD, within 0.013 % in Fusion; not yet run in
-  SOLIDWORKS), and cut it to a fitted roof (heightgrid.js).
+  beyond the route (2.4 %, as before). **Tried a second time, 25 December:** on
+  some 30 more made parts (askew, pulled along X, stepped, round, ribbed,
+  lettered, with holes, walls at 0, 0.2, 0.5 and 2°, 24 to 480 mm, in inches).
+  It has two minutes of its own and is let go after, or sooner where it cannot
+  win: 0.2 to 4.3 s on the parts it is not for, 12 s on a large real scan, 75 s
+  at the most, on a real bracket of two hollow boxes it gets 68 % of. It is
+  kept unweighed only from 97 % and with nothing missed that the scan has (a
+  bevel, a letter); else it is held against the best other profile, that
+  drafted, rounded and drilled. Walls at 0° come out upright, and the part is
+  then not called moulded. Limits seen: a parting line in the middle, drafted
+  both ways, is not built (the profiles' 87.6 %); a part with walls at several
+  drafts is aligned 0.3° askew, and so are its drafts (91.5 %); at 0.1 mm of
+  noise the base would not lean and the profiles are kept (96.6 %); of two
+  bosses that touch one stays upright; a notch in one wall makes three slabs,
+  hairs of 0.003 mm between them; the kernel refuses some rounds inside a
+  ribbed tray (99.1 %); in FreeCAD a round's size is right but not tied to its
+  parameter. The CAD scripts lean and hollow the part since 25 November (exact
+  in FreeCAD, within 0.013 % in Fusion; not yet run in SOLIDWORKS), and cut it
+  to a fitted roof (heightgrid.js).
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends

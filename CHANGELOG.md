@@ -13,7 +13,7 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   too small or with wrong corners. Each boss and hollow is a step of its own, and
   the draft, each round and each height are numbers you can change. A cover with
   small rounds outside is hollowed to its wall too, and what stands on its roof
-  is built with it.
+  is built with it. The CAD scripts have the draft as a number as well.
 
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it

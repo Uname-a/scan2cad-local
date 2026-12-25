@@ -54,7 +54,7 @@ const GROUPS = {
 const groupName = (g) => (GROUPS[g] ? t(GROUPS[g]) : g)
 
 /** Tools that change the scan itself: what the part is measured against. */
-const changesScan = (x) => x.changes && /^(mesh_|align_|scan_scale$)/.test(x.name)
+const changesScan = (x) => x.changes && /^(mesh_|align_(?!system_)|scan_scale$)/.test(x.name)
 
 let tab = kept('tab') ?? 'main'
 let drawn = ''

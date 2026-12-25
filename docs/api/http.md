@@ -472,9 +472,11 @@ far; `404` with fewer than two.
 
 ### `GET /api/jobs/{id}/step`
 
-The bodies in the finished part's STEP: `{ file, bodies, schema }`, each
-`{ n, name, colour, surface }` (`n` from 1, `colour` as `#rrggbb` or null),
-and the AP Settings asks for. `404` where the part has no STEP, `409` while
+The bodies in the finished part's STEP: `{ file, bodies, schema, systems,
+scanner }`, each body `{ n, name, colour, surface }` (`n` from 1, `colour` as
+`#rrggbb` or null), the AP Settings asks for, the names of the coordinate
+systems it can be written in beside its own, and whether its own are the
+scanner's. `404` where the part has no STEP, `409` while
 it is worked on.
 
 ### `POST /api/jobs/{id}/step`
@@ -489,8 +491,9 @@ nothing is kept with the part.
 | `schema` | `AP214` or `AP242`; without it, what Settings says. |
 | `names`, `colours` | `false` leaves them out: each body is then Body 1, Body 2 … |
 | `units` | `mm` or `in`. The part keeps its true size; the file says its unit. |
+| `system` | One of `systems` by name, `scanner` for the scanner's own coordinates; without it, those of the part's files. `400` for one it does not have. |
 
-A file in inches, or of surfaces, is read back with the CAD kernel and its
+A file in inches, of surfaces or in another coordinate system is read back with the CAD kernel and its
 faces and area compared before it is given; `400` where they are not the
 part's. IGES and Parasolid are not written.
 
@@ -1255,6 +1258,7 @@ nothing: `state` is the state last read.
 | `rollback` | Where the rollback bar stands: `{ at, of }`, `at` features above it. |
 | `parameters` | `{ id, name, kind, expression, value, unit, comment?, pinned?, usedBy: [{ feature, fields }] }[]`. |
 | `elements`, `dimensions`, `sections` | Fitted and constructed elements, dimensions and section cuts, as `session_state` gives them. |
+| `systems` | The coordinate systems named beside the part's own: `{ name, origin, x, y, z }`, in its coordinates. |
 | `bodies` | `{ id, name, visible, volume, faces, closed, bounds, solid }[]`. |
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
 | `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). |
@@ -1339,7 +1343,9 @@ millimetres), as a reference beside the part open in Studio, in place of the
 one there was: `{ reference: { name, faces, flat, triangles, size, pose, seq } }`.
 `flat` says whether it has flat faces to pick; `pose` is where it stands
 (`{ r: nine numbers, a row after a row, t: three }`), null as its file has it.
-It is kept with the part until it is taken away, and no part of it.
+It is kept with the part until it is taken away, and no part of it. `laid` says
+whether the scan was laid on it: then it goes along when the scan is aligned
+again, and back when that is undone; else it stays as its file has it.
 `GET …/studio/reference/faces` gives its triangles, as a shape's `faces`.
 
 #### `GET` and `POST /api/jobs/{id}/studio/reference`
@@ -1354,7 +1360,8 @@ It is kept with the part until it is taken away, and no part of it.
   pose, `args` what `align_datum` takes to make it, `near` the percentage of
   the scan within 0.5 mm of the reference, `within` that within the part's
   tolerance, `rms` over the near, mm.
-- `{ pose }`: the reference moved there; `{ remove: true }`: taken away.
+- `{ pose, laid }`: the reference moved there, `laid` whether the scan lies on
+  it there (left out: true unless `pose` is null); `{ remove: true }`: taken away.
 
 #### `GET` and `POST /api/jobs/{id}/studio/views`
 
@@ -1369,7 +1376,8 @@ change of the part.
 #### `POST /api/jobs/{id}/studio/step`
 
 The part as it stands in the session, written as a STEP: the fields of
-`POST /api/jobs/{id}/step`, with `bodies` by the engine's numbers. The part
+`POST /api/jobs/{id}/step`, with `bodies` by the engine's numbers and `system` by the name it has in the
+session (`systems` of the state). The part
 need not be kept first. The engine writes solids and patch networks; a body
 that is another surface cannot be asked for.
 
@@ -1475,10 +1483,11 @@ the next came first), `solid` whether the part was then a closed solid,
 #### `POST /api/jobs/{id}/studio/shape`
 
 The part as it stands, built and read:
-`{ seq, solid, faces, colours, fit, before, failed }`. `seq` numbers the shapes
-of this session (not the state's `seq`); with nothing changed since the last,
-the last is answered again. `solid: false`: no closed solid, so no files and no
-`fit`. `faces` and `colours` say whether those files are there. `failed`:
+`{ seq, bodies?, solid, faces, colours, fit, before, failed }`. `seq` numbers the
+shapes of this session (not the state's `seq`); with nothing changed since the
+last, the last is answered again. `bodies`: as they are now, given where the
+state was read before the engine had built them. `solid: false`: no closed
+solid, so no files and no `fit`. `faces` and `colours` say whether those files are there. `failed`:
 `{ id, name, message }[]`, the features that did not build. The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 

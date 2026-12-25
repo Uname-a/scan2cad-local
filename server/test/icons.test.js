@@ -13,7 +13,7 @@ check inspect faults thickness flat curvature outline heights repeats draft gear
 refPlane asMeant refCylinder refCone refSphere refSlot refCircle refLine refPoint patch construct dimension caliper
 sketchNew sketchFromCut slices sketchEdit candidates
 extrude revolve sweep loft hole sheet pattern mirror importStep
-fillet chamfer shell thicken offsetBody moveFace deleteFace moveBody boolean split cutPlane trim
+fillet chamfer shell thicken offsetBody moveFace deleteFace replaceFace splitFace moveBody boolean split cutPlane trim
 freeform network surface extend cutSew cutSide fillOpening extract wrap
 fitScan volume review readRounds tryRound refit bodyCheck bodySection probe clearance
 suppress rollback moveUp moveDown body scan`.split(/\s+/)

@@ -25,7 +25,7 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
   sketch: ['extrude', 'revolve', 'thin-wall', 'sketch-edit'],
-  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer', 'measure'],
+  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'replace-face', 'split-face', 'round', 'chamfer', 'measure'],
   edge: ['round', 'chamfer', 'rounds-read', 'extend', 'measure'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
   body: ['move-body', 'shell', 'body-check'],

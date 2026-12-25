@@ -6,6 +6,7 @@
 // mouse; places are in the part's axes, millimetres.
 
 import { curvePoints } from '../sketchmath.js'
+import { placed, pointed, rigidOf } from './rigid.js'
 
 const add = (p, d, k = 1) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k]
 const sub = (p, q) => add(p, q, -1)
@@ -135,7 +136,7 @@ function profileOf({ value, sketch, faces }) {
 
 /** Where a plane an extrude goes up to lies with no offset, { at, normal }; null for one that takes none, or that is not known here. */
 function planeOf(plane, { elements, faces }) {
-  if (plane?.kind === 'world') return { at: [0, 0, 0], normal: ALONG[plane.axis] }
+  if (plane?.kind === 'world') return { at: placed(rigidOf(plane.pose), [0, 0, 0]), normal: pointed(rigidOf(plane.pose), ALONG[plane.axis]) }
   if (plane?.kind === 'bodyFace') return faceAt(plane.face, faces?.['extent.plane'])
   const fit = plane?.kind === 'plane' ? elements?.find((x) => x.id === plane.id || (plane.name && x.name === plane.name))?.fit : null
   return isPlace(fit?.normal) && isPlace(fit.center) ? { at: fit.center, normal: unit(fit.normal) } : null
@@ -185,7 +186,7 @@ function extrudeHandle(given) {
 
 const ALONG = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }
 function axisOf(axis, sketch, elements) {
-  if (axis?.kind === 'world') return { at: [0, 0, 0], dir: ALONG[axis.axis] }
+  if (axis?.kind === 'world') return { at: placed(rigidOf(axis.pose), [0, 0, 0]), dir: pointed(rigidOf(axis.pose), ALONG[axis.axis]) }
   if (axis?.kind === 'sketchLine') {
     const l = sketch.sketch?.entities?.find((e) => e.id === axis.entity && e.kind === 'line')
     if (!l) return null

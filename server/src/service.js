@@ -2520,7 +2520,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
-        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || (part === 'call' && studio.changes(b.tool, b.args))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
         if (part === 'variant') return send(res, 200, await studio.variant(id, b, { stem: stemFor(jobs.get(id).name, String(b.name)), schema: settings.get().pipeline.stepSchema }))

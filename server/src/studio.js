@@ -69,7 +69,7 @@ import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
 import { checkPick, dropPinDraft, hasPinDraft, keepPins, pin, pinnedIn, repin } from './readings.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
 import { datumsFor } from './inspect.js'
-import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn } from './studioref.js'
+import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn, standsWith, stoodAt, toldOf } from './studioref.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { buildVariant, checkedVariant } from './variants.js'
@@ -138,9 +138,9 @@ const ONLY_WRITES = /^(export_|reverse_export_|mesh_export|deviation_export$|pro
 /** Tools that only read, by their names: for an engine that does not say. */
 const READS = /(_list|_read|_get|_describe|_check|_compare|_review|_probe|_schema|_state|_recent|_query|_nearest|_inspect|_doctor|_candidates|_preview|_hotspots|_evidence)$|^(scan_qa|guide_read|view_render|history_checkpoint|reverse_build)$/
 
-/** Whether a tool may change the part: false only where it is known not to. */
-export function toolChanges(tool) {
-  if (ONLY_WRITES.test(tool.name)) return false
+/** Whether a tool may change the part: false only where it is known not to, as a cut's pieces only looked at (args), by preview: true and nothing like it. */
+export function toolChanges(tool, args = null) {
+  if (ONLY_WRITES.test(tool.name) || (tool.name === 'reverse_feature_add' && args?.preview === true)) return false
   const says = tool.annotations?.readOnlyHint
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }
@@ -188,6 +188,11 @@ export function didLine(tool, args, json, state) {
   const said = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
   return `${title}${said ? `: ${said}` : ''}${typeof args?.expression === 'string' ? ` = ${args.expression}` : ''}`.slice(0, 200)
 }
+
+/** The part's features as the engine's list of them has them. */
+const featuresOf = (brief) => (brief?.features ?? []).map((f) => ({ ...f, suppressed: f.status === 'suppressed', rolledBack: f.status === 'rolled back' }))
+/** The part's bodies as the engine's session_state has them. */
+const bodiesOf = (session) => (session?.plugins?.reverse?.bodies ?? []).map((b) => ({ ...b, solid: b.closed === true }))
 
 export class Studio {
   /**
@@ -788,6 +793,7 @@ export class Studio {
       s.closedFrom = closedFrom(full.features)
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
+      const lay = JSON.stringify(s.state?.scan?.pose)
       s.state = {
         job: s.id,
         seq: s.seq,
@@ -803,19 +809,22 @@ export class Studio {
         undo: label(session.history?.undo),
         redo: label(session.history?.redo),
         T: s.T,
-        features: (brief.features ?? []).map((f) => ({ ...f, suppressed: f.status === 'suppressed', rolledBack: f.status === 'rolled back' })),
+        features: featuresOf(brief),
         rollback: brief.rollback ?? null,
         parameters: parameters.parameters ?? [],
         elements: session.elements ?? [],
         dimensions: session.dimensions ?? [],
         sections: session.sections ?? [],
-        bodies: (session.plugins?.reverse?.bodies ?? []).map((b) => ({ ...b, solid: b.closed === true })),
+        systems: session.scan?.systems ?? [],
+        bodies: bodiesOf(session),
         tree: summarizeModel(brief, full, parameters),
         scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds, pose: poseOf(session.scan), points: s.points } : null,
         fit: s.fit,
         before: s.before,
         did: this.#did(s),
       }
+      // Said at once whether that was an alignment or one undone: by where the scan lies alone nothing tells them apart after.
+      if (lay && lay !== JSON.stringify(s.state.scan?.pose)) this.#reference(s.id, { anew: !how })
     } catch (err) {
       if (must || err.code === 'page_lost' || err.code === 'cancelled') throw err
       this.log(`Studio: the part’s state could not be read: ${plain(err)}`)
@@ -876,10 +885,10 @@ export class Studio {
     return this.#of(id).life
   }
 
-  /** Whether a tool of the engine's may change the part, by its name. */
-  changes(tool) {
+  /** Whether a tool of the engine's may change the part, by its name and what it is given. */
+  changes(tool, args) {
     const def = this.engine.tools?.get(tool)
-    return Boolean(def) && toolChanges(def)
+    return Boolean(def) && toolChanges(def, args)
   }
 
   /** The calls under way and waiting are stopped; how many. */
@@ -1015,7 +1024,7 @@ export class Studio {
     if (tool === 'bananascan_batch') return no('Run the tools one at a time.')
     const checked = confineCall(tool, args ?? {}, s.dir, def)
     if (checked.refused) return no(checked.refused)
-    const changes = toolChanges(def)
+    const changes = toolChanges(def, args)
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
       return await this.#then(s, tool, async (calls) => {
@@ -1155,11 +1164,15 @@ export class Studio {
       } catch (err) {
         if (err.code !== 'no_solid') throw err
       }
-      const now = (await call('reverse_feature_list', { detail: 'brief' }))?.json?.features ?? []
+      const brief = (await call('reverse_feature_list', { detail: 'brief' }))?.json
+      const now = brief?.features ?? []
       const failed = now.filter((f) => f.status === 'failed').map((f) => ({ id: f.id, name: f.name, message: f.message ?? '' }))
       this.#refused(s, failed.map((f) => ({ outcome: 'failed', tool: null, kind: now.find((x) => x.id === f.id)?.kind ?? null, name: f.name, words: f.message })), { args: {} })
       const seq = ++s.shapes
-      const answer = { seq, solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed }
+      // Read while the engine still built them (an alignment that carries the part answers before it has), they are read anew.
+      const anew = s.state.building
+      if (anew) s.state = { ...s.state, features: featuresOf(brief), bodies: bodiesOf((await call('session_state'))?.json) }
+      const answer = { seq, ...(anew ? { bodies: s.state.bodies } : {}), solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed, unbuilt: now.filter((f) => f.status === 'not built').map((f) => f.id) }
       if (answer.solid) {
         const dir = this.#dirFor(s, seq)
         const stl = path.join(dir, 'part.stl')
@@ -1259,7 +1272,17 @@ export class Studio {
 
   /** The reference beside the part (studioref.js, PARITY.md X9): what is kept of it, or null; its faces' file; a file read as one, in place of the one there was. */
   reference(id) {
-    return referenceIn(this.jobs.dirOf(id))
+    const note = this.#reference(id)
+    return note && toldOf(note)
+  }
+  /** As it stands with the scan where it lies now, which an alignment since may have moved. */
+  #reference(id, { anew = false } = {}) {
+    const dir = this.jobs.dirOf(id)
+    const note = referenceIn(dir)
+    const { scan } = (this.session?.id === id && this.session.state) || {}
+    if (!note || !scan) return note
+    const now = standsWith(note, scan.pose ?? null, { steps: this.session.steps.length, since: this.session.since, anew })
+    return now.at === note.at && now.places === note.places ? now : keepReference(dir, now)
   }
   referenceFile(id) {
     return this.reference(id) && path.join(this.jobs.dirOf(id), REFERENCE_FILE)
@@ -1273,21 +1296,21 @@ export class Studio {
       const seq = (referenceIn(s.dir)?.seq ?? 0) + 1
       dropReference(s.dir)
       fs.renameSync(made, file)
-      return keepReference(s.dir, { name, ...got, pose: null, seq })
+      return toldOf(keepReference(s.dir, { name, ...got, pose: null, seq }))
     } finally {
       fs.rmSync(made, { force: true })
     }
   }
   /**
-   * What is asked of it: { remove: true }; { pose }, where it stands (null: as its file has it); { lay: { how, pairs, faces, close } }, the move that
+   * What is asked of it: { remove: true }; { pose, laid }, where it stands (null: as its file has it) and whether the scan lies on it there; { lay: { how, pairs, faces, close } }, the move that
    * lays the scan on it as it stands (studioref.js layOnReference), nothing moved yet: { laid } with args, what align_datum takes for it.
    */
-  async changeReference(id, { remove = false, pose, lay = null } = {}) {
+  async changeReference(id, { remove = false, pose, laid: lies, lay = null } = {}) {
     const s = this.#of(id)
-    const there = referenceIn(s.dir)
+    const there = this.#reference(id)
     if (!there) throw new StudioError('bad', 'There is no reference beside this part.')
     if (remove) return { reference: (dropReference(s.dir), null) }
-    if (pose !== undefined) return { reference: keepReference(s.dir, { ...there, pose: poseGiven(pose) }) }
+    if (pose !== undefined) return { reference: toldOf(keepReference(s.dir, stoodAt(there, s.state.scan?.pose ?? null, poseGiven(pose), typeof lies === 'boolean' ? lies : undefined, { steps: s.steps.length, since: s.since }))) }
     const { how = 'best', pairs = [], faces = [], close = true } = lay ?? {}
     const place = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
     if (!['best', 'points', 'datums'].includes(how) || !Array.isArray(pairs) || !pairs.every((p) => place(p?.scan) && place(p?.reference)) || !Array.isArray(faces) || !faces.every(Number.isInteger)) throw new StudioError('bad', 'Say how: best, points with pairs of { scan, reference }, or datums with three faces.')

@@ -562,6 +562,21 @@ export function createStage(el, { cubeHost = null } = {}) {
     draw()
   }
 
+  /** The coordinate systems named beside the part's own ({ origin, x, y, z }), seen through the part: X, Y and Z in a colour each. */
+  const systemGroup = new THREE.Group()
+  scene.add(systemGroup)
+  function setSystems(list = []) {
+    if (!list.length && !systemGroup.children.length) return
+    empty(systemGroup)
+    for (const s of list)
+      for (const [way, colour] of [['x', '--hint-ignore'], ['y', '--ok'], ['z', '--accent']]) {
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(s.origin), V(s.origin).addScaledVector(V(s[way]), across() / 6)]), new THREE.LineBasicMaterial({ color: css(colour), depthTest: false, transparent: true }))
+        l.renderOrder = 3
+        systemGroup.add(l)
+      }
+    draw()
+  }
+
   /** What a tool draws in the view meanwhile, seen through the part: [{ points: [[x, y, z], …], or ends: six numbers a piece; colour: a variable's name }]; none takes it away. */
   function setDrawn(list = []) {
     empty(drawnGroup)
@@ -1029,6 +1044,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       views.toPoint(V(at).addScaledVector(side, (-right * 2 * far * Math.tan(half)) / canvas.clientHeight).toArray(), dir, far)
     },
     setElements,
+    setSystems,
     setSketches,
     setRims,
     setDrawn,

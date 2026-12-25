@@ -87,7 +87,8 @@ export const isShown = () => shown
 /** Whether any of the part is to be seen: not with every body hidden, nor the part as a whole. */
 export const partSeen = () => shown.part && !(session.state?.bodies ?? []).every((b) => shown.hiddenBodies.has(b.id))
 
-const settle = (set, by) => Object.entries(by).forEach(([id, yes]) => (yes ? set.add(Number(id)) : set.delete(Number(id))))
+// By number; a coordinate system by its key (systemKey).
+const settle = (set, by) => Object.entries(by).forEach(([k, yes]) => set[yes ? 'add' : 'delete'](Number.isNaN(Number(k)) ? k : Number(k)))
 /**
  * Show or hide, each left out as it is: scan, part, elements: true or false for all of it; element, sketch, body:
  * { [id]: true | false } for one or some.
@@ -167,7 +168,10 @@ export function seeThrough(cameraFor) {
   stage?.setThrough(cameraFor)
 }
 
+/** What a coordinate system is shown and hidden by. */
+export const systemKey = (name) => `system ${name}`
 function drawElements() {
+  stage?.setSystems(shown.elements ? (session.state?.systems ?? []).filter((s) => !shown.hiddenElements.has(systemKey(s.name))) : [])
   const all = session.state?.elements ?? []
   stage?.setElements(all.filter((e) => asked?.kind === 'element' || !shown.hiddenElements.has(e.id)).map((e) => dressed(e, shown.style.element)), new Set(now?.type === 'element' ? (now.ids ?? [now.id]) : []))
 }

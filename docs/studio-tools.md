@@ -156,6 +156,11 @@ tried in the window on a disc with a pocket, its rounds and a hole: the four
 copied to the other face, turned, the copy's depth changed alone; three changes
 held and built once; a group dragged, and a drag the engine refuses.
 
+The keys of the person's own (X42) and *Where is it here?* (X45) were tried in
+both windows: a key given, one taken from another tool, S refused; saved, read by
+Studio and by one open already; six of the two programs' names looked up on the
+page and in the search.
+
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one
 red and left out by a click in the view; on that pocket, round an axis; and on a

@@ -5,6 +5,7 @@
 // group or description.
 
 import { mark, t, tn } from '../i18n.js'
+import { placeOf, showWhereIs, theirsFor } from '../whereis.js'
 import { TABS, COMMANDS, available } from './commands.js'
 import { labelOf } from './formmodel.js'
 import { keyOfCommand, lastUsed, withKey } from './keys.js'
@@ -73,8 +74,16 @@ function found(typed) {
     .filter((x) => x.by !== null)
     .sort((a, b) => a.by - b.by || a.i - b.i)
     .map((h) => h.x)
+  // What Design X and QuickSurface call it (X45): first where it is the name typed and none of ours begins so, else after ours.
+  const whole = fold(typed.trim())
+  const known = typed.trim().length > 2 ? theirsFor(typed).filter((x) => x.names.some((n) => rank({ label: n, words: [], about: '' }, typed) !== null)) : []
+  const named = known.map((x) => ({ key: `n:${x.names[0]}`, label: x.names.find((n) => rank({ label: n, words: [], about: '' }, typed) !== null), where: placeOf(x), name: x.whose, icon: items.find((c) => c.key === `c:${x.command}`)?.icon ?? 'help', about: placeOf(x), run: () => (x.command ? openCommand(x.command) : showWhereIs({ typed: x.names[0], go: openCommand })) }))
+  const theirs = [mark('In Design X or QuickSurface'), named]
+  const first = named.some((x) => fold(x.label).startsWith(whole)) && !hits.some((x) => fold(x.label).startsWith(whole))
   return [
+    ...(first ? [theirs] : []),
     [mark('Tools'), hits.filter((x) => x.key.startsWith('c:'))],
+    ...(first ? [] : [theirs]),
     [mark('All engine tools'), hits.filter((x) => x.key.startsWith('t:'))],
   ]
 }
@@ -93,7 +102,7 @@ function draw() {
     more += Math.max(0, group.length - cut)
     for (const x of group.slice(0, cut)) {
       const n = rows.length
-      const row = make('div', { role: 'option', id: `st-pal-${n}`, class: 'pal-row', title: x.about.slice(0, 300) }, picture(x.icon, 18), make('span', { class: 'pal-name' }, x.label, ' ', x.shortcut ? make('kbd', { text: x.shortcut }) : null), make('span', { class: 'pal-where dim', text: x.where }), make('code', { text: x.name }))
+      const row = make('div', { role: 'option', id: `st-pal-${n}`, class: x.key.startsWith('n:') ? 'pal-row pal-theirs' : 'pal-row', title: x.about.slice(0, 300) }, picture(x.icon, 18), make('span', { class: 'pal-name' }, x.label, ' ', x.shortcut ? make('kbd', { text: x.shortcut }) : null), make('span', { class: 'pal-where dim', text: x.where }), make('code', { text: x.name }))
       row.onclick = () => take(n)
       row.onpointermove = () => at !== n && point(n, false)
       rows.push({ x, row })

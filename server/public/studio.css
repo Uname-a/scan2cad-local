@@ -1,3 +1,4 @@
+.pal-theirs { height: auto; } .pal-theirs .pal-where { white-space: normal; flex: 1 1 0; } .pal-theirs .pal-name, .pal-theirs code { flex: none; }
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Studio's window (studio.html), on style.css's tokens: the head, the ribbon, the lists beside the view, the line at
    the foot. The window itself never scrolls; the lists do. */

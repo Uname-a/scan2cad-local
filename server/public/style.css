@@ -1052,6 +1052,10 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .keys { border-collapse: collapse; margin: var(--s1) 0 var(--s2); }
 .keys th { text-align: left; font-weight: normal; white-space: nowrap; padding: 3px 14px 3px 0; vertical-align: top; }
 .keys td { padding: 3px 0; }
+.where-is th { white-space: normal; width: 48%; }
+#s-tool-keys { margin-top: var(--s3); }
+#s-tool-list { display: block; max-height: 260px; overflow: auto; }
+#s-tool-list td { width: 100%; padding-right: var(--s3); }
 .keys kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--bg); }
 
 /* Settings → Storage (AUDIT F12) */

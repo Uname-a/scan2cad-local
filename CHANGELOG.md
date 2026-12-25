@@ -7,6 +7,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Your own keys for Studio's tools.** Settings, 3D view gives any tool a
+  letter, alone or with Shift; it stands in the tool's tip, in Studio's Keys and
+  under Help, Keyboard, and an open Studio window has it as soon as it is saved.
+
+- **"Where is it here?"** Under Help, and in Studio's menu: what Design X and
+  QuickSurface call a command, and where it is in this app, or that it is still
+  to come. Studio's search (Ctrl+K) finds a tool by their names too.
+
 - **Holes, pockets and bosses repeated.** *Pattern of features* on Studio's Solid
   tab repeats a feature with what is made on it round an axis, in a row or a
   grid. The copies are drawn first, each with a number: click one to leave it

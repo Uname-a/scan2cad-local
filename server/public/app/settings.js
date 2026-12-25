@@ -20,6 +20,7 @@ import { fillUpdates, loadUpdates } from './updates.js'
 import { loadScans } from './scanners.js'
 import { agentList } from '../ownagents.js'
 import { applyMouseStyle, mouseStyle, showMouseStyle } from './view.js'
+import { fillStudioKeys, studioKeysSet, tellStudio } from './studiokeys.js'
 
 // Settings › AI model, the AI apps the person already has (ownagents.js): connected at once, not on Save.
 const ownAgents = agentList($('#s-agents'), { api })
@@ -138,6 +139,7 @@ export function openSettings(tab = 'model') {
   $('#s-mouse').innerHTML = Object.entries(MOUSE_STYLES).map(([id, m]) => `<option value="${id}">${esc(m.label)}</option>`).join('')
   $('#s-mouse').value = mouseStyle()
   showMouseStyle()
+  fillStudioKeys(s.ui?.toolKeys)
   $('#s-test-out').textContent = ''
   $('#r-test-out').textContent = ''
   $('#e-msg').textContent = ''
@@ -504,7 +506,7 @@ export function collectSettings() {
     addons: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, b.querySelector('[data-a="on"]').checked])),
     scanners: Object.fromEntries(addonBlocks().map((b) => [b.dataset.addon, { watch: b.querySelector('[data-a="watch"]').checked, folder: b.querySelector('[data-a="folder"]').value.trim(), ...(b.querySelector('[data-a="go"]') ? { go: b.querySelector('[data-a="go"]').value } : {}) }])),
     capture: { compute: $('#a-compute').value || 'auto' },
-    ui: { mouseStyle: styleName($('#s-mouse').value), language: $('#s-lang').value, sizes: $('#s-sizes').value, onClose: $('#i-close').value || 'ask' },
+    ui: { mouseStyle: styleName($('#s-mouse').value), toolKeys: studioKeysSet(), language: $('#s-lang').value, sizes: $('#s-sizes').value, onClose: $('#i-close').value || 'ask' },
     privacy: { hideNames: $('#s-hide-names').checked },
     report: { company: $('#b-company').value.trim() },
     cleanup: cleanupRules(),
@@ -655,6 +657,8 @@ async function saveSettings() {
   if (relang) return location.reload()
   await refresh()
   applyMouseStyle()
+  fillStudioKeys(state.settings.ui?.toolKeys)
+  tellStudio(state.settings.ui?.toolKeys)
   $('#s-key').value = ''
   showProviderFields()
   snapshot = collectSettings()

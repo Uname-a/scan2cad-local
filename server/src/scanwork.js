@@ -89,7 +89,7 @@ async function once(fn, args, { signal } = {}) {
  * built-in route's readings (profile.js, scanholes.js), each as there.
  * file: scan-points.ply, or null. Resolves to { read (whether the file was
  * read), count, faceExtents, turnedAxis, profileAngle, axisLevels, overhangs, leanBins, bandSlope, sketchSamples,
- * scanHoles, standing, roundWalls, thread, close }; cancelling stops the worker and its calls.
+ * scanHoles, standing, roundWalls, wallLeans, outlineLeans, thread, close }; cancelling stops the worker and its calls.
  * Close it when done.
  */
 export async function openScanApart(file, { signal } = {}) {
@@ -110,6 +110,8 @@ export async function openScanApart(file, { signal } = {}) {
       scanHoles: (opts) => w.call('scanHoles', { opts }),
       standing: (args) => w.call('standing', args),
       roundWalls: (ends) => w.call('roundWalls', { ends }),
+      wallLeans: (axis, walls, opts) => w.call('wallLeans', { axis, walls, opts }),
+      outlineLeans: (axis, outlines) => w.call('outlineLeans', { axis, outlines }),
       /** The worker's thread id: not the service's. */
       thread: () => w.call('thread'),
       close: () => w.close(),
@@ -272,9 +274,10 @@ export const cutSheetApart = (args, { signal } = {}) => once('cutSheet', args, {
 /** Readings between any two things of a part and its scan (readings.js takeReadings), off the service's thread. */
 export const readingsApart = (args, { signal } = {}) => once('readings', args, { signal })
 
-/** A CAD part or another scan read as Studio's reference (studioref.js readReference), and the scan laid on it (layOnReference), off the service's thread. */
+/** A CAD part or another scan read as Studio's reference (studioref.js readReference), the scan laid on it (layOnReference), and how it lies there (lieOnReference), off the service's thread. */
 export const readReferenceApart = (args, { signal } = {}) => once('readReference', args, { signal })
 export const layOnReferenceApart = (args, { signal } = {}) => once('layOnReference', args, { signal })
+export const lieOnReferenceApart = (args, { signal } = {}) => once('lieOnReference', args, { signal })
 
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
@@ -343,6 +346,13 @@ const WORK = {
     const { roundWalls } = await import('./moulded.js')
     return [0, 1, 2].flatMap((i) => roundWalls(st.cloud, i, ends))
   },
+  /** How a body's walls, and a cut's outlines, lean in the scan (leaningsolid.js). */
+  async wallLeans(st, { axis, walls, opts }) {
+    return (await import('./leaningsolid.js')).wallLeans(st.cloud, axis, walls, opts)
+  },
+  async outlineLeans(st, { axis, outlines }) {
+    return (await import('./leaningsolid.js')).outlineLeans(st.cloud, axis, outlines)
+  },
   /** The pieces standing on a flat face that a part (its STL) misses (freeform.js). */
   async standing(st, { stl, faces, T, bars = [] }) {
     if (!st.cloud) return null
@@ -367,6 +377,9 @@ const WORK = {
   },
   async layOnReference(st, args) {
     return (await import('./studioref.js')).layOnReference(args)
+  },
+  async lieOnReference(st, args) {
+    return (await import('./studioref.js')).lieOnReference(args)
   },
   async drawRead(st, args) {
     return (await import('./drawread.js')).readDrawing(args)

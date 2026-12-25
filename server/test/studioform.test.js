@@ -474,6 +474,7 @@ test('a dimension measured: what it is and between what; its limit kept or not; 
   assert.deepEqual(['dist-point-plane', 'angle-axis-axis', 'size-diameter', 'form-flatness', 'loc-coaxiality', 'loc-position', 'form-straightness', 'form-straightness-axis', 'runout-total'].map((x) => fieldsOf({ type: 'object', properties: { type: { type: 'string', enum: [x, 'b'] } } })[0].choices[0].label), ['Distance, point to plane', 'Angle, axis to axis', 'Diameter', 'Flatness', 'Coaxiality', 'Position', 'Straightness', 'Straightness of an axis', 'Total run-out'])
   // The ways a reference point is held.
   assert.deepEqual(fieldsOf({ type: 'object', properties: { hold: { type: 'string', enum: ['xyz', 'xz', 'y'] } } })[0].choices.map((c) => c.label), ['X, Y and Z', 'X and Z', 'Y'])
+  assert.deepEqual(fieldsOf({ type: 'object', properties: { edge: { type: 'string', enum: ['u0', 'u1', 'v0', 'v1'] } } })[0].choices.map((c) => c.label), ['Edge 1', 'Edge 2', 'Edge 3', 'Edge 4'])
 })
 
 test('a dimension with its ±, and why one has none (Y94)', () => {

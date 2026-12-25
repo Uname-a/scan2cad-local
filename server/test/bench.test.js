@@ -228,3 +228,20 @@ test('each bench part says how many holes go through it, as its true shape has t
     assert.equal(holesThrough(meshFromIndexed(meshOf(compile(def.part), ...def.bounds, 1.5 * def.cell))), def.through, id)
   }
 })
+
+test('a real capture held against the figures kept: a figure two points under is worse, no part is, a longer run is only said (K80)', async () => {
+  const { figuresOf, heldAgainst } = await import('../bench/captures.js')
+  // f3759c9c as it was lost: 83.4 % within T, built by its poorer profile at 22.1.
+  const kept = figuresOf({ within: 83.4, cover: [0.6832, 0.8132], fit: [0.5632, 0.6722], seconds: 400 })
+  assert.deepEqual(kept, { within: 83.4, cover: [68.3, 81.3], fit: [56.3, 67.2], seconds: 400 })
+  const lost = heldAgainst(kept, figuresOf({ within: 22.1, cover: [0.169, 0.346], fit: [0.176, 0.365], seconds: 419 }))
+  assert.deepEqual([lost.worse.length, lost.better, lost.said], [5, [], []])
+  assert.equal(lost.worse[0], 'within T: 22.1, kept 83.4')
+  // What another sample of the part would move, and a slow computer.
+  const same = heldAgainst(kept, { within: 82.9, cover: [67.9, 81.3], fit: [55.4, 69.2], seconds: 900 })
+  assert.deepEqual(same, { worse: [], better: ['fit 0.25: 69.2, kept 67.2'], said: ['900 s, kept 400 s'] })
+  // Stopped with no part; a figure lost; a capture never kept.
+  assert.deepEqual(heldAgainst(kept, figuresOf({ error: 'stopped after 40 min' })).worse, ['no part: stopped after 40 min'])
+  assert.deepEqual(heldAgainst(kept, { ...kept, within: null }).worse, ['within T: none, kept 83.4'])
+  assert.deepEqual(heldAgainst(undefined, kept), { worse: [], better: [], said: ['no figures kept to hold it against'] })
+})

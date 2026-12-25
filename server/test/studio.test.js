@@ -170,7 +170,7 @@ test('a part is opened in order, held while open, and its state read', async () 
   assert.equal(studio.state().job, 'j1', 'the engine is held from the start')
   assert.equal(studio.view('j1').opening, true)
   const { state, T, tools } = await opening
-  assert.deepEqual(names().slice(0, 5), ['live.stop', 'ensurePage', 'session_reset', 'project_load', 'history_checkpoint'])
+  assert.deepEqual(names().slice(0, 5), ['live.stop', 'ensurePage', 'session_reset', 'project_load', 'session_state'])
   assert.deepEqual([T, tools], [0.1, 5])
   assert.deepEqual([state.job, state.seq, state.changed, state.canUndo, state.canRedo, state.did], ['j1', 0, false, false, false, []])
   assert.deepEqual(state.features, [{ id: 1, name: 'Plate', kind: 'extrude', status: 'ok', suppressed: false, rolledBack: false }])
@@ -637,6 +637,25 @@ test('a Stop the page does not hear: the engine is started afresh, and it is sai
   await studio.close()
 })
 
+test('what holds the engine’s page for minutes is begun with the part saved, not again where it is saved already', async () => {
+  const { studio, names } = rig({ limits: { later: () => null } })
+  studio.engine.tools = new Map([...TOOLS, tool('reverse_network_auto', false)])
+  await studio.open('j1')
+  await studio.shape('j1')
+  const lay = () => studio.call('j1', 'reverse_network_auto', { mode: 'organic' })
+  await lay()
+  assert.ok(!names().includes('project_save'), 'as opened, there is nothing to save')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await lay()
+  const all = names()
+  assert.ok(all.indexOf('project_save') > all.indexOf('reverse_feature_add') && all.indexOf('project_save') < all.lastIndexOf('reverse_network_auto'), all.join(' '))
+  await studio.save('j1')
+  const saved = names().filter((n) => n === 'project_save').length
+  await studio.call('j1', 'reverse_network_auto', { mode: 'organic' })
+  assert.equal(names().filter((n) => n === 'project_save').length, saved)
+  await studio.close()
+})
+
 test('the engine stopped with its page frozen: the session ends as it was last saved, without the wait', async () => {
   let ice = false
   const { studio, freed, saves } = rig({ answer: () => (ice ? new Promise(() => {}) : undefined) })
@@ -919,31 +938,6 @@ test('a reading is read, pinned, named, read again on the next shape and kept be
   assert.equal((await studio.keep('j1')).id, 'j1')
   assert.deepEqual([edits.length, list.j1.status, freed()], [0, 'done', 2], 'the part itself is as it was')
   assert.ok(fs.existsSync(path.join(dir, 'studio-readings.json')))
-})
-
-test('a reference beside the part: read, kept, the scan laid on it by numbers alone, moved and taken away', async () => {
-  const asked = []
-  const steps = {
-    readReference: async ({ from, file }) => (asked.push(path.basename(from)), fs.writeFileSync(file, 'faces'), { faces: 6, flat: true, triangles: 12, size: [1, 2, 3] }),
-    layOnReference: async (o) => (asked.push(o), { ambiguous: false, move: { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 4] }, near: 100, within: 99, rms: 0.01 }),
-  }
-  const { studio, dir, edits } = rig({ steps })
-  await studio.open('j1')
-  assert.equal(studio.reference('j1'), null)
-  await assert.rejects(studio.changeReference('j1', { lay: { how: 'best' } }), code('bad'))
-  const kept = await studio.setReference('j1', path.join(dir, 'x.step'), 'x.step')
-  assert.deepEqual([kept.name, kept.pose, kept.seq, fs.existsSync(path.join(dir, 'studio-reference.bin'))], ['x.step', null, 1, true])
-  const { laid } = await studio.changeReference('j1', { lay: { how: 'best' } })
-  assert.deepEqual([asked[0], asked[1].how, asked[1].tol, laid.args.origin.point], ['x.step', 'best', 0.1, [0, 0, -4]])
-  for (const lay of [{ how: 'near' }, { how: 'points', pairs: [] }, { how: 'points', pairs: [{ scan: [0, 0], reference: [0, 0, 0] }] }, { how: 'datums', faces: ['a'] }]) await assert.rejects(studio.changeReference('j1', { lay }), code('bad'))
-  const pose = { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [1, 2, 3] }
-  assert.deepEqual((await studio.changeReference('j1', { pose })).reference.pose, pose)
-  assert.equal((await studio.setReference('j1', path.join(dir, 'y.stl'), 'y.stl')).seq, 2)
-  assert.equal((await studio.changeReference('j1', { remove: true })).reference, null)
-  assert.equal(studio.referenceFile('j1'), null)
-  // No change of the part: nothing to be kept of it.
-  assert.equal(edits.length, 0)
-  await studio.discard('j1')
 })
 
 /** An engine whose mesh tools are a step of its history each, the scan's points told again after each edit. */

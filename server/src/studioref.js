@@ -5,22 +5,19 @@
 // on it — by best fit, by pairs of places clicked on both, or by three of its
 // faces as datums (datums.js, ROADMAP.md B7).
 //
-// By the app's own numbers. The engine has a best fit of its own
-// (deviation_align), but onto the one reference its deviation is read against,
-// and opening another there (deviation_open_reference) begins its history anew:
-// Undo would be gone. Here the rough fit is the cleanup's (cloud/register.js)
-// and the close one point to surface, on the reference's own triangles; the
-// engine then moves the scan by it in one step that Undo takes back.
-//
-// Kept in the part's folder until it is taken away: studio-reference.bin, as
-// faces.bin is written (stepfaces.js), and studio-reference.json beside it.
+// The engine holds it and moves the scan onto it, closely (studiobeside.js,
+// studiolay.js). Here is what the engine has not, or has worse: the faces to
+// draw and click on; the way round the scan lies on it, looked for on its shape
+// alone (cloud/register.js: of a part seen in part the engine's own search is
+// wrong more often); the three faces as datums, and pairs with no fit after
+// them; how the scan lies then, and whether its mirror image would lie closer.
 
 import fs from 'node:fs'
-import path from 'node:path'
 import { outline } from '../public/facemesh.js'
 import { nearestOn } from '../public/mesh/signed.js'
-import { after, back, between, placed, pointed } from '../public/studio/rigid.js'
+import { after, back, placed, pointed } from '../public/studio/rigid.js'
 import { writeFileAtomic } from './atomic.js'
+import { eigen3 } from './cloud/grid.js'
 import { overSurface } from './cloud/placeadded.js'
 import { applyTo, compose, fitSteady, intrusion, invert, measure, pairsPose, poseFrom, prepareScan, rodrigues, solve6, voxelFor } from './cloud/register.js'
 import { datumRules, setBy } from './datums.js'
@@ -30,91 +27,30 @@ import { scanTriangles } from './scanfile.js'
 import { packFaces, writeStepFaces } from './stepfaces.js'
 import { stlCorners } from './verify.js'
 
-export const REFERENCE_FILE = 'studio-reference.bin'
-const NOTE = 'studio-reference.json'
 /** What can be one: a CAD part, or a scan with triangles. */
 export const REFERENCE_EXT = ['step', 'stp', 'stl', 'ply', 'obj', '3mf']
 /** Triangles a reference may have: more would not turn smoothly in the window beside the scan. */
 export const MOST_TRIANGLES = 3e6
 
 const bad = (message) => Object.assign(new Error(message), { code: 'bad' })
-const r9 = (v) => +v.toFixed(9)
+const r12 = (v) => +v.toFixed(12)
 
-// ---- kept
+// ---- read
 
-/** { name, faces, flat (whether it has faces to pick), triangles, size, pose (where it stands: rigid.js, null as its file has it), seq } or null. */
-export function referenceIn(dir) {
-  try {
-    const note = JSON.parse(fs.readFileSync(path.join(dir, NOTE), 'utf8'))
-    return fs.existsSync(path.join(dir, REFERENCE_FILE)) ? note : null
-  } catch {
-    return null
-  }
-}
-export function keepReference(dir, note) {
-  writeFileAtomic(path.join(dir, NOTE), JSON.stringify(note))
-  return note
-}
-/** Two places of the scan so near are one: Undo brings back the same numbers, a part opened again nearly so. */
-const SAME = 1e-6
-const samePose = (a, b) => (between(a, b) ? Object.entries(between(a, b)) : []).every(([k, list]) => list.every((v, i) => Math.abs(v - (k === 'r' && i % 4 === 0 ? 1 : 0)) < SAME))
-/** So many places of the scan are remembered with where the reference stood then. */
-const PLACES_KEPT = 200
-/**
- * What is kept of a reference, as it stands with the scan where it lies now (scan: its pose) after so many steps of the history.
- * One the scan was laid on goes along when that is aligned again (anew); one that was not stays as its file has it. How it stood
- * is kept with each place of the scan (places: [{ steps, scan, pose, laid }]; at: which it is now), for Undo and Redo to bring back:
- * by the steps too, as the scan may be aligned again to where it once lay. since: the session they are of; another begins with
- * the one place, where the part was kept.
- */
-export function standsWith(note, scan, { steps = 0, anew = false, since = null } = {}) {
-  let places = note.places ?? [{ steps, scan, pose: note.pose ?? null, laid: Boolean(note.pose) }]
-  let last = places[note.at ?? places.length - 1]
-  if (note.places && note.since !== since) {
-    if (!samePose(last.scan, scan)) last = places.findLast((p) => samePose(p.scan, scan)) ?? last
-    places = [(last = { ...last, steps: 0 })]
-  }
-  const same = places.flatMap((p, i) => (samePose(p.scan, scan) ? [i] : []))
-  const at = same.findLast((i) => places[i].steps <= steps) ?? same.at(-1) ?? -1
-  if (at >= 0 && (!anew || samePose(last.scan, scan))) return { ...note, since, places, at, pose: places[at].pose, laid: places[at].laid }
-  const now = { steps, scan, laid: last.laid, pose: last.laid ? after(between(last.scan, scan), last.pose) : last.pose }
-  // Aligned anew, what was undone before is not done again.
-  const before = anew ? places.filter((p) => p === last || p.steps < steps) : places
-  const all = [...before, now].slice(-PLACES_KEPT)
-  return { ...note, since, places: all, at: all.length - 1, pose: now.pose, laid: now.laid }
-}
-/** It stood elsewhere, with the scan where it is: pose; laid: whether the scan lies on it there. */
-export function stoodAt(note, scan, pose, laid = pose !== null, how = {}) {
-  const now = standsWith(note, scan, how)
-  return { ...now, places: now.places.with(now.at, { ...now.places[now.at], pose, laid }), pose, laid }
-}
-/** As the window is told it. */
-export const toldOf = ({ places: _p, at: _a, since: _s, ...note }) => note
-export function dropReference(dir) {
-  for (const f of [NOTE, REFERENCE_FILE]) fs.rmSync(path.join(dir, f), { force: true })
-}
-/** A pose as rigid.js has it, from outside: a turn and a move, or null. Throws where it is neither. */
-export function poseGiven(pose) {
-  if (pose === null) return null
-  const { r, t } = pose ?? {}
-  const numbers = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isFinite(v) && Math.abs(v) < 1e7)
-  if (!numbers(r, 9) || !numbers(t, 3)) throw bad('A pose is { r: nine numbers, t: three }.')
-  // Each row as long as one, square to the next, and right-handed.
-  const rows = [r.slice(0, 3), r.slice(3, 6), r.slice(6, 9)]
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-  const third = [rows[0][1] * rows[1][2] - rows[0][2] * rows[1][1], rows[0][2] * rows[1][0] - rows[0][0] * rows[1][2], rows[0][0] * rows[1][1] - rows[0][1] * rows[1][0]]
-  if (rows.some((x, i) => Math.abs(dot(x, x) - 1) > 1e-4 || Math.abs(dot(x, rows[(i + 1) % 3])) > 1e-4) || dot(third, rows[2]) < 0) throw bad('That pose bends or mirrors the reference.')
-  return { r, t }
-}
-
-/** A file read as a reference, into file (as faces.bin): { faces, flat, triangles, size }. In a worker. */
-export async function readReference({ from, file }) {
+/** A file read as a reference, into file (as faces.bin): { faces, flat, triangles, size }; scale: a mesh's own unit in mm. In a worker. */
+export async function readReference({ from, file, scale = 1 }) {
   if (/\.(step|stp)$/i.test(from)) await writeStepFaces({ step: from, file })
   else {
-    const got = scanTriangles(from)
+    let got
+    try {
+      got = scanTriangles(from)
+    } catch (err) {
+      throw bad(`That file could not be read as a scan (${err.message}).`)
+    }
     if (!got?.triangles?.length) throw bad('That file holds no triangles: a reference is a STEP file, or a scan with a surface.')
     if (got.triangles.length / 3 > MOST_TRIANGLES) throw bad(`That scan has ${Math.round(got.triangles.length / 3e5) / 10} million triangles, and a reference takes ${MOST_TRIANGLES / 1e6}: reduce it first.`)
-    writeFileAtomic(file, packFaces(ofTriangles(got)))
+    const positions = scale === 1 ? got.positions : Float32Array.from(got.positions, (v) => v * scale)
+    writeFileAtomic(file, packFaces(ofTriangles({ ...got, positions })))
   }
   const part = readFaces(file)
   const lo = [Infinity, Infinity, Infinity]
@@ -153,7 +89,7 @@ const GATES = [4, 2, 1, 0.5]
 const RIM = 0.5
 const FEWEST_ON = 30
 
-const rigidOf = (T) => ({ r: [T[0], T[4], T[8], T[1], T[5], T[9], T[2], T[6], T[10]].map(r9), t: [T[12], T[13], T[14]].map(r9) })
+const rigidOf = (T) => ({ r: [T[0], T[4], T[8], T[1], T[5], T[9], T[2], T[6], T[10]].map(r12), t: [T[12], T[13], T[14]].map(r12) })
 const matrixOf = (m) => (m ? poseFrom(m.r, m.t) : poseFrom([1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0]))
 
 /** The scan's places with the way each faces: over its triangles evenly, a coarse mesh's flats too; or a cloud's own points. move: from where the file has it to where it lies. */
@@ -227,12 +163,19 @@ export function layClose({ P, N, n }, tree, T0, gates = GATES) {
   return { T }
 }
 
-/** How the scan lies then: { near (% of it within reach of the reference), within (% within ±tol, of those), rms (mm, over those within reach) }. */
-export function readLie({ P, N, n }, tree, T, tol, reach = GATES.at(-1)) {
+/** Where a place of the scan comes to lie on the reference, or null: none of it within reach. */
+function hitOf({ P, N }, i, tree, T, reach) {
+  const way = N && [0, 1, 2].map((a) => T[a] * N[3 * i] + T[4 + a] * N[3 * i + 1] + T[8 + a] * N[3 * i + 2])
+  return nearestOn(tree, applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2]), way, reach)
+}
+/** Of each place, 1 where it lies within the tolerance then. */
+const withinAt = (scan, tree, T, tol) => Uint8Array.from({ length: scan.n }, (_, i) => Number(Math.abs(hitOf(scan, i, tree, T, tol)?.d ?? Infinity) <= tol))
+/** How the scan lies then: { near (% of it within reach of the reference), within (% within ±tol, of all of it), rms (mm, over those within reach) }. */
+export function readLie(scan, tree, T, tol, reach = GATES.at(-1)) {
+  const { n } = scan
   let [near, within, sum] = [0, 0, 0]
   for (let i = 0; i < n; i++) {
-    const way = N && [0, 1, 2].map((a) => T[a] * N[3 * i] + T[4 + a] * N[3 * i + 1] + T[8 + a] * N[3 * i + 2])
-    const hit = nearestOn(tree, applyTo(T, P[3 * i], P[3 * i + 1], P[3 * i + 2]), way, reach)
+    const hit = hitOf(scan, i, tree, T, reach)
     if (!hit) continue
     near++
     sum += hit.d * hit.d
@@ -244,7 +187,8 @@ export function readLie({ P, N, n }, tree, T, tol, reach = GATES.at(-1)) {
 /** The rough fit with nothing said: the cleanup's, both ways round, the better taken (cloud/align.js alignShape has why). { T, ambiguous } or null. */
 function layRoughly(scan, soup) {
   const ref = overSurface(soup, PLACES)
-  const v = voxelFor(scan.P, scan.n, 8000)
+  // No finer than the reference bears: a scan read in inches would have it cut into nothing but gaps, for minutes.
+  const v = Math.max(voxelFor(scan.P, scan.n, 8000), voxelFor(ref.P, ref.n, 30_000))
   const src = prepareScan(scan.P, scan.n, v, { N: scan.N })
   const dst = prepareScan(ref.P, ref.n, v, { N: ref.N })
   const judge = (T) => measure(src.vox.P, src.vox.n, T, dst.vox.P, dst.vox.N, dst.grid, 1.5 * v, 1, src.vox.N).overlap - 20 * Math.max(intrusion(src, T, dst, 1.5 * v, 6 * v), intrusion(dst, invert(T), src, 1.5 * v, 6 * v))
@@ -267,7 +211,7 @@ function placesOn(part, scan, T, which) {
   for (let i = 0; i < scan.n; i++) {
     const p = applyTo(T, scan.P[3 * i], scan.P[3 * i + 1], scan.P[3 * i + 2])
     const way = scan.N && [0, 1, 2].map((a) => T[a] * scan.N[3 * i] + T[4 + a] * scan.N[3 * i + 1] + T[8 + a] * scan.N[3 * i + 2])
-    const hit = nearestOn(part.tree, p, way)
+    const hit = nearestOn(part.tree, p, way, GATES[0])
     if (hit && has.has(part.faceOf[hit.triangle]) && !byRim(hit.foot, ends, clear)) out.push(...p)
   }
   return Float64Array.from(out)
@@ -287,47 +231,117 @@ const WHY = { flat: 'The first face must be flat.', kind: 'A datum is a flat or 
 
 /**
  * The scan laid on the reference: file, its faces; scan: { stl | ply, move }, where the places lie now; pose, where the
- * reference stands; how: 'best', 'points' (pairs: [{ scan, reference }], both as they are seen) or 'datums' (faces: the
- * numbers of three); close: false leaves the pairs' own fit; tol: ± mm. Returns { move: the scan's, from where it
- * lies now, rigid.js; pairs: how far each pair is left apart; ambiguous; near, within, rms (readLie) }. In a worker.
+ * reference stands; how: 'rough' (which way round, to be fitted closely after), 'points' (by the pairs alone:
+ * [{ scan, reference }], both as they are seen) or 'datums' (faces: the numbers of three). Returns { move: the scan's,
+ * from where it lies now, rigid.js; ambiguous }; null where it is not found ('rough'). In a worker.
  */
-export function layOnReference({ file, scan: from, pose = null, how = 'best', pairs = [], faces = [], close = true, tol = 0.1 }) {
-  const part = readFaces(file)
-  const scan = placesOf(from)
-  const out = { ambiguous: false }
+export function layOnReference({ file, scan: from, pose = null, how = 'rough', pairs = [], faces = [] }) {
   // Worked out in the reference's own frame, and given in the one seen.
   const home = pose && back(pose)
-  let T
-  if (how === 'points') {
-    const own = pairs.map((p) => placed(home, p.reference))
-    const first = pairsPose(pairs.map((p) => p.scan), own)
-    T = first.pose
-    // Wider at first where the pairs themselves are far off: a click is a few tenths out, on a coarse scan more.
-    if (close) T = layClose(scan, part.tree, T, [Math.max(GATES[0], 2 * first.rms), ...GATES.slice(1)]).T
-    out.pairs = pairs.map((p, i) => +Math.hypot(...applyTo(T, ...p.scan).map((v, k) => v - own[i][k])).toFixed(3))
-  } else {
-    const rough = how === 'datums' ? nearNow(scan, part.tree, home) : null
-    const found = rough ?? layRoughly(scan, part.soup)
-    if (!found) throw bad('The scan was not found on that reference: is it the same part, in millimetres? Three pairs of places lay it by hand.')
-    const got = layClose(scan, part.tree, found.T)
-    if (got.few) throw bad('Too little of the scan lies on that reference. Three pairs of places lay it by hand.')
-    out.ambiguous = Boolean(found.ambiguous)
-    T = how === 'datums' ? layByDatums(part, scan, got.T, faces) : got.T
+  const seen = (T) => after(pose, rigidOf(T))
+  if (how === 'points') return { ambiguous: false, move: seen(pairsPose(pairs.map((p) => p.scan), pairs.map((p) => placed(home, p.reference))).pose) }
+  const part = readFaces(file)
+  // What cannot be datums is said before anything is looked for.
+  const datums = how === 'datums' ? datumsOf(part, faces) : null
+  const scan = placesOf(from)
+  const found = (how === 'datums' ? nearNow(scan, part.tree, home) : null) ?? layRoughly(scan, part.soup)
+  if (!found && how === 'rough') return null
+  if (!found) throw bad('The scan was not found on that reference: is it the same part, in the same unit? Three pairs of places lay it by hand.')
+  if (how === 'rough') {
+    // Drawn in by fewer places: from the rough fit alone the engine's own settled up to a millimetre along a long part.
+    const near = layClose(fewer(scan), part.tree, found.T)
+    return { ambiguous: Boolean(found.ambiguous), move: seen(near.few ? found.T : near.T) }
   }
-  return { ...out, move: after(pose, rigidOf(T)), ...readLie(scan, part.tree, T, tol) }
+  const got = layClose(scan, part.tree, found.T)
+  if (got.few) throw bad('Too little of the scan lies on that reference. Three pairs of places lay it by hand.')
+  return { ambiguous: Boolean(found.ambiguous), move: seen(layByDatums(part, scan, got.T, datums)) }
+}
+
+/** So many places draw a rough fit in, and tell whether the scan's mirror image lies closer. */
+const FEW_PLACES = 5000
+/**
+ * Read place by place, for the two hands of a part differ only in some: so many of them, %, lie within the tolerance in
+ * the mirror image alone where it is the other hand, and so many times as many as the scan has so to itself. (Of eight
+ * parts the five of the other hand had 5 to 23 %, and next to none the other way; the right ones no plane like it.)
+ */
+const MIRROR_MORE = 1
+const MIRROR_TIMES = 5
+/** Where each has so many the other has not, %, and as good as as many, the scan does not tell which hand it is. */
+const MIRROR_EITHER = 0.5
+const AS_GOOD = 2
+const MOST_ON = 60
+/**
+ * How the scan lies on the reference where it is now (readLie); mirror: asked too whether its mirror image would lie
+ * closer, the part of the other hand: mirrored, the % of that within the tolerance, where it is clearly more; either:
+ * true, where the two differ by too little for the scan to tell. Not asked where half of what is near is out of the
+ * tolerance: then it lies wrong some other way. In a worker.
+ */
+export function lieOnReference({ file, scan: from, pose = null, tol = 0.1, mirror = false }) {
+  const part = readFaces(file)
+  const scan = placesOf(from)
+  const T = matrixOf(pose && back(pose))
+  const out = readLie(scan, part.tree, T, tol)
+  if (!mirror || out.near < FEWEST_NEAR || out.within < out.near / 2 || out.within > 100 - MIRROR_MORE) return out
+  const seen = mirroredOn(part, scan, T, tol)
+  const other = seen.filter((m) => m.more >= MIRROR_MORE && m.more >= MIRROR_TIMES * m.less).sort((a, b) => b.more - b.less - (a.more - a.less))[0]
+  if (other) return { ...out, mirrored: other.within }
+  // Of a scan that lies half beside the reference, that is what there is to say.
+  return out.near >= MOST_ON && seen.some((m) => Math.min(m.more, m.less) >= MIRROR_EITHER && m.less - m.more < AS_GOOD) ? { ...out, either: true } : out
+}
+/** Less of the scan than this within reach of the reference, %, and it does not lie on it at all. */
+export const FEWEST_NEAR = 10
+function fewer({ P, N, n }) {
+  const step = Math.max(1, Math.floor(n / FEW_PLACES))
+  const m = Math.floor(n / step)
+  const pick = (A) => A && Float32Array.from({ length: 3 * m }, (_, i) => A[3 * step * Math.floor(i / 3) + (i % 3)])
+  return { P: pick(P), N: pick(N), n: m }
+}
+/**
+ * The scan mirrored about each middle plane of the reference as it lies, and fitted closely again: { within, more, less },
+ * the % of it within the tolerance, and of its places those that are so in the mirror image alone, and as it lies alone.
+ */
+function mirroredOn(part, scan, T, tol) {
+  const few = fewer(scan)
+  const { P, n } = overSurface(part.soup, FEW_PLACES)
+  const sum = (of) => { let t = 0; for (let i = 0; i < 3 * n; i += 3) t += of(i); return t / n }
+  const c = [0, 1, 2].map((a) => sum((i) => P[i + a]))
+  const planes = eigen3([[0, 0], [0, 1], [0, 2], [1, 1], [1, 2], [2, 2]].map(([a, b]) => sum((i) => (P[i + a] - c[a]) * (P[i + b] - c[b])))).vectors
+  const was = withinAt(few, part.tree, T, tol)
+  const out = []
+  for (const way of planes) {
+    const lies = { n: few.n, P: new Float32Array(3 * few.n), N: few.N && new Float32Array(3 * few.n) }
+    for (let i = 0; i < few.n; i++) {
+      const p = applyTo(T, few.P[3 * i], few.P[3 * i + 1], few.P[3 * i + 2])
+      const off = 2 * (way[0] * (p[0] - c[0]) + way[1] * (p[1] - c[1]) + way[2] * (p[2] - c[2]))
+      for (let a = 0; a < 3; a++) lies.P[3 * i + a] = p[a] - off * way[a]
+      if (!few.N) continue
+      const q = [0, 1, 2].map((a) => T[a] * few.N[3 * i] + T[4 + a] * few.N[3 * i + 1] + T[8 + a] * few.N[3 * i + 2])
+      const w = 2 * (way[0] * q[0] + way[1] * q[1] + way[2] * q[2])
+      for (let a = 0; a < 3; a++) lies.N[3 * i + a] = q[a] - w * way[a]
+    }
+    const got = layClose(lies, part.tree, matrixOf(null))
+    if (got.few) continue
+    const is = withinAt(lies, part.tree, got.T, tol)
+    const share = (of) => +((100 * is.reduce((t, x, i) => t + (of(x, was[i]) ? 1 : 0), 0)) / few.n).toFixed(1)
+    out.push({ within: share((x) => x), more: share((x, y) => x && !y), less: share((x, y) => y && !x) })
+  }
+  return out
 }
 /** Where the scan lies on the reference already: its place now, to go on from; else null. */
 function nearNow(scan, tree, home) {
   const T = matrixOf(home)
   return readLie(scan, tree, T, 1, 2).within > 50 ? { T, ambiguous: false } : null
 }
-function layByDatums(part, scan, T0, faces) {
+function datumsOf(part, faces) {
   if (faces.length !== 3 || faces.some((i) => !part.faces[i])) throw bad('Three faces of the reference are needed.')
   const groups = faces.map((i) => wholeRound(part, [i]))
   const elements = groups.map((g) => elementOf(part, g))
   const odd = elements.find((e) => e.why)
   const why = odd?.why ?? datumRules(elements).why
   if (why) throw bad(WHY[why] ?? WHY.kind)
+  return { groups, elements }
+}
+function layByDatums(part, scan, T0, { groups, elements }) {
   let T = T0
   // The places on each face are chosen as the scan lies: set, and chosen again, until it moves no more.
   for (let round = 0; round < 5; round++) {

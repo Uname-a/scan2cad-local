@@ -7,6 +7,57 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Moulded parts with small rounds.** Without an AI model, a solid moulded or
+  cast part whose walls lean is now built as it was drawn: its outline is taken
+  where the walls run straight, not on a round, so the part no longer comes out
+  too small or with wrong corners. Each boss, hollow and notch is a step of its
+  own, and the draft, each round and each height are numbers you can change. A
+  cover with small rounds outside is hollowed to its wall too, and what stands on
+  its roof is built with it. The CAD scripts have the draft as a number as well.
+
+- **A frozen engine no longer changes the part, and surfaces are tried sooner.** Built
+  without an AI model, a part could come out one way in a run that went through and
+  another in one whose engine had to be started again half way: one real capture
+  fitted 83 % of its scan or 22 %, by chance. A run cut short before its part is
+  built now prepares its scan again, up to a minute, and ends as any other. Where
+  profiles fit under 60 % of a scan, surfaces laid over the whole of it are tried
+  too, as one body and in slabs, and kept where they fit clearly better; until now
+  only under 20 %. It can take up to 18 minutes more on such a part. A part made of
+  surfaces has no sizes to change, and says so.
+
+- **Automatic surface.** *Automatic surface* on Studio's Surface tab, *Patch
+  network* until now, covers a whole scan with smooth patches in one of two ways: by the
+  part's edges and rounds, which stay sharp, or evenly over a freeform shape. It
+  offers the one that suits the part, with how many patches on a slider and how
+  long it takes, before and as it runs. **Stop** ends it within seconds and leaves
+  the part as it was. The result stands in the view before you keep it, with a list of the places
+  the surface went past, made up or folded: click one to see it. It nearly always
+  closes to a solid now; before, much of a part with edges was left out.
+
+- **A part no profile fits is closed more often.** Built without an AI model, such a
+  part is covered evenly with patches: of four real scans three closed to a
+  solid within the three minutes allowed, with 95.8 to 100.0 % of the scan within
+  0.1 mm. Laid out by the edges, as until now, the two tried did not close.
+
+- **Fit a surface: its lines turned, its edges held.** An arrow in the view and a slider
+  turn the way the net's lines run; *As the scan runs* finds it. Click an edge of
+  the surface and it is held to the face beside it, tangent or touching, with how
+  far off it is, in mm and degrees, before you press OK. One click on a region now lays
+  the surface at once; *Add a region* takes more.
+
+- **Open surfaces are drawn.** Studio's view shows a surface that is no solid by itself,
+  beside the scan and coloured by how far it lies off, as it does a body. Click
+  it to thicken it, carry it on, move or check it, or pick several, by Ctrl or a window
+  with Shift held, for *Cut and sew*. Before, only its open edges showed.
+
+- **A cylinder, cone or ball by numbers.** *Round by numbers* on Studio's Reference tab
+  makes one of the sizes you type, drawn as you type, and *Fit as meant* now makes
+  these and not a circle, an axis or a point in their place.
+
+- **A part from a newer version says so.** Opened in an older version of the app, a part with
+  features that version does not know is refused with the words to update the
+  app, and nothing of it is changed. This holds from this version on.
+
 - **The scan's mesh, edited in Studio.** A *Mesh* tab: fill holes, repair the
   triangles, take off islands, flip, delete what is selected, smooth, a smooth
   brush, reduce, cut, and five that are new: take a feature off (a boss,
@@ -80,6 +131,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the part stayed where it was. *By symmetry* no longer leaves the scan drawn in
   black over the part. A reference the scan was laid on goes along too; one that
   was not stays, and the box says which.
+
+- **The reference beside a part is the engine's.** What *On a CAD part or scan*
+  opens is one step of the part's history now, undone and done again like any
+  other, and kept in the part's own file. The scan is laid on it closer and sooner. *Compare*
+  reads the scan, or the part, against it and shows it in colours. A mesh in
+  inches, centimetres or metres is read as such, and the box asks when the sizes
+  say so. It tells you too when the reference looks like the part of the other
+  hand, and when the scan cannot tell, and which pair of points was clicked
+  wrong. Parts saved before open as they were.
 
 - **Axes and directions that say how sure they are.** The axis a region is turned
   about, the direction walls are pulled along and a plane drawn across the view

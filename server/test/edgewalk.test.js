@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chainOf, cornersOf, edgeNet, loopOf, middleOf, runOf } from '../public/studio/edgewalk.js'
 import { takesOf } from '../public/studio/takes.js'
-import { clipped, holds, windowOf } from '../public/studio/windowmaths.js'
+import { clipped, holds, takesSoup, windowOf } from '../public/studio/windowmaths.js'
 
 /** A plate's top: a rectangle 40 × 20 with its corners round, R 5; face 0 the top, 1–4 the sides, 5–8 the corners; and the upright edges between them. */
 function plate({ round = true } = {}) {
@@ -100,4 +100,14 @@ test('a window: to the right whole, to the left touched, and a line clipped to i
   assert.deepEqual(clipped(w, [0, 30], [40, 30]), [0.25, 0.75])
   assert.equal(clipped(w, [0, 10], [40, 10]), null)
   assert.equal(clipped(w, [0, 30], [20, 60]), null)
+})
+
+test('a window over an open surface takes it by its triangles: whole, or where any comes in', () => {
+  const at = (x, y) => [x, y]
+  const small = [12, 22, 0, 18, 22, 0, 12, 30, 0]
+  const [over, beside] = [[0, 0, 0, 100, 0, 0, 0, 100, 0], [31, 20, 0, 60, 20, 0, 60, 40, 0]]
+  const [whole, touch] = [windowOf([10, 40], [30, 20]), windowOf([30, 20], [10, 40])]
+  assert.deepEqual([small, over, beside, [...small, ...beside], []].map((s) => takesSoup(whole, s, at)), [true, false, false, false, false])
+  // The large one holds the window whole: none of its sides comes in.
+  assert.deepEqual([small, over, beside, [...small, ...beside], []].map((s) => takesSoup(touch, s, at)), [true, true, false, true, false])
 })

@@ -173,6 +173,30 @@ A scan is named by the start of its folder's name or a part of it. Results
 go to `testdata/bench-results/revo-*.json`. Each mesh takes a minute or two:
 run it on a quiet machine.
 
+## Real captures in one press, before a merge
+
+`bench/captures.mjs` builds real captures from their raw clouds by the built-in
+route, in one press (`bench/onepress.mjs`, CLEANUP.md K80), and holds each part
+against the figures kept in `bench/captures.json`: the share of the scan within
+tolerance, cover and fit. It ends with 1 where one is 2 points or more worse, or
+made no part. No test does this, as the scans are not in the repository
+(`testdata/revo/`, or where `SCAN2CAD_REVO` says); without it, a capture went
+from 83 % to 22 % and was found by chance.
+
+```
+node bench/captures.mjs
+node bench/captures.mjs f3759c9c 72f3b78a
+node bench/captures.mjs --keep f3759c9c
+```
+
+**Run it before a change to the built-in route, the cleanup or the engine's pin
+is merged**, with the engine to be pinned in `SCANLOCAL_ENGINE_DIR` if it is not
+the checkout's own. It starts an app of its own on scratch folders and on three
+ports from `--port` (8876), and stops it after; it calls no AI model. Each capture
+takes 10 to 40 minutes: name the ones a change can reach. `--keep` writes the new
+figures, for a change meant to move them; say so in its commit. A run that took
+half as long again as the kept one is said, not failed.
+
 ## The alignment's hard cases
 
 `bench/alignhard.mjs` fits the made-up scenes the alignment found hard, their

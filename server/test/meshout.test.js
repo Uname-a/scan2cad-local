@@ -66,4 +66,8 @@ test('an open mesh already huge is not written finer: draft alone is tried', asy
   const r = await go(['fine', 'draft'], { triangles: FINER_TRIANGLES + 1 })
   assert.deepEqual([r.got.resolution, r.written, r.left], ['draft', ['normal', 'draft'], 'draft'])
   assert.match(r.said[0], /open at 300001 triangles: the finer resolutions are not tried/)
+  // Huge only at the next: the finest is some five times that.
+  const next = await go(['draft'], { triangles: FINER_TRIANGLES / 2 })
+  assert.deepEqual([next.got.resolution, next.written], ['draft', ['normal', 'fine', 'draft']])
+  assert.match(next.said[0], /open at 600000 triangles: the finer resolutions are not tried/)
 })

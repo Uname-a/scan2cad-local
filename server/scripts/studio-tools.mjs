@@ -205,6 +205,25 @@ const PATCH = [[22, 14], [42, 14], [42, 30], [22, 30]].map((p) => [...p, 8])
  */
 const TRIED = {
   // Scan
+  'align-on': {
+    on: 'the plate’s own scan as the reference, turned a quarter about Z and 30 mm up: three pairs, then closely',
+    run: async () => {
+      const { positions: P, triangles } = toolScan()
+      const there = ([x, y, z]) => [-y, x, z + 30]
+      const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 's2c-tools-')), 'turned.stl')
+      try {
+        writeStl(file, { positions: Float32Array.from({ length: P.length }, (_, i) => there(P.slice(i - (i % 3), i - (i % 3) + 3))[i % 3]), triangles })
+        await ask(`/api/jobs/${id}/studio/reference/turned.stl?units=mm`, fs.readFileSync(file), 'PUT')
+      } finally {
+        fs.rmSync(path.dirname(file), { recursive: true, force: true })
+      }
+      const pairs = [TOP, [-50, -25, 8], [52, -30, 8]].map((p) => ({ scan: p, reference: there(p) }))
+      const { laid } = await ask(`/api/jobs/${id}/studio/reference`, { lay: { how: 'points', pairs } })
+      const { compared } = await ask(`/api/jobs/${id}/studio/reference`, { compare: 'scan' })
+      return { ok: true, json: { laid, compared } }
+    },
+    said: (j) => (isTrue(j.laid.near > 99, 'all of the scan on it'), near(j.compared.rms, 0, 0.02, 'RMS in mm')),
+  },
   'align-references': { on: 'the ball held every way, two places on the top along Z, one on a side along Y', box: async () => ({ references: [{ element: await fitted('sphere', [-45, 20, 24]), nominal: [-45, 20, 15] }, { point: TOP, nominal: TOP, hold: 'z' }, { point: [-50, -25, 8], nominal: [-50, -25, 8], hold: 'z' }, { point: SIDE, nominal: SIDE, hold: 'y' }] }), said: (j) => near(j.rms, 0, 0.05, 'RMS in mm') },
   'align-frame': { on: 'the ball as the zero point, the plate’s top as Z', box: async () => ({ origin: { element: await fitted('sphere', [-45, 20, 24]) }, z: { element: await fitted('plane', TOP) } }), said: (j) => near(j.applied.translation[0], 45, 0.05, 'move along X in mm') },
   'scan-check': { on: 'the plate’s scan', box: () => ({}), said: (j) => isTrue(j.thickness !== undefined && j.noise !== undefined, 'holes, noise and thickness read') },
@@ -226,6 +245,15 @@ const TRIED = {
   'fit-cylinder': { on: 'the bore', box: () => ({ at: [-10, 22, 4] }), said: (j) => near(j.element.fit.radius, 5, 0.05, 'radius') },
   'fit-cone': { on: 'the cone', box: () => ({ at: [-37.5, -18, 15] }), said: (j) => near(j.element.fit.halfAngle, 19.65, 0.2, 'half angle') },
   'fit-sphere': { on: 'the ball', box: () => ({ at: [-45, 20, 24] }), said: (j) => near(j.element.fit.radius, 9, 0.05, 'radius') },
+  'round-numbers': {
+    on: 'a cylinder, a cone and a ball by their numbers',
+    run: async () => {
+      await must('element_construct', { kind: 'cylinder', method: 'cylinder-coords', params: { d: 10, length: 20, nx: 0, ny: 0, nz: 1, cx: 0, cy: 0, cz: 5 } })
+      await must('element_construct', { kind: 'sphere', method: 'sphere-coords', params: { d: 12, cx: 1, cy: 2, cz: 3 } })
+      return call('element_construct', { kind: 'cone', method: 'cone-coords', params: { d: 10, halfAngle: 15, length: 12, nx: 0, ny: 0, nz: 1, cx: 0, cy: 0, cz: 5 } })
+    },
+    said: (j) => near(j.element.fit.halfAngle, 15, 1e-6, 'half angle'),
+  },
   'fit-slot': { on: 'the slot', box: () => ({ at: [2, -25, 4] }), said: (j) => `${near(j.element.fit.length, 18, 0.05, 'length')}, ${near(j.element.fit.width, 6, 0.05, 'width')}` },
   'fit-circle': { on: 'the bore’s rim', box: () => ({ at: [[-10, 22, 8], [-15, 27, 8], [-20, 22, 8]] }), said: (j) => near(j.element.fit.radius, 5, 0.3, 'radius') },
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
@@ -387,7 +415,13 @@ const TRIED = {
 
   // Surface
   freeform: { on: 'the lump', box: () => ({ at: [-18, 0, 13], planes: [{ point: [-18, 0, 8.3], normal: [0, 0, 1] }] }), said: (j) => isTrue(j.closed && j.valid, 'a closed solid') },
-  'network-auto': { part: 'pebble', on: 'the pebble', box: () => ({}), said: (j) => isTrue(j.patches?.length > 0, `${j.patches?.length} patches`) },
+  // As its box has it (autoform.js): a way, and a count where one is given.
+  'network-auto': { part: 'pebble', on: 'the pebble, evenly in 60 patches', run: () => call('reverse_network_auto', { mode: 'organic', patches: 60, limit: 540 }), said: (j) => isTrue(j.closed && j.complete && j.layout?.patches > 0, `${j.layout?.patches} patches, closed`) },
+  surface: {
+    on: 'the lump, its net turned by 30°',
+    run: () => call('reverse_feature_add', { feature: { kind: 'surface', region: { box: LUMP }, shape: 'freeform', fit: { net: { u: 6, v: 6 }, expandPct: 5, along: [Math.cos(Math.PI / 6), 0.5, 0], normal: [0, 0, 1] } } }),
+    said: (j) => near(j.result.surface.rms, 0, 0.1, 'rms in mm'),
+  },
   'network-draw': { on: 'four curves on the plate’s top', box: () => ({ curves: PATCH.map((p, i) => ({ points: [p, PATCH[(i + 1) % 4]] })), fill: [[32, 22, 8]] }), said: (j) => isTrue(j.patches?.length > 0, `${j.patches?.length} patch`) },
   'network-edit': {
     on: 'the network of four curves',

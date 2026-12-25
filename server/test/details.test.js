@@ -220,11 +220,11 @@ test('the part of the face and the phase go to the thread feature; where it will
 test('surfaces laid out over the scan: kept when they close into a solid, taken off when not', async () => {
   const { surfaceBody } = await import('../src/details.js')
   const removed = []
-  const make = (closed) => {
+  const make = (closed, layout = { cells: 14 }) => {
     let made = false
     return async (name, args) => {
       if (name === 'reverse_body_check') return { json: { bodies: made && closed ? [{ name: 'Body X', closed: true }, { name: 'Surfaces body', closed: true, solids: 1 }] : [{ name: 'Body X', closed: true }] } }
-      if (name === 'reverse_network_auto') return ((made = true), { json: { closed, layout: { cells: 14 } } })
+      if (name === 'reverse_network_auto') return ((made = true), { json: { closed: closed && args.mode === 'organic', layout } })
       if (name === 'reverse_feature_remove') removed.push(args.feature)
       return null
     }
@@ -234,7 +234,13 @@ test('surfaces laid out over the scan: kept when they close into a solid, taken 
   const open = await surfaceBody({ tryCall: make(false), scoreOf })
   assert.equal(open.closed, false)
   assert.match(open.why, /14 cells did not close/)
-  assert.deepEqual(removed, ['Surfaces'])
+  // Over an even net, where the creases leave a gap: patches, not cells.
+  const said = []
+  const even = { even: 'mechanical', patches: 320 }
+  assert.equal((await surfaceBody({ tryCall: make(true, even), scoreOf, log: (m) => said.push(m) })).cells, 320)
+  assert.match(said[0], /in 320 patches, sewn/)
+  assert.match((await surfaceBody({ tryCall: make(false, even), scoreOf })).why, /320 patches did not close/)
+  assert.deepEqual(removed, ['Surfaces', 'Surfaces'])
 })
 
 test('a surface body the engine stopped at its time limit is taken off: the whole scan’s, then the network’s (SR10)', async () => {
@@ -259,6 +265,38 @@ test('a surface body the engine stopped at its time limit is taken off: the whol
   assert.deepEqual(calls.filter(([n]) => n === 'reverse_feature_remove').map(([, a]) => a.feature), ['Surfaces', 'Surfaces'])
   assert.equal(left.size, 0, 'nothing left suppressed in the tree')
   assert.equal(said.filter((m) => /did not build within/.test(m)).length, 2)
+})
+
+test('surfaces are tried well past the route’s reach: a best profile of 22 % does not decide it', async () => {
+  const { surfacesTry } = await import('../src/details.js')
+  const { ROUTE_REACH } = await import('../src/profile.js')
+  assert.deepEqual(surfacesTry(ROUTE_REACH - 0.1), { gain: 0, budgetMs: Infinity })
+  // The Revo capture: 22.2 % by its best profile, 83 by its surfaces.
+  assert.deepEqual(surfacesTry(ROUTE_REACH), { gain: 0, budgetMs: 1080000 })
+  for (const [fits, gain] of [[22.2, 0.55], [48.7, 7.175], [59.9, 9.975]]) assert.ok(Math.abs(surfacesTry(fits).gain - gain) < 1e-9, String(fits))
+  assert.equal(surfacesTry(60), null)
+})
+
+test('surfaces tried beside profiles that fit: every call within what the whole of it has left, and no more begun past it', async () => {
+  const { surfaceBody } = await import('../src/details.js')
+  const run = async (took) => {
+    const calls = []
+    let t = 0
+    const tryCall = async (name, args) => {
+      if (name === 'reverse_freeform_body' || name === 'reverse_network_auto') (calls.push([name, args.limit]), (t += 1000 * took))
+      if (name === 'reverse_section_stack') return { json: { levels: [] } }
+      return null
+    }
+    const said = []
+    const got = await surfaceBody({ tryCall, scoreOf: async () => ({}), at: [0, 0, 5], bounds: { min: [0, 0, 0], max: [10, 10, 10] }, log: (m) => said.push(m), now: () => t, budgetMs: 4 * 60 * 1000 })
+    assert.equal(got.closed, false)
+    return { calls, why: got.why, said }
+  }
+  assert.deepEqual((await run(170)).calls, [['reverse_freeform_body', 180], ['reverse_network_auto', 70]])
+  const out = await run(241)
+  assert.deepEqual(out.calls, [['reverse_freeform_body', 180]])
+  assert.equal(out.why, 'the 4 minutes for it ran out')
+  assert.deepEqual(out.said, ['Surfaces laid out over the scan: the 4 minutes for it ran out; left off'])
 })
 
 test('a slab is given what the slabs have left, never more than a surface body’s limit', async () => {
@@ -333,6 +371,41 @@ test('a freeform body refused whole is made in slabs cut where sections close, a
   const apart = await run({ joins: false })
   assert.deepEqual(apart.removed.slice(0, names.length), names)
   assert.equal(apart.got.closed, false)
+})
+
+test('a whole body that follows the scan loosely is held against the same scan in slabs, and the better of the two stays', async () => {
+  const { surfaceBody } = await import('../src/details.js')
+  const run = async ({ whole, slabs, late = false, several = 0, against }) => {
+    const there = new Set()
+    let t = 0
+    const tryCall = async (name, args) => {
+      if (name === 'reverse_section_stack') return { json: { levels: args.offsets.map((offset) => ({ offset, chains: args.plane === 'XY' ? [{ closed: true }] : [] })) } }
+      if (name === 'scan_query') return { json: { points: [[0, 0, (args.box.min[2] + args.box.max[2]) / 2]] } }
+      if (name === 'reverse_freeform_body') return (there.add(args.name), late && (t += 9 * 60 * 1000), { json: { closed: true, valid: true, faces: args.planes ? 10 : 22 } })
+      if (name === 'reverse_feature_add') return (there.add(args.feature.name), { json: { status: 'ok' } })
+      if (name === 'reverse_feature_remove') return (there.delete(args.feature), { json: {} })
+      return null
+    }
+    const scoreOf = async (name) => (name === 'Surfaces' ? { withinT: whole, rms: 0.2 } : { withinT: slabs, rms: 0.1, ...(several ? { several } : {}) })
+    const got = await surfaceBody({ tryCall, scoreOf, at: [0, 0, 65], bounds: { min: [-5, -5, 0], max: [5, 5, 130] }, now: () => t, budgetMs: 12 * 60 * 1000, against })
+    return { got, there: [...there].sort() }
+  }
+  const pieces = ['Surfaces in slabs', 'Surfaces in slabs 1', 'Surfaces in slabs 2']
+  const better = await run({ whole: 74.7, slabs: 83.4 })
+  assert.deepEqual(better.got, { body: pieces[0], feature: pieces[0], features: pieces, withinT: 83.4, rms: 0.1, cells: 20, slabs: 2 })
+  assert.deepEqual(better.there, pieces, 'the whole one is taken off')
+  const one = { body: 'Surfaces', feature: 'Surfaces', withinT: 74.7, rms: 0.2, cells: 22 }
+  // The slabs no better, out of time, or several solids: the whole one stays, and nothing of theirs.
+  for (const as of [{ slabs: 70 }, { slabs: 83.4, late: true }, { slabs: 83.4, several: 2 }]) {
+    const kept = await run({ whole: 74.7, ...as })
+    assert.deepEqual(kept.got, one, JSON.stringify(as))
+    assert.deepEqual(kept.there, ['Surfaces'], JSON.stringify(as))
+  }
+  // Close enough: no slabs made at all.
+  assert.equal((await run({ whole: 90, slabs: 99 })).got.withinT, 90)
+  // Nor where the whole is not to be kept over the profiles; where it is, they are.
+  assert.equal((await run({ whole: 55, slabs: 70, against: 55.9 })).got.withinT, 55)
+  assert.equal((await run({ whole: 74.7, slabs: 83.4, against: 22.75 })).got.withinT, 83.4)
 })
 
 test('cuts only where every chain of the section closes; no axis with one, no slabs', async () => {

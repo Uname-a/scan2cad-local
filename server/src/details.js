@@ -12,6 +12,7 @@
 // change in the tree; one the kernel will not build is taken off.
 
 import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, putBack, SURFACE_LIMIT_S } from './rounds.js'
+import { ROUTE_REACH } from './profile.js'
 import { wholeAnswer } from './spilled.js'
 import { solidInside } from './holeregions.js'
 import { floorsAlong } from './scanholes.js'
@@ -240,60 +241,114 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
   return made
 }
 
+/** Surfaces are tried beside profiles that fit less of the scan than this, %. */
+const SURFACES_BELOW = 60
+/**
+ * They are kept where they fit more of it by this share of what the profiles fit over the route's reach: 10 points at 60 %.
+ * 72f3b78a's do, 59.4 % against 48.7, and its part of surfaces is the better by every measure (CLEANUP.md K80).
+ */
+const SURFACES_GAIN = 1 / 4
+
+/**
+ * Whether surfaces over the whole scan are worth trying on a part whose profiles fit this much of it, %: { gain, budgetMs },
+ * by how many points they have to fit more of it to be kept, and how long they may take in all; or null. Beyond the
+ * route (profile.js ROUTE_REACH) any more will do and each call's own limit is enough. It was tried there alone, and a
+ * capture whose surfaces fit 83 % was left at a profile's 22.2 % (CLEANUP.md K80). A part of profiles has sizes to
+ * change, and its holes, walls and rounds still to come: there the surfaces have to win by more, the more it fits, so that
+ * no point more or less at an edge decides it (none at 20 %), and they get the time of
+ * one body (its layouts, then its build) and of the slabs together, 18 min: that capture's take 13 on a loaded machine.
+ */
+export function surfacesTry(withinT) {
+  if (withinT < ROUTE_REACH) return { gain: 0, budgetMs: Infinity }
+  return withinT < SURFACES_BELOW ? { gain: SURFACES_GAIN * (withinT - ROUTE_REACH), budgetMs: 2 * SURFACE_LIMIT_S * 1000 + SLAB_TIME_MS } : null
+}
+
+/**
+ * One body over the whole scan that fits less of it than this, %, has the scan tried in slabs beside it, and what fits
+ * better kept: slabs were made only where the whole did not close, and of one capture, which closes or not by how it
+ * lies, the whole fits 74.7 % and its slabs 81.9 % (CLEANUP.md K80). Not where the whole is not to be kept over the
+ * part's profiles: e529f51d's, 35.8 % against 39.6 %, had 14 minutes of slabs come to nothing.
+ */
+const SLABS_BELOW = 90
+
 /**
  * A freeform part's surfaces: Banana Scan's patch network laid out by itself
- * over the whole scan (reverse.network.auto — its creases as crease curves,
- * the regions between cut into cells, a surface fitted to each and sewn).
- * Kept only where the cells close into a solid; else taken off. Returns {
+ * over the whole scan (reverse.network.auto, evenly: a net of four-sided
+ * patches of one size, a surface fitted to each and sewn).
+ * Kept only where they close into a solid; else taken off. Returns {
  * body, feature, withinT, rms, cells } or { closed: false, why }. Each call
- * is given SURFACE_LIMIT_S: past it the engine stops the build and the body
- * is taken off, as one refused.
+ * is given SURFACE_LIMIT_S, and all of them together budgetMs where the part
+ * has profiles to fall back on: past it the engine stops the build and the
+ * body is taken off, as one refused. against: what it has to fit more than, %.
  */
-export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now }) {
+export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now, budgetMs = Infinity, against = -1 }) {
+  const until = now() + budgetMs
+  const limitS = () => Math.max(1, Math.min(SURFACE_LIMIT_S, Math.round((until - now()) / 1000)))
+  const takeOff = async (features) => {
+    for (const feature of features) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+  }
+  let whole = null
   // First by the shape of the whole scan (reverse.freeform.body): where that is closed and has no hole through it, it closes.
   if (at) {
-    const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at, tolerance: T, tries: 2, name, limit: SURFACE_LIMIT_S }, name, { quiet: true })
+    const limit = limitS()
+    const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at, tolerance: T, tries: 2, name, limit }, name, { quiet: true })
     const made = answer?.json
-    if (stopped) log(`Surfaces over the whole scan did not build within ${SURFACE_LIMIT_S} s: left off`)
+    if (stopped) log(`Surfaces over the whole scan did not build within ${limit} s: left off`)
     if (made?.closed && made.valid !== false) {
       const { withinT, rms } = await scoreOf(name, { quiet: true })
       log(`Surfaces fitted over the whole scan in ${made.faces ?? '?'} faces, a closed solid: ${withinT}% of the scan within tolerance`)
-      return { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
-    }
-    if (made) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
-    // Refused whole — a moulded cover's clip windows are holes through it — so in slabs across its length, joined.
-    const slabs = bounds ? await slabBody({ tryCall, bounds, T, name, log, now }) : null
+      whole = { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
+      if (withinT >= SLABS_BELOW || withinT <= against) return whole
+    } else if (made) await takeOff([name])
+    // Refused whole — a moulded cover's clip windows are holes through it — or followed loosely, so in slabs across its
+    // length, joined.
+    const as = whole ? `${name} in slabs` : name
+    const slabs = bounds && now() < until ? await slabBody({ tryCall, bounds, T, name: as, log, now, budgetMs: Math.min(SLAB_TIME_MS, until - now()) }) : null
     if (slabs) {
-      const { withinT, rms, several } = await scoreOf(name, { quiet: true })
+      const { withinT, rms, several } = await scoreOf(as, { quiet: true })
+      const features = [as, ...slabs.names]
       if (several) {
-        for (const feature of [name, ...slabs.names]) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+        await takeOff(features)
         log(`Surfaces in ${slabs.pieces} slabs joined into ${several} solids, not one: left off`)
-        return { closed: false, why: `its slabs joined into ${several} solids` }
+        return whole ?? { closed: false, why: `its slabs joined into ${several} solids` }
       }
       log(`Surfaces fitted in ${slabs.pieces} slabs across ${'XYZ'[slabs.axis]}, joined into a closed solid: ${withinT}% of the scan within tolerance`)
-      return { body: name, feature: name, features: [name, ...slabs.names], withinT, rms, cells: slabs.faces, slabs: slabs.pieces }
+      const better = !whole || withinT > whole.withinT
+      await takeOff(better ? (whole ? [name] : []) : features)
+      return better ? { body: as, feature: as, features, withinT, rms, cells: slabs.faces, slabs: slabs.pieces } : whole
     }
+    if (whole) return whole
   }
-  const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
-  const before = new Set((await bodiesNow()).map((b) => b.name))
-  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, detail: 'none', limit: SURFACE_LIMIT_S }, name, { quiet: true })
-  if (stopped) {
-    const why = `its network did not build within ${SURFACE_LIMIT_S} s`
+  if (now() > until) {
+    const why = `the ${Math.round(budgetMs / 60000)} minutes for it ran out`
     log(`Surfaces laid out over the scan: ${why}; left off`)
     return { closed: false, why }
   }
-  if (!made) return { closed: false, why: `no region of the scan came out a cell, or laying them out alone took over ${SURFACE_LIMIT_S} s` }
+  const limit = limitS()
+  // Evenly over the whole (mode organic): on real scans it closes within the limit, where the edges' own cells left
+  // the part open and the even net that keeps the edges was not done by then.
+  const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
+  const before = new Set((await bodiesNow()).map((b) => b.name))
+  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, mode: 'organic', detail: 'none', limit }, name, { quiet: true })
+  if (stopped) {
+    const why = `its network did not build within ${limit} s`
+    log(`Surfaces laid out over the scan: ${why}; left off`)
+    return { closed: false, why }
+  }
+  if (!made) return { closed: false, why: `no region of the scan came out a cell, or laying them out alone took over ${limit} s` }
   const body = (await bodiesNow()).find((b) => !before.has(b.name) && b.closed && (Number(b.solids) || 1) >= 1)
-  const cells = made.json?.layout?.cells ?? null
+  // Laid out by the creases it has cells; over an even net, where those leave a gap, patches.
+  const { cells = null, patches = null } = made.json?.layout ?? {}
+  const pieces = cells ? `${cells} cells` : patches ? `${patches} patches` : null
   if (made.json?.closed === false || !body) {
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
-    const why = `its ${cells ?? 'few'} cells did not close into a solid`
+    const why = `its ${pieces ?? 'few cells'} did not close into a solid`
     log(`Surfaces laid out over the scan: ${why}; left off`)
     return { closed: false, why }
   }
   const { withinT, rms } = await scoreOf(body.name, { quiet: true })
-  log(`Surfaces laid out over the scan${cells ? ` in ${cells} cells` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance`)
-  return { body: body.name, feature: name, withinT, rms, cells }
+  log(`Surfaces laid out over the scan${pieces ? ` in ${pieces}` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance${made.json?.complete === false ? '; something of the scan is missing from it, or made up' : ''}`)
+  return { body: body.name, feature: name, withinT, rms, cells: cells ?? patches }
 }
 
 /** A slab is halved while refused down to this share of the part's length; the slabs together get this long, ms. */

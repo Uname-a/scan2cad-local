@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { freecadMacro, readTree, scriptPlan } from '../src/cadscript.js'
 import { parameterPlan } from '../src/dimensions.js'
-import { addEdgeFeature, buildRounds, cornerArcs, EDGE_LIMIT_S, radiusLine, readRounds, roundSize, roundWords, roundsRead, runsAlong, sharpen, unsure } from '../src/rounds.js'
+import { addEdgeFeature, buildRounds, cornerArcs, EDGE_LIMIT_S, outlineCorners, radiusLine, readRounds, roundSize, roundWords, roundsRead, runsAlong, sharpen, unsure } from '../src/rounds.js'
 
 const TS = Array.from({ length: 9 }, (_, i) => 0.2 + (0.6 * i) / 8)
 const stations = TS.map((t) => ({ t, at: [0, 0, 0] }))
@@ -174,6 +174,48 @@ test('a corner’s arc is told by the two lines running tangent into it', () => 
   // Half round: a slot's end, no corner; a construction arc; one projected.
   const with2 = (o) => ({ ...SKETCH, entities: SKETCH.entities.map((e) => (e.id === 2 ? { ...e, ...o } : e)) })
   for (const o of [{ sweep: Math.PI }, { construction: true }, { projected: true }]) assert.deepEqual(cornerArcs(with2(o)), [])
+})
+
+/** A closed outline of pieces in a row: [x, y] a line to there, { c, r, start, sweep } an arc; each joined to the next. */
+function outline(from, ...pieces) {
+  let at = from
+  const entities = pieces.map((p, k) => {
+    const id = k + 1
+    const e = Array.isArray(p) ? { id, kind: 'line', a: at, b: p } : { id, kind: 'arc', ...p }
+    at = Array.isArray(p) ? p : [p.c[0] + p.r * Math.cos(p.start + p.sweep), p.c[1] + p.r * Math.sin(p.start + p.sweep)]
+    return e
+  })
+  return { entities, constraints: entities.map((e, k) => ({ id: 100 + k, kind: 'coincident', p: { entity: e.id, at: 'b' }, q: { entity: entities[(k + 1) % entities.length].id, at: 'a' } })) }
+}
+const Q = Math.PI / 2
+
+test('the corners of an outline a noisy scan left: an arc cut short by a sliver, one in two pieces, a bevel, a wall broken in two', async () => {
+  // 40 × 20: a sliver after the first corner's arc, the second's in two pieces, a bevel for the third, the fourth sharp.
+  const short = { c: [38, 2], r: 2, start: -Q, sweep: Q - 0.21 }
+  const noisy = outline([0, 0], [20, 0], [38, 0], short, [40, 2], [40, 18], { c: [38, 18], r: 2, start: 0, sweep: 0.3 }, { c: [38, 18], r: 2, start: 0.3, sweep: Q - 0.3 }, [0.7, 20], [0, 19.3], [0, 0])
+  const c = outlineCorners(noisy)
+  assert.deepEqual(c.map((x) => [x.arc, x.rest ?? [], x.ends.map((e) => `${e.entity}${e.at}`)]), [[3, [2, 4], ['1b', '5a']], [7, [6], ['5b', '8a']], [9, [], ['8b', '10a']]])
+  assert.equal(c[0].r, 2)
+  assert.ok(c[2].r > 0.5 && c[2].r < 1.5, `${c[2].r}`)
+  // An arc that is a fragment of its corner says too much: the corner is as large as it reaches.
+  const fragment = outline([0, 0], [39.5, 0], { c: [39.5, 4], r: 4, start: -Q, sweep: 0.28 }, [40, 20], [0, 20], [0, 0])
+  const [f] = outlineCorners({ ...fragment, entities: fragment.entities.map((e) => (e.id === 3 ? { ...e, a: [40, 0.6] } : e)) })
+  assert.ok(f.arc === 2 && f.r < 1, `${f.r}`)
+  const ops = []
+  await sharpen(async (tool, args) => (ops.push(args), { json: {} }), 'S', c)
+  assert.deepEqual(ops.map((o) => o.remove.pieces), [[3, 2, 4], [7, 6], [9]])
+})
+
+test('an outline as drawn keeps what is no corner: a slot’s ends, a curved wall, a long bevel, a relief in a corner', () => {
+  assert.deepEqual(outlineCorners(outline([0, 0], [20, 0], { c: [20, 5], r: 5, start: -Q, sweep: Math.PI }, [0, 10], { c: [0, 5], r: 5, start: Q, sweep: Math.PI })), [])
+  assert.deepEqual(outlineCorners(outline([0, 0], [20, 0], [20, 7], [17, 10], [0, 10], [0, 0])), [])
+  assert.deepEqual(outlineCorners(outline([0, 0], [18, 0], { c: [20, 0], r: 2, start: Math.PI, sweep: -1.5 * Math.PI }, [20, 20], [0, 20], [0, 0])), [], 'three quarters of a circle')
+  assert.deepEqual(outlineCorners(outline([0, 0], [20, 0], [20, 1.2], [40, 1.2], [40, 20], [0, 20], [0, 0])), [], 'a step of 1.2 mm in a wall')
+  assert.deepEqual(outlineCorners(outline([0, 0], [20, 0], [20, -1.2], [21.4, -1.2], [21.4, 20], [0, 20], [0, 0])), [], 'a lip at a corner')
+  // Round corners as they are, however large.
+  const box = outline([5, 0], [35, 0], { c: [35, 5], r: 5, start: -Q, sweep: Q }, [40, 20], [0, 20], [0, 5], { c: [5, 5], r: 5, start: 2 * Q, sweep: Q })
+  assert.deepEqual(outlineCorners(box).map((x) => [x.arc, x.r]), [[2, 5], [6, 5]])
+  assert.deepEqual([outlineCorners(undefined), outlineCorners({ entities: [{ id: 1, kind: 'circle', c: [0, 0], r: 3 }] }), outlineCorners({ ...box, constraints: box.constraints.slice(1) })], [[], [], []])
 })
 
 test('sharpened each on its own: one the sketch refuses leaves the others', async () => {

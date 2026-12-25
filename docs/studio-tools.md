@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan a37e1fa (ScanRuler 0.15.11). Run of 2026-12-25: every answer
-as on `7d8cde7`, to the last digit shown. *Move onto the scan* and
-*Untrim a face* were run that day on `1aa1b48`.
+Engine: Banana Scan 0d14595 (ScanRuler 0.15.11). Run of 2026-12-25: every answer
+as on `a37e1fa`, to the last digit shown. The table joins runs made on two branches that
+day; it has not been run whole since they were joined.
 
-Eighty-one of the ribbon's tools were each run once to an OK on a made-up part,
+Eighty-four of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. The other 31 are not
+stand here with the reason; in this run there is none. The other 30 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
 regions, and what is made from them. They work in the page, or put several of the engine's tools together.
 
@@ -35,6 +35,7 @@ Both are made in `server/bench/toolpart.js`.
 
 | Tab | Tool | Engine tool or kind | Tried on | Answer |
 |---|---|---|---|---|
+| Scan | On a CAD part or scan | the page’s own | the plate’s own scan as the reference, turned a quarter about Z and 30 mm up: three pairs, then closely | RMS in mm 0 |
 | Scan | On reference points | `align_references` | the ball held every way, two places on the top along Z, one on a side along Y | RMS in mm 0 |
 | Scan | Zero, Z and X by hand | `align_frame` | the ball as the zero point, the plate’s top as Z | move along X in mm 44.999 |
 | Scan | Check the scan | `scan_qa` | the plate’s scan | holes, noise and thickness read |
@@ -58,6 +59,7 @@ Both are made in `server/bench/toolpart.js`.
 | Reference | Fit a circle | `element_fit` | the bore’s rim | radius 5.2 |
 | Reference | Line | `element_construct` | two fitted points | Line 1 |
 | Reference | Point | `element_fit` | the plate’s top | Point 1 |
+| Reference | Round by numbers | the page’s own (`element_construct`) | a cylinder, a cone and a ball by their numbers | half angle 15 |
 | Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
 | Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
 | Reference | Curve | the page’s own | the middle of the bent bar, from two clicks | tube’s size 5.993, length 56.208 |
@@ -104,7 +106,8 @@ Both are made in `server/bench/toolpart.js`.
 | Modify | Cut by a plane | kind `cutPlane` | the plate, at 4 mm | volume in mm³ 33285.841 |
 | Modify | Trim | kind `trim` | six fitted planes: the plate’s faces | volume in mm³ 67199.244 |
 | Surface | Freeform body | `reverse_freeform_body` | the lump | a closed solid |
-| Surface | Patch network | `reverse_network_auto` | the pebble | 6 patches |
+| Surface | Automatic surface | the page’s own (`reverse_network_auto`) | the pebble, evenly in 60 patches | 46 patches, closed |
+| Surface | Fit a surface | the page’s own (kind `surface`) | the lump, its net turned by 30° | rms in mm 0.022 |
 | Surface | Patch network by numbers | `reverse_network_create` | four curves on the plate’s top | 1 patch |
 | Surface | Edit a patch network | `reverse_network_edit` | the network of four curves | a corner moved |
 | Surface | Surface in a box | kind `surface` | the lump | rms in mm 0.017 |
@@ -123,8 +126,7 @@ Both are made in `server/bench/toolpart.js`.
 | Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
 | Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
 
-75 of 75 answered, on Banana Scan 0.15.11. Thin wall, Rib, and the ways of Round and
-Shell were run on 25 December on Banana Scan `1aa1b48`: 9 of 9, each volume as by hand.
+80 of 80 answered, on Banana Scan 0.15.11.
 
 "Tried on" says what the tool was given; what it needed first (a sketch, a
 second body, a surface) was made for it.
@@ -190,6 +192,47 @@ four holes: to a hole's centre and 45° round, by Quick, by symmetry, taken back
 done again, the part going along each time. *On a CAD part or scan* laid the scan on
 a STEP of that plate with the part going along, then *Align the scan* took all
 three along.
+
+*On a CAD part or scan* (X9) was tried in the window after the engine came to hold
+the reference. The M12's scan, turned by 50° and moved by 86 mm, was laid on its STEP by three
+pairs clicked in the view, 0.022 mm at the most from the best fit; by three faces, 0.002 mm.
+On the fridge bracket's scan with a block modelled, its CAD part as a mesh in
+inches: the box asked for the unit, the reference moved to the scan and the scan to
+the reference came to the same to 0.0001 mm, *On reference points* and *Quick* took the three along,
+*Take it away* and Undo brought it back, and it was there when the part was kept and
+opened again. A reference kept the old way, one with a part and one in a session left unsaved, stood
+where it had, its faces still there to be picked. Cancel left nothing behind, while a file was read or the scan was being
+laid too. With one of three pairs clicked 30 mm off the scan still came to lie within 0.01 mm of the best fit,
+and the box says which pair it was; begun with every pair pulled 20 to 29 mm apart by the wrong one it lay wrong, and the box
+says that less than half of what is near lies within the tolerance. On the M12 a mesh in metres, one a third of the part, one side of it as an open shell, one with
+two more bodies beside it and a 3MF in inches were each laid where they belong; one forty times too large was laid
+wrong with "only 18 % lies near", one of the wrong part or a thousand times too small was refused.
+
+Whose fit is used where was settled on eight parts (four made ones, the M12 and the fridge bracket on their CAD parts,
+the fridge bracket's scan and a fulcrum's on themselves), with 0.02 mm of noise, each whole, seen in a third, from one side,
+changed in part and with clamps left on:
+
+| Laid | Right, of 40 | Wrong and nothing said | Off the true place, mm: median, most | Time, median |
+|---|---|---|---|---|
+| By the engine alone (`mode: "auto"`) | 29 | 2 | 0.002, 0.97 | 7 s |
+| By the app alone, as before | 38 | 1 | 0.004, 0.13 | 17 s |
+| Which way round by the app, closely by the engine | 39 | 0 | 0.003, 0.14 | 16 s |
+| The same again, with the app's rough search of 25 December | 40 | 0 | 0.003, 0.14 | 12 s |
+| From four pairs a millimetre out, by the engine | 40 | 0 | 0.002, 0.14 | 0.9 s |
+| From the same pairs, by the app, as before | 39 | 0 | 0.004, 0.13 | 4 s |
+
+"Nothing said" is a wrong place with neither a second way round told nor little of the
+scan on the reference. The one wrong of the third row is a bracket with a part of it changed: 40 % of it lay
+near, and the box asks then whether it is the same part; it was right in the second run. The most is the fridge
+bracket's own scan, a third of which lies 0.13 mm from where the whole does, by either fit. A scan in the
+wrong unit was refused eight times of eight; the engine alone lays it somewhere.
+
+The hand of the part is read place by place: how many lie within the tolerance in the mirror image alone,
+and how many as the scan lies alone. Of eight parts laid on their mirror image, two are
+their own mirror image and five are told. The eighth is the fridge bracket: its two hands differ by
+less than 0.25 mm in a few percent of its places, and one place in twenty of its scan lies as far off its CAD part. The
+points cannot tell it, laid right or wrong, so the box says for that part, either way round, that
+the scan alone does not tell which hand it is. None of the parts laid right was called the other hand.
 
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one
@@ -275,10 +318,9 @@ a hole in the scan of its floor.
   results. A variant built before the part was changed is of the part as it was.
 - **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
-- **Patch network**: quick on the pebble. On the whole scan of the plate it ran
-  for more than five minutes. Its limit counts laying out the scan too since
-  `365280f` (tried: 5 s on the bracket's 122,593 triangles, refused after 5.0 s
-  with nothing changed). Give it a small scan, or use Freeform body on a part of
-  a large one.
+- **Automatic surface** (*Patch network* until 25 December): quick on the pebble, minutes
+  on a part. It says how long before it starts, counts as it runs, and gives up after nine
+  minutes with nothing changed. Take fewer patches, or make a large scan smaller first.
+- **Fit a surface**: an edge is held to a face of a body that is there; model the wall first.
 - **Fit a cylinder** on a threaded post needs a least and a greatest radius
   (under More).

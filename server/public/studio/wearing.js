@@ -96,7 +96,7 @@ export function read(doc) {
 
 /**
  * What the drawing is told of a view (wear.js): part, null where hidden, else its bodies by their looks, [{ faces: numbers, or null
- * for all; as, colour, see }]; scan, null where hidden; elements and sketches, those shown, each with its style.
+ * for all; as, colour, see }]; open, its open surfaces shown, { ids, look, style }; scan, null where hidden; elements and sketches, those shown, each with its style.
  * bodies: [{ id }]; faces(): a body's face numbers by its id; there: how many faces there are.
  */
 export function described({ shown, look }, { bodies, faces, there, elements, sketches }) {
@@ -123,6 +123,8 @@ export function described({ shown, look }, { bodies, faces, there, elements, ske
     part,
     scan: shown.scan || look === 'scan' ? { as: 'points', colour: null, see: 1, whole: look === 'scan' || !shown.part, ...style.scan } : null,
     styled: { part: Boolean(part?.some((g) => g.as !== 'edges' || g.colour || g.see < 1)), scan: Boolean(style.scan) },
+    // Its open surfaces, no part of its faces (sheets.js).
+    open: { ids: shown.part && look !== 'scan' ? seen.filter((b) => b.solid === false && b.visible !== false).map((b) => b.id) : [], look, style: style.body },
     elements: (shown.elements ? elements.filter((e) => !shown.hiddenElements.has(e.id)) : []).map((e) => dressed(e, style.element)),
     sketches: sketches.filter((f) => f && shown.sketches.has(f.id)).map((f) => dressed(f, style.sketch)),
   }

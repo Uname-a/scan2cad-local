@@ -15,7 +15,8 @@
 // it fits the scan clearly better than every profile (pipeline.js).
 
 import { draftFeature, MAX_DEG, MIN_DEG } from './walldraft.js'
-import { buildRounds, readRounds } from './rounds.js'
+import { drawOutline, leaningParameters, regionOf } from './leaningsolid.js'
+import { buildRounds, outlineCorners, readRounds, sharpen } from './rounds.js'
 
 const AXES = ['x', 'y', 'z']
 const ACROSS = ['yz', 'xz', 'xy']
@@ -368,6 +369,14 @@ const ROOF_IN = 0.12
 const ROOF_DEG = 40
 const ROOF_FLAT = 0.5
 const COS_FLAT = Math.cos((0.7 * Math.PI) / 180)
+/**
+ * A round of the outside no larger than the wall and this, mm, goes on after the hollow is made: moved in by the wall it
+ * has no radius left, and the engine's shell, its hollow then cornered where the outside is round, ran for minutes and
+ * did not build (a made cap of R1 under a 2 mm wall).
+ */
+const PAST_WALL = 0.25
+/** How far off the middle of the walls its outline is cut again, a share of their height. */
+const OTHER_CUT = 0.2
 /** A cover's outline fills this much of the box round it. */
 const FILLED = 0.4
 
@@ -398,13 +407,19 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   const rim = open < 0 ? ends[i].lo : ends[i].hi
   const roofFaces = faces.filter((f) => f.kind === 'plane' && f.normal[i] * up > Math.cos((ROOF_DEG * Math.PI) / 180) && (open < 0 ? f.box.min[i] > inner[0].box.min[i] + wall : f.box.max[i] < inner[0].box.max[i] - wall))
   const level = median(outer.map((f) => (f.box.min[i] + f.box.max[i]) / 2))
-  const sec = (await tryCall('section_cut', { across: ACROSS[i], offset: round(level), name: 'Shell outline' }, { quiet: true }))?.json?.section
-  if (!sec?.id) return null
+  // Cut at the middle of its walls; a little lower and higher where a noisy scan leaves the fit untidy (leaningsolid.js).
+  const tall = median(outer.map((f) => f.box.max[i] - f.box.min[i]))
+  const cut = (at, called) => async () => {
+    const sec = (await tryCall('section_cut', { across: ACROSS[i], offset: round(at), name: called }, { quiet: true }))?.json?.section
+    return sec?.id ? { section: sec.id, chains: 'largest' } : null
+  }
   const sketch = 'Sketch shell'
-  const listed = await fitProfile(sketch, sec.id, { chains: 'largest', quiet: true })
+  const listed = await drawOutline({ tryCall, fitProfile, sketch, cuts: [cut(level, 'Shell outline'), cut(level - OTHER_CUT * tall, 'Shell outline 2'), cut(level + OTHER_CUT * tall, 'Shell outline 3')] })
   if (!listed) return null
   made.push(sketch)
   if (!listed.regions?.length || !listed.frame) return undo()
+  // Its corners rounded by no more than the wall are drawn sharp, and rounded once it is hollow.
+  await sharpen(tryCall, sketch, outlineCorners(listed.sketch).filter((c) => c.r <= wall + PAST_WALL))
   const top = roofFaces.length ? (open < 0 ? Math.max(...roofFaces.map((f) => f.box.max[i]), ends[i].hi) : Math.min(...roofFaces.map((f) => f.box.min[i]), ends[i].lo)) : open < 0 ? ends[i].hi : ends[i].lo
   // A roof all at one level is the end of the extrusion; else the scan's face cuts it off, from a little past it.
   const [largest] = [...roofFaces].sort((p, q) => q.area - p.area)
@@ -414,7 +429,7 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   const sg = Math.sign(listed.frame.normal[i]) || 1
   const extent = { kind: 'distance', from: round((rim - o) * sg), to: round((end - o) * sg) }
   if (extent.from > extent.to) [extent.from, extent.to] = [extent.to, extent.from]
-  if (!(await add({ kind: 'extrude', name, sketchId: sketch, regions: 'all', extent, op: 'new' }, 'outside'))) return undo()
+  if (!(await add({ kind: 'extrude', name, sketchId: sketch, regions: await regionOf(tryCall, sketch, listed), extent, op: 'new' }, 'outside'))) return undo()
   // The whole outline, not a run of it: a wall the scan leaves open closes round its own two skins.
   const box = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { minArea: 1e9 } }, { quiet: true }))?.json?.bodies?.[0]
   const filled = box ? box.volume / (Math.abs(end - rim) * [m, n].reduce((a, k) => a * (ends[k].hi - ends[k].lo), 1)) : 0
@@ -428,7 +443,7 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
     const walls = fs.filter((f) => Math.abs(f.normal?.[i]) < 0.02)
     // A round outline has no flat wall: its round ones leaned.
     if (!walls.length) walls.push(...round_)
-    if (walls.length) await add({ ...draftFeature({ body: name, i, at: level, turn: 1, groups: [{ faces: walls, deg: leanDeg }] }), name: 'Shell draft' }, 'draft')
+    if (walls.length) await add({ ...draftFeature({ body: name, i, at: o, turn: 1, groups: [{ faces: walls, deg: leanDeg }] }), name: 'Shell draft' }, 'draft')
   }
   let roof = 'flat'
   if (!flat) {
@@ -446,7 +461,8 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   const atRim = (p) => Math.abs(p[i] - rim) < 0.2
   const found = await readRounds({ tryCall, body: name, skip: atRim })
   const of = (list) => list.filter((e) => !atRim(e.mid))
-  const rounds = await buildRounds({ tryCall, body: name, running: of(found.running), one: of(found.one), taken: new Set(made), log })
+  const larger = (e) => Math.min(...[e.radius].flat()) > wall + PAST_WALL
+  const rounds = await buildRounds({ tryCall, body: name, running: of(found.running).filter(larger), one: of(found.one).filter(larger), taken: new Set(made), log })
   made.push(...rounds.map((r) => r.feature))
   // The ribs, drawn past the walls and cut off in the middle of them, and put in once it is hollow. (Cut off at the
   // outside itself they would split its faces where they end.)
@@ -510,6 +526,9 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   }
   const under = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane', between: [unit(i, open)], withinDeg: 1 } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []).find((f) => Math.abs(f.centroid[i] - rim) < 0.05)
   if (!under || !(await add({ kind: 'shell', name: 'Shell', body: name, faces: [under.fingerprint ?? under.index], thickness: round(wall, 100) }, 'inside'))) return undo()
+  const small = await buildRounds({ tryCall, body: name, running: of(found.running).filter((e) => !larger(e)), one: of(found.one).filter((e) => !larger(e)), taken: new Set(made), log })
+  made.push(...small.map((r) => r.feature))
+  rounds.push(...small)
   // An edge of the outside rounded by no more than the wall comes out sharp inside, where a moulding seldom is: the
   // inside's own rounds are read off the scan along the edges the hollow left, before the ribs run into them.
   const sharpIn = await readRounds({ tryCall, body: name, where: { madeBy: 'Shell' }, skip: atRim })
@@ -534,11 +553,28 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
     made.push(...foot.map((r) => r.feature))
     rounds.push(...foot)
   }
-  return { body: name, features: made, sketch, roof, rounds, ribs: shell.ribs.length, bosses: (shell.bosses ?? []).length, wall: round(wall, 100) }
+  return {
+    body: name,
+    features: made,
+    sketch,
+    roof,
+    rounds,
+    ribs: shell.ribs.length,
+    bosses: (shell.bosses ?? []).length,
+    wall: round(wall, 100),
+    // As leaningsolid.js has an outline: its outside, from the rim to a flat roof, for its numbers (shellParameters).
+    ...(flat ? { roofAt: end, outside: { feature: name, lo: Math.min(rim, end), hi: Math.max(rim, end), o, sg, past: [0, 0], drafts: made.includes('Shell draft') ? [{ feature: 'Shell draft', deg: [leanDeg] }] : [] } } : {}),
+  }
 }
 
-/** The numbers of a shell to change on the results page: its wall (dimensions.js). */
-export const shellParameters = (made) => ({
-  parameters: [{ name: 'wall', expression: String(made.wall), comment: 'The wall of the moulded part, read off the scan between its inside and its outside' }],
-  updates: [{ feature: 'Shell', set: { exprs: { thickness: 'wall' } } }],
-})
+/**
+ * The numbers of a shell to change on the results page: its wall (dimensions.js); under a flat roof with no ribs or bosses
+ * reaching up to it, its two levels and its draft too, and those of what stands on the roof (leaningsolid.js: standing).
+ */
+export const shellParameters = (made, i = 2, standing = null) => {
+  const more = made.outside && !made.ribs && !made.bosses ? leaningParameters({ i, items: [made.outside, ...(standing?.items ?? [])] }) : { parameters: [], updates: [] }
+  return {
+    parameters: [{ name: 'wall', expression: String(made.wall), comment: 'The wall of the moulded part, read off the scan between its inside and its outside' }, ...more.parameters],
+    updates: [{ feature: 'Shell', set: { exprs: { thickness: 'wall' } } }, ...more.updates],
+  }
+}

@@ -161,7 +161,7 @@ function draw() {
   const own = regionRows(row, (id) => p?.type === 'region' && p.ids.includes(id))
   const readings = pinGroup(row)
   if (own.more) own.rows.push(make('li', { class: 'st-none dim small', text: t('and {n} smaller', { n: num(own.more) }) }))
-  const reference = referenceRow(row, () => openCommand('align-on'))
+  const reference = referenceRow(row, (preset) => openCommand('align-on', preset))
   box.replaceChildren(
     row({ key: 'scan', name: t('Scan'), icon: 'scan', shown: see.scan, tick: (yes) => setShown({ scan: yes }), note: s.scan?.triangles ? t('{n} triangles', { n: num(s.scan.triangles) }) : '', title: s.scan?.fileName ?? '', menu: scanMenu }),
     ...(reference ? [reference] : []),

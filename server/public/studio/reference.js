@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A CAD part, or another scan, as a reference in Studio's window (PARITY.md X9;
-// server studioref.js): fetched, drawn beside the part and the scan in a colour
+// server studiobeside.js): the
+// engine holds it beside the part, the state says where it stands. Fetched, drawn beside the part and the scan in a colour
 // of its own, clicked on for the tool that lays the scan on it
 // (referenceform.js), and its row in Objects. No tool of the part takes it.
 
@@ -8,19 +9,19 @@ import * as THREE from 'three'
 import { num } from '../format.js'
 import { outline, parseFaces } from '../facemesh.js'
 import { t } from '../i18n.js'
-import { len, unitWord } from '../lengths.js'
+import { len, saySizes, unitWord } from '../lengths.js'
 import { pickMesh } from '../mesh/meshpick.js'
 import { buildTree, firstMet } from '../mesh/meshtree.js'
-import { ask, fail } from '../ui.js'
+import { fail } from '../ui.js'
 import { api, bytes, jobId } from './api.js'
 import { back, columns, placed, pointed } from './rigid.js'
-import { emit, on, session } from './session.js'
+import { emit, ofReference, on, session } from './session.js'
 import { popMenu } from './shell-ui.js'
 import { viewer } from './view.js'
 
 /** A quiet violet: none of the part's face colours, nor the scan's. */
 const TINT = '#8d7cc4'
-/** note: what the service keeps of it (studioref.js referenceIn), or null; read: its faces (facemesh.js); shown: its tick. */
+/** note: the state's reference (studiobeside.js besideTold), or null; read: its faces (facemesh.js); shown: its tick. */
 const now = { note: null, read: null, soup: null, tree: null, shown: true, seen: true, see: 0.45 }
 let group = null
 let lit = null
@@ -29,48 +30,41 @@ let coming = 0
 export const referenceNow = () => now.note
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
-/** What the service has of it, taken in; its triangles fetched where they are another's. */
+/** What the state has of it, taken in; its triangles fetched where they are another's. */
 async function take(note) {
-  const mine = ++coming
-  if (note?.seq !== now.note?.seq || !note) {
+  const was = now.note
+  if (JSON.stringify(note) === JSON.stringify(was) && (group || !note)) return
+  now.note = note
+  if (note?.seq !== was?.seq) {
     now.read = null
     clear()
   }
-  now.note = note
   if (note && !now.read) {
-    const got = await bytes('studio/reference/faces')
-    if (mine !== coming || !got) return
+    const mine = ++coming
+    const got = await bytes(`studio/reference/faces?seq=${note.seq}`)
+    if (mine !== coming || now.note?.seq !== note.seq || !got) return
     now.read = parseFaces(got)
-    build()
   }
+  if (now.read && !group) build()
   lay()
   emit('reference')
 }
-/** Counts what is asked: an answer to a question before the last says how it stood before. */
-let asked = 0
-/** The scan's pose it was last asked about. */
-let scanThen = null
-const scanPose = () => JSON.stringify(session.state?.scan?.pose ?? null)
-export const refresh = async () => {
-  const mine = ++asked
-  scanThen = scanPose()
-  const { reference } = await api('studio/reference')
-  if (mine === asked) await take(reference)
-}
+/** What server studio.js changeReference takes, one step of undo; its answer. */
 export const change = async (body) => {
-  const mine = ++asked
-  const got = await api('studio/reference', { body })
-  if ('reference' in got && mine === asked) await take(got.reference)
+  const got = await ofReference(() => api('studio/reference', { body }))
+  await take(session.state?.reference ?? null)
   return got
 }
-/** A file sent as the reference, in place of the one there is. */
-export async function sendReference(file) {
-  asked++
-  const res = await fetch(`/api/jobs/${jobId}/studio/reference/${encodeURIComponent(file.name)}`, { method: 'PUT', body: file })
-  const body = await res.json().catch(() => null)
-  if (!res.ok) throw new Error(body?.error ?? res.statusText)
-  Object.assign(now, { shown: true })
-  await take(body.reference)
+/** A file sent as the reference, in place of the one there is; units: a mesh's. */
+export async function sendReference(file, units = 'mm') {
+  await ofReference(async () => {
+    const res = await fetch(`/api/jobs/${jobId}/studio/reference/${encodeURIComponent(file.name)}?units=${units}`, { method: 'PUT', body: file })
+    const body = await res.json().catch(() => null)
+    if (!res.ok) throw Object.assign(new Error(saySizes(body?.error) || res.statusText), { code: body?.code ?? null })
+    return body
+  })
+  now.shown = true
+  await take(session.state?.reference ?? null)
 }
 
 // ---- drawn
@@ -171,25 +165,24 @@ export function rimOf(face) {
 
 // ---- its row in Objects
 
-/** row: objects.js; openForm(): the box that lays the scan on it. */
+/** row: objects.js; openForm(preset): the box that lays the scan on it. */
 export function referenceRow(row, openForm) {
   const n = now.note
   if (!n) return null
   const menu = (at) =>
     popMenu(at, [
-      { label: t('Lay the scan on it'), icon: 'axes', run: openForm, off: session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null },
+      { label: t('Lay the scan on it'), icon: 'axes', run: () => openForm(), off: session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null },
+      { label: t('Compare with it'), icon: 'check', run: () => openForm({ compare: true }), off: session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null },
       { label: now.see < 1 ? t('Whole') : t('See-through'), icon: 'eye', run: () => ((now.see = now.see < 1 ? 1 : 0.45), lay()) },
-      ...(n.pose ? [{ label: t('Back where its file has it'), icon: 'undo', run: () => change({ pose: null }).catch(fail) }] : []),
+      ...(n.pose ? [{ label: t('Back where its file has it'), icon: 'undo', run: () => change({ home: true }).catch(fail) }] : []),
       { label: t('Take it away'), icon: 'delete', danger: true, run: () => takeAway().catch(fail) },
     ], { label: n.name })
   return row({ key: 'ref', name: n.name, icon: 'importStep', shown: now.shown, tick: setReferenceShown, note: n.faces > 1 ? t('{n} faces', { n: num(n.faces) }) : t('{n} triangles', { n: num(n.triangles) }), title: `${t('The reference: nothing of it is part of what you build')}\n${n.size.map((v) => len(v, 2)).join(' × ')} ${unitWord()}`, menu })
 }
 export async function takeAway() {
-  if (await ask(t('Take the reference {name} away? The part and the scan stay as they are.', { name: now.note.name }), { ok: t('Take it away'), danger: true })) await change({ remove: true })
+  await change({ remove: true })
 }
 
 export function initReference() {
-  on('opened', () => refresh().catch(fail))
-  // Aligned again, or that undone: one the scan was laid on goes along (server studioref.js standsWith).
-  on('state', () => now.note && scanPose() !== scanThen && refresh().catch(fail))
+  on('state', () => take(session.state?.reference ?? null).catch(fail))
 }

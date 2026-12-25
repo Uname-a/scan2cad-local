@@ -24,6 +24,7 @@ import { brushForm, meshForm, MESH_FORMS } from './meshform.js'
 import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
+import { roundForm } from './roundform.js'
 import { folded } from './plaintext.js'
 import { variantsForm } from './variantsform.js'
 import { pickTaken, schemaForm } from './form.js'
@@ -58,6 +59,7 @@ import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
+import { autoForm } from './autoform.js'
 import { toolButton } from './ribbonfold.js'
 import { copyForm } from './copyform.js'
 import { refitForm } from './refitform.js'
@@ -103,13 +105,15 @@ const OWN = {
   'mesh-brush': { form: brushForm, ok: mark('Done'), wait: mark('Nothing is painted yet'), then: (r) => (told(r), refreshShape()) },
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  round: { form: roundForm, ok: mark('OK'), wait: mark('Give its numbers first'), then: () => {} },
   network: { form: networkForm, ok: mark('Keep'), wait: mark('No region is closed yet'), then: (r) => joinSteps(r.from, session.state.steps) },
+  auto: { form: autoForm, ok: mark('Keep'), wait: mark('Nothing is laid out yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   close: { form: closeForm, ok: mark('Keep'), wait: mark('Nothing is cut yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   fill: { form: fillForm, ok: mark('Keep'), wait: mark('Click an open edge first'), then: (r) => joinSteps(r.from, session.state.steps) },
   side: { form: sideForm, ok: mark('OK'), wait: mark('Choose the pieces to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
-  reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
+  reference: { form: referenceForm, ok: mark('OK'), wait: mark('Choose a file first'), then: (r) => (joinSteps(r.from, session.state.steps), refreshShape()) },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
   'refit-body': { form: refitForm, ok: mark('Keep'), wait: mark('Move it first'), then: (r) => joinSteps(r.from, session.state.steps) },
   curve: { form: curveForm, ok: mark('Keep'), wait: mark('There is no curve yet'), then: () => refreshShape() },
@@ -194,11 +198,19 @@ export async function editFeature(id) {
     const full = await featureFull(id).catch(() => null)
     if (full?.source) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'curve', entry: { ...commandOf('curve'), ok: mark('OK') } }, { editing: full })
   }
+  // A network laid out by itself has no curves to change: read again, and laid out anew.
+  if (row.kind === 'network') {
+    const full = await featureFull(id).catch(() => null)
+    const laid = full?.region?.laid
+    if (laid) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'network', entry: { ...commandOf('network-auto'), ok: mark('OK') } }, { feature: id, name: row.name, way: laid.even, patches: laid.patches })
+  }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   // An extrude along a line is Thin wall's; that is known once it is read whole.
   const thin = row.kind === 'extrude' && Boolean((await featureFull(id).catch(() => null))?.thin)
   const like = thin ? commandOf('thin-wall') : COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off, anew: like.prepare }, kind: row.kind, editing: id })
+  // Its edges are clicked in the box that fits one: here they are fields.
+  const tip = row.kind === 'surface' ? t('Its net, how it is turned and the edges held to the faces beside them are changed here in their fields: an edge under Sides, by its number and the face it is held to. To drag and click them in the view, delete this surface and lay it anew with Fit a surface.') : ''
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip, icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off, anew: like.prepare }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */
@@ -571,8 +583,11 @@ function focusForm() {
 /** One line under the form; bad: something is wrong. */
 function say(text, { bad = false, warn = false } = {}) {
   if (!box) return
-  box.el.said.replaceChildren(...(text ? longText(text) : []))
-  box.el.said.className = `tb-say${bad ? ' bad' : warn ? ' warn' : ''}`
+  const { said } = box.el
+  said.replaceChildren(...(text ? longText(text) : []))
+  said.className = `tb-say${bad ? ' bad' : warn ? ' warn' : ''}`
+  // Under a long form it would be out of sight: brought up once the form has settled.
+  if (text && bad) requestAnimationFrame(() => said.scrollIntoView({ block: 'nearest' }))
 }
 /** What is wrong, by the fields it names; what names none under the form. */
 function complain(problems, { onIt = false } = {}) {

@@ -79,7 +79,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     scene,
     css,
     nearer: (m) => nearer(m),
-    own: () => ({ part, scan, dev, surface, shows, look, analysed: over.length > 0, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
+    own: () => ({ part, scan, dev, surface, shows, look, analysed: over.length > 0, open: dressOpen, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
     coloured() {
       if (!part.coloured) {
         buildColoured()
@@ -94,6 +94,14 @@ export function createStage(el, { cubeHost = null } = {}) {
 
   // Who lays something over the view, told of every drawing of it (handle.js).
   const drawnToo = new Set()
+  /** What others draw in the scene that the cutaway cuts too (sheets.js). */
+  const clipped = new Set()
+  /** Its open surfaces dressed as another view has them, null: as the chosen one (sheets.js); their rims with them. */
+  let openAs = null
+  const dressOpen = (other) => {
+    openAs?.(other)
+    for (const l of rimGroup.children) l.visible = !other || other.ids.includes(l.userData.body)
+  }
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
@@ -484,6 +492,11 @@ export function createStage(el, { cubeHost = null } = {}) {
       const tube = new THREE.CylinderGeometry(f.radius, f.radius, l, 48, 1, true)
       o.add(new THREE.Mesh(tube, skin()), new THREE.LineSegments(new THREE.EdgesGeometry(tube, 30), pen()), axis(l))
       turned(f.axis)
+    } else if (f.kind === 'cone' && f.radius > 0 && f.halfAngle > 0 && f.length > 0) {
+      const rise = (Math.tan(THREE.MathUtils.degToRad(f.halfAngle)) * f.length) / 2
+      const horn = new THREE.CylinderGeometry(f.radius + rise, Math.max(0, f.radius - rise), f.length, 48, 1, true)
+      o.add(new THREE.Mesh(horn, skin()), new THREE.LineSegments(new THREE.EdgesGeometry(horn, 30), pen()), axis(f.length))
+      turned(f.axis)
     } else if (f.kind === 'sphere') o.add(new THREE.Mesh(new THREE.SphereGeometry(f.radius, 32, 20), skin()))
     else if (f.kind === 'circle') {
       const ring = Array.from({ length: 96 }, (_, i) => new THREE.Vector3(f.radius * Math.cos((i / 48) * Math.PI), 0, f.radius * Math.sin((i / 48) * Math.PI)))
@@ -503,7 +516,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       const [x, z] = [V(f.dir).normalize(), V(f.axis).normalize()]
       o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z))
     } else {
-      // A line; and a cone or a torus, marked where it stands along its axis.
+      // A line; and a torus, marked where it stands along its axis.
       const l = f.length || size / 3
       o.add(axis(l), rod(new THREE.CylinderGeometry(size / 150, size / 150, 1.2 * l, 8)))
       if (f.kind !== 'line') o.add(new THREE.Mesh(new THREE.SphereGeometry(size / 60, 16, 12), skin()))
@@ -552,11 +565,11 @@ export function createStage(el, { cubeHost = null } = {}) {
   /** The open edges of surfaces (rims.js), each met by its place in the list. */
   function setRims(list) {
     empty(rimGroup)
-    list.forEach(({ ends }, i) => {
+    list.forEach(({ ends, body }, i) => {
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.Float32BufferAttribute(ends, 3))
       const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--bad') }))
-      l.userData = { sketch: i, ends }
+      l.userData = { sketch: i, ends, body }
       rimGroup.add(l)
     })
     draw()
@@ -659,7 +672,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...wear.cut(), ...litGroup.children.filter((o) => !o.userData.whole)]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...clipped, ...wear.cut(), ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -1065,6 +1078,10 @@ export function createStage(el, { cubeHost = null } = {}) {
     /** fn after every drawing of the view. */
     whenDrawn: (fn) => drawnToo.add(fn),
     rayAt,
+    clipped,
+    setOpenAs: (fn) => (openAs = fn),
+    /** Whether the cutaway leaves a place standing. */
+    uncut: (p) => !isCut(V(p)),
     /** From a place in the scan's axes to the screen, sixteen numbers a column after a column; lies: where the scan lies in the part's, the same way, or null. */
     onScreen(lies) {
       camera.updateMatrixWorld()
@@ -1128,6 +1145,16 @@ export function createStage(el, { cubeHost = null } = {}) {
     bounds() {
       const b = extent()
       return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }
+    },
+    /** Where places lie on the canvas as it is seen now, px: (x, y, z) → [x, y]. */
+    onCanvas() {
+      camera.updateMatrixWorld()
+      const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements
+      const [W, H] = [el.clientWidth / 2, el.clientHeight / 2]
+      return (x, y, z) => {
+        const w = m[3] * x + m[7] * y + m[11] * z + m[15]
+        return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * W, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * H]
+      }
     },
     /** A point of the part's as it lies on the page now: [clientX, clientY]. */
     onPage(p) {

@@ -82,6 +82,13 @@ test('the part dimensioned: sketches, then parameters, then the features on them
   assert.equal(calls.find((c) => c.tool === 'reverse_sketch_edit').args.add.constraints.length, 3)
 })
 
+test('a sketch whose walls go on in another is left as it is, and said so: each to its own hundredth, they would come apart', async () => {
+  const { calls, tryCall } = engine({ reverse_feature_list: { sketch }, reverse_sketch_edit: { feature: { status: 'ok' }, solve: { ok: true, redundant: 0 } } })
+  const out = await dimensionPart({ tryCall, sketches: ['Sketch base', 'Sketch hollow'], laid: ['Sketch hollow'] })
+  assert.deepEqual(out.sketches, [{ sketch: 'Sketch hollow', left: 'its walls go on in the sketch over it' }, { sketch: 'Sketch base', dimensions: 3 }])
+  assert.ok(calls.every((c) => c.args.sketch !== 'Sketch hollow'))
+})
+
 test('each sketch’s dimensions tried on a copy nothing stands on, then all of them and the parameters in one edit, the part built once (GPU.md GP19)', async () => {
   // Over-defined with its piece 1 dimensioned; the part builds on all else.
   const own = { ...sketch, entities: sketch.entities.map((e) => ({ ...e, rib: true })) }

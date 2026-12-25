@@ -10,7 +10,7 @@ import { areaNum, unitWord, volumeNum } from '../lengths.js'
 import { pickMesh } from '../mesh/meshpick.js'
 import { buildTree, firstMet } from '../mesh/meshtree.js'
 import { make } from './shell-ui.js'
-import { pick, viewer } from './view.js'
+import { holdSheets, pick, viewer } from './view.js'
 
 /** So many are named in the box; all of them are drawn. */
 const NAMED = 24
@@ -41,7 +41,7 @@ function drawing() {
     viewer()?.draw()
   }
   return {
-    clear: () => (clear(), viewer()?.draw()),
+    clear: () => (clear(), holdSheets(false), viewer()?.draw()),
     dress,
     show(sets) {
       clear()
@@ -59,6 +59,7 @@ function drawing() {
         drawn.push({ set, i, skin, rim, soup, tree: null })
       }
       viewer().scene.add(group)
+      holdSheets(true)
       dress()
     },
     /** The piece under the pointer, { set, i }: the nearest, a pale one too. */

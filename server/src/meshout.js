@@ -20,7 +20,7 @@ export const RESOLUTIONS = ['normal', 'fine', 'finest', 'draft']
 /** The resolutions finer than the usual one: some four and some twenty times its triangles. */
 const FINER = new Set(['fine', 'finest'])
 
-/** Past this many triangles at the usual resolution the finer ones are not tried (a part's usual mesh is well under it). */
+/** Past this many triangles at one resolution those finer than it are not tried (a part's usual mesh is well under it). */
 export const FINER_TRIANGLES = 300_000
 
 /** Whether an export failed because the kernel did not answer it in time (reClient.ts, workerRpc.ts), not because it was refused. */
@@ -59,12 +59,11 @@ export async function exportClosed({ file, write, check, log = () => {} }) {
         return { resolution, stalled: null }
       }
       open.push(resolution)
-      if (resolution === usual) {
-        fs.copyFileSync(file, kept)
-        if (v?.triangles > FINER_TRIANGLES) {
-          tooMany = true
-          log(`The STL's mesh is open at ${v.triangles} triangles: the finer resolutions are not tried`)
-        }
+      if (resolution === usual) fs.copyFileSync(file, kept)
+      // The next finer one has several times as many: a body of patches held the kernel for the whole of its limit there.
+      if (!tooMany && resolution !== RESOLUTIONS.at(-1) && v?.triangles > FINER_TRIANGLES) {
+        tooMany = true
+        if (resolution !== 'finest') log(`The STL's mesh is open at ${v.triangles} triangles: the finer resolutions are not tried`)
       }
     }
     if (left !== usual) fs.copyFileSync(kept, file)

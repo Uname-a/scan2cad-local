@@ -271,10 +271,11 @@ async function allAtOnce({ tryCall, todo, plan, broke }) {
  * part open in the engine. also: more { parameters, updates } plans (a
  * stacked part's levels, profile.js levelParameterPlan), added with the rest.
  * depths: the hole patterns whose tools go as deep as an extrude (depthUpdates).
+ * laid: the sketches whose walls are one another's (leaningsolid.js), left as they are.
  * Returns { sketches: [{ sketch, dimensions } |
  * { sketch, left: why }], parameters: [names] }.
  */
-export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], depths = [], maxEdits = 12 }) {
+export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], depths = [], laid = [], maxEdits = 12 }) {
   const out = { sketches: [], parameters: [] }
   // A sketch can take a dimension and the body made from it no longer build (its outline come apart at a corner): the
   // features an answer says failed count, but for those that did before.
@@ -282,6 +283,13 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
   const broke = (r) => (r?.failed ?? []).some((f) => !failing.has(f.id))
   const todo = []
   for (const name of sketches) {
+    if (laid.includes(name)) {
+      // Each at its own hundredth of a millimetre, walls that are one would come a hair apart.
+      const left = 'its walls go on in the sketch over it'
+      out.sketches.push({ sketch: name, left })
+      log(`${name}: left without dimensions (${left})`)
+      continue
+    }
     const sketch = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json?.sketch
     const dims = sketchDimensions(sketch)
     if (dims.length) todo.push({ name, sketch, dims })

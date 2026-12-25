@@ -67,19 +67,21 @@ import { readTrust, restsFor } from './trust.js'
 import { foundIn, guessesUnder } from '../public/studio/found.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
-import { bodyShapeApart, joinMeshApart, layOnReferenceApart, measureLiveApart, partMeshApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
+import { bodyShapeApart, joinMeshApart, layOnReferenceApart, lieOnReferenceApart, measureLiveApart, partMeshApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
 import { exportChosen } from './stepchosen.js'
+import { sheetStl } from './studiosheet.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
 import { checkPick, dropPinDraft, hasPinDraft, keepPins, pin, pinnedIn, repin } from './readings.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
-import { datumsFor } from './inspect.js'
-import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn, standsWith, stoodAt, toldOf } from './studioref.js'
+import { besideFaces, besideTold, countBesideBy, entryOf, isUnit, keepBeside, openBeside, openCopy, rescaleBeside, takeUpBeside } from './studiobeside.js'
+import { compareBeside, layOnBeside } from './studiolay.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
 import { dropNext, HAND_FILE, keptMesh, meshEdit } from './studiomesh.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { buildVariant, checkedVariant } from './variants.js'
+import { HOLDS_PAGE } from './pagewatch.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -230,7 +232,7 @@ export class Studio {
     this.heardMs = heardMs
     this.later = later
     this.papers = papers
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readBody: bodyShapeApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, writeStep: stepChosenApart, partMesh: partMeshApart, joinMesh: joinMeshApart, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, readBody: bodyShapeApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, lieOnReference: lieOnReferenceApart, writeStep: stepChosenApart, partMesh: partMeshApart, joinMesh: joinMeshApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -505,11 +507,20 @@ export class Studio {
       // A session may have been left at a point with no solid: the person goes on from there. A finished part has one.
       if (!(s.saved || s.byHand || project) || err.code !== 'no_solid') throw err
     }
-    s.mark = (await call('history_checkpoint'))?.json?.checkpoint
+    const { deviation, scan } = (await call('session_state'))?.json ?? {}
+    try {
+      await takeUpBeside({ dir: s.dir, tmp: path.join(s.dir, STUDIO_DIR), project: s.project, beside: deviation?.beside ?? null, scan: poseOf(scan), saved: s.saved, tol: s.T, call, read: (args) => this.steps.readReference(args, { signal }) })
+    } catch (err) {
+      if (isGone(err)) throw err
+      this.log(`Studio: the reference beside ${s.name} could not be brought back: ${plain(err)}`)
+    }
+    const at = (await call('history_checkpoint'))?.json ?? {}
+    s.mark = at.checkpoint
     if (!s.mark) throw new Error('The engine keeps no mark of the part.')
     s.steps = []
     s.undone = []
-    s.depth = 0
+    // A reference of an older part is put beside it in a step: none of the person's.
+    s.depth = s.base = at.steps ?? 0
   }
 
   /** The project to open: a part whose mesh was edited here before, with that mesh in the scan's place (studiomesh.js). */
@@ -806,6 +817,7 @@ export class Studio {
         const parted = await this.#handMesh(s, path.join(s.dir, AUTOSAVE_FILE), path.join(s.dir, HAND_FILE), signal)
         keepDraft(s.dir)
         keepPins(s.dir)
+        keepBeside(s.dir, s.beside)
         const made = this.jobs.finishByHand(id, { project: parted ? HAND_FILE : AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s), ...(parted ? { also: [AUTOSAVE_FILE] } : {}) })
         this.log(`Studio: ${s.name} is closed, the part to be checked and exported`)
         this.#finish(s)
@@ -819,6 +831,7 @@ export class Studio {
       this.#dropAutosave(s.dir)
       keepDraft(s.dir)
       keepPins(s.dir)
+      keepBeside(s.dir, s.beside)
       this.log(`Studio: ${s.name} is closed, its changes to be measured and exported`)
       this.#finish(s)
       return job
@@ -829,6 +842,11 @@ export class Studio {
 
   #did(s) {
     return [...s.earlier, ...s.steps.filter(Boolean)]
+  }
+
+  /** Whether the session as it stands can be saved to go on from. */
+  #holds(s) {
+    return (s.byHand || s.shape?.answer.solid) && !s.over
   }
 
   /** Whether the part stands otherwise than as kept. */
@@ -886,6 +904,11 @@ export class Studio {
       s.full = full.features ?? []
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
+      s.beside = session.deviation?.beside ?? null
+      // Undone or done again, a step is shown where it was made: the engine's pictures are of the part again after it.
+      if (how && session.workspace === 'deviation') await call('workspace_set', { workspace: 'reverse' })
+      // Undo shows it again as it stood: the window draws it itself.
+      if (s.beside?.shown) await call('view_set', { show: { beside: false } })
       const edit = this.#meshId(s)
       if (edit !== s.meshWas) {
         // Read off the mesh there was before.
@@ -895,7 +918,6 @@ export class Studio {
       }
       const edits = this.#edits(s)
       const editAt = (steps) => s.meshed.find((m) => m.at === steps)?.line
-      const lay = JSON.stringify(s.state?.scan?.pose)
       s.state = {
         job: s.id,
         seq: s.seq,
@@ -905,10 +927,10 @@ export class Studio {
         // Where in its history of steps it stands: what was undone is not counted.
         steps: s.steps.length,
         building: ['waiting', 'building'].includes(brief.build),
-        canUndo: Boolean(session.history?.undo),
+        canUndo: Boolean(session.history?.undo) && (s.steps.length > 0 || !s.base),
         // What a variant did and was taken back is nothing of the person's to do again.
         canRedo: Boolean(session.history?.redo) && !(s.putBack && !s.undone.length),
-        undo: editAt(s.steps.length) ?? label(session.history?.undo),
+        undo: s.base && !s.steps.length ? null : editAt(s.steps.length) ?? label(session.history?.undo),
         redo: editAt(s.steps.length + reach(s, 'redo')) ?? label(session.history?.redo),
         T: s.T,
         features: featuresOf(brief),
@@ -922,12 +944,11 @@ export class Studio {
         tree: summarizeModel(brief, full, parameters),
         scan: session.scan ? { fileName: session.scan.fileName, triangles: session.scan.triangles, bounds: session.scan.bounds, pose: poseOf(session.scan), points: s.points, ...(edit ? { edit } : {}) } : null,
         mesh: edits.length ? { edits, against: s.against } : null,
+        reference: besideTold(s.dir, s.beside, poseOf(session.scan)),
         fit: s.fit,
         before: s.before,
         did: this.#did(s),
       }
-      // Said at once whether that was an alignment or one undone: by where the scan lies alone nothing tells them apart after.
-      if (lay && lay !== JSON.stringify(s.state.scan?.pose)) this.#reference(s.id, { anew: !how })
     } catch (err) {
       if (must || err.code === 'page_lost' || err.code === 'cancelled') throw err
       this.log(`Studio: the part’s state could not be read: ${plain(err)}`)
@@ -1015,6 +1036,7 @@ export class Studio {
     const s = this.#of(id)
     return this.#then(s, how, async ({ call, tryCall }) => {
       if (how === 'redo' && s.putBack && !s.undone.length) throw new StudioError('refused', 'There is nothing to redo.')
+      if (how === 'undo' && s.base && !s.steps.length) throw new StudioError('refused', 'There is nothing to undo.')
       const n = reach(s, how)
       try {
         await call(`history_${how}`)
@@ -1070,7 +1092,7 @@ export class Studio {
     }
     if (edit === 'opened') return this.#asOpened(s)
     const { calls, line, long } = meshEdit(edit, given, { preview: preview === true })
-    const holds = () => (s.byHand || s.shape?.answer.solid) && !s.over
+    const holds = () => this.#holds(s)
     const done = await this.#then(s, 'mesh', async ({ call }) => {
       if (['vertices', 'a', 'b'].some((k) => given[k]) && (of !== s.whole?.n || s.whole?.edit !== this.#meshId(s))) throw new StudioError('bad', 'The scan has changed since that was selected: select it again.')
       if ((await call('session_state')).json?.plugins?.mesh?.copy) throw new StudioError('bad', 'A tool under All tools has made an edited copy of the scan that is not in use: take it into use with “Use the edited mesh for analysis”, or throw it away with “Discard the edits”, first.')
@@ -1293,6 +1315,11 @@ export class Studio {
         let refused = null
         clock.asked = true
         try {
+          // Stopped, this one can cost the engine's page (pagewatch.js): what is not saved yet is, first.
+          if (HOLDS_PAGE.has(tool) && this.#holds(s) && this.#changed(s) && s.kept !== s.seq) {
+            await this.#autosave(s, calls.call)
+            s.kept = s.seq
+          }
           r = await call(tool, checked.args)
         } catch (err) {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err
@@ -1516,6 +1543,15 @@ export class Studio {
     return s.scanMesh
   }
 
+  /** One open surface of the part as triangles, for the window to draw (studiosheet.js): an STL's bytes. */
+  async sheet(id, body) {
+    const s = this.#of(id)
+    return this.#then(s, 'export_stl', ({ call }) => {
+      if (!s.state?.bodies.some((b) => b.id === body && !b.solid)) throw new StudioError('gone', 'That surface is no longer there.')
+      return sheetStl({ body, dir: path.join(s.dir, STUDIO_DIR), call })
+    }, { quiet: true })
+  }
+
   /** The scan whole (studioscan.js), for the window to cut and select on: { n, triangles, pose }, or null where it has no triangles. */
   async scanWhole(id) {
     const s = this.#of(id)
@@ -1533,56 +1569,76 @@ export class Studio {
     return got?.n === n && file && fs.existsSync(file) ? file : null
   }
 
-  /** The reference beside the part (studioref.js, PARITY.md X9): what is kept of it, or null; its faces' file; a file read as one, in place of the one there was. */
-  reference(id) {
-    const note = this.#reference(id)
-    return note && toldOf(note)
+  /** The faces of a reference beside the part (studiobeside.js, PARITY.md X9), by its number: their file, or null. */
+  referenceFile(id, seq) {
+    return besideFaces(this.jobs.dirOf(id), seq)
   }
-  /** As it stands with the scan where it lies now, which an alignment since may have moved. */
-  #reference(id, { anew = false } = {}) {
-    const dir = this.jobs.dirOf(id)
-    const note = referenceIn(dir)
-    const { scan } = (this.session?.id === id && this.session.state) || {}
-    if (!note || !scan) return note
-    const now = standsWith(note, scan.pose ?? null, { steps: this.session.steps.length, since: this.session.since, anew })
-    return now.at === note.at && now.places === note.places ? now : keepReference(dir, now)
-  }
-  referenceFile(id) {
-    return this.reference(id) && path.join(this.jobs.dirOf(id), REFERENCE_FILE)
-  }
-  async setReference(id, from, name) {
+  /** A file read as the reference, in place of the one there is; units: a mesh's. { state } */
+  async setReference(id, from, name, units = 'mm') {
     const s = this.#of(id)
-    const file = path.join(s.dir, REFERENCE_FILE)
-    const made = `${file}.new`
-    try {
-      const got = await this.steps.readReference({ from, file: made }, { signal: s.abort.signal })
-      const seq = (referenceIn(s.dir)?.seq ?? 0) + 1
-      dropReference(s.dir)
-      fs.renameSync(made, file)
-      return toldOf(keepReference(s.dir, { name, ...got, pose: null, seq }))
-    } finally {
-      fs.rmSync(made, { force: true })
-    }
+    if (!isUnit(units)) throw new StudioError('bad', 'The unit is mm, cm, m or in.')
+    return this.#onReference(s, `Reference: ${name}`, ({ call, read }) => openBeside({ dir: s.dir, tmp: path.dirname(from), from, name, units, call, read }).then(() => ({})))
   }
   /**
-   * What is asked of it: { remove: true }; { pose, laid }, where it stands (null: as its file has it) and whether the scan lies on it there; { lay: { how, pairs, faces, close } }, the move that
-   * lays the scan on it as it stands (studioref.js layOnReference), nothing moved yet: { laid } with args, what align_datum takes for it.
+   * What is asked of it, one of: remove: true; home: true, back where its file has it; units, another of a mesh's; lay, the
+   * scan laid on it or it on the scan (studiolay.js layOnBeside): { laid }; compare: 'scan' or 'part', read against it: { compared }.
+   * With the state then. One that fails leaves the part as it was.
    */
-  async changeReference(id, { remove = false, pose, laid: lies, lay = null } = {}) {
+  async changeReference(id, { remove = false, home = false, units = null, lay = null, compare = null } = {}) {
     const s = this.#of(id)
-    const there = this.#reference(id)
+    const there = entryOf(s.dir, s.beside)
     if (!there) throw new StudioError('bad', 'There is no reference beside this part.')
-    if (remove) return { reference: (dropReference(s.dir), null) }
-    if (pose !== undefined) return { reference: toldOf(keepReference(s.dir, stoodAt(there, s.state.scan?.pose ?? null, poseGiven(pose), typeof lies === 'boolean' ? lies : undefined, { steps: s.steps.length, since: s.since }))) }
-    const { how = 'best', pairs = [], faces = [], close = true } = lay ?? {}
+    if (compare !== null) {
+      if (!['scan', 'part'].includes(compare)) throw new StudioError('bad', 'Compare the scan, or the part.')
+      return this.#then(s, 'reference', async ({ call }) => {
+        try {
+          // Its colours are put away again though it was stopped: not with the step's own signal.
+          return { compared: await compareBeside({ of: compare, call, back: this.#calls(s.abort.signal).tryCall }), state: s.state }
+        } catch (err) {
+          throw isGone(err) ? err : new StudioError('bad', plain(err))
+        }
+      })
+    }
+    const at = { dir: s.dir, tmp: path.join(s.dir, STUDIO_DIR) }
+    if (remove) return this.#onReference(s, `Reference ${there.name} taken away`, ({ call }) => call('deviation_remove_beside').then(() => ({})))
+    if (home) return this.#onReference(s, `Reference ${there.name} back where its file has it`, ({ call }) => openCopy({ ...at, e: there, call }).then(() => ({})))
+    if (units !== null) {
+      if (!isUnit(units) || !there.units) throw new StudioError('bad', there.units ? 'The unit is mm, cm, m or in.' : 'That file says its unit itself.')
+      return this.#onReference(s, `Reference ${there.name} read in ${units}`, ({ call, read }) => rescaleBeside({ ...at, e: there, units, call, read }).then(() => ({})))
+    }
+    const { how = 'best', pairs = [], faces = [], close = true, moves = 'scan' } = lay ?? {}
     const place = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
-    if (!['best', 'points', 'datums'].includes(how) || !Array.isArray(pairs) || !pairs.every((p) => place(p?.scan) && place(p?.reference)) || !Array.isArray(faces) || !faces.every(Number.isInteger)) throw new StudioError('bad', 'Say how: best, points with pairs of { scan, reference }, or datums with three faces.')
+    if (!['best', 'points', 'datums'].includes(how) || !['scan', 'reference'].includes(moves) || !Array.isArray(pairs) || !pairs.every((p) => place(p?.scan) && place(p?.reference)) || !Array.isArray(faces) || !faces.every(Number.isInteger)) throw new StudioError('bad', 'Say how: best, points with pairs of { scan, reference }, or datums with three faces.')
     if (how === 'points' && (pairs.length < 3 || pairs.length > 50)) throw new StudioError('bad', 'Three pairs of points at least, 50 at most.')
     const got = await this.scanWhole(id)
-    const now = s.state.scan?.pose ?? null
-    const scan = got ? { stl: s.whole.file, move: between(got.pose, now) } : { ply: path.join(s.dir, 'scan-points.ply'), move: between(s.points, now) }
-    const laid = await this.#then(s, 'reference', ({ signal }) => this.steps.layOnReference({ file: path.join(s.dir, REFERENCE_FILE), scan, pose: there.pose, how, pairs, faces, close: close !== false, tol: this.#result(id)?.tolerance?.T ?? 0.1 }, { signal }), { quiet: true })
-    return { laid: { ...laid, args: datumsFor({ rotation: laid.move.r, translation: laid.move.t }) } }
+    const places = (pose) => (got ? { stl: s.whole.file, move: between(got.pose, pose) } : { ply: path.join(s.dir, 'scan-points.ply'), move: between(s.points, pose) })
+    return this.#onReference(s, moves === 'scan' ? `Scan laid on ${there.name}` : `Reference ${there.name} laid on the scan`, async ({ call, signal }) => ({
+      laid: await layOnBeside({ how, pairs, faces, close: close !== false, moves }, { ...at, call, signal, lay: this.steps.layOnReference, lie: this.steps.lieOnReference, places, modelled: s.state.features.length > 0, tol: s.T }),
+    }))
+  }
+  /** Steps on the engine's reference made as one, line: what fn answers, with the state then. Where it fails the part is put back as it was. */
+  #onReference(s, line, fn) {
+    return this.#then(s, 'reference', async ({ call, signal }) => {
+      const checkpoint = (await call('history_checkpoint'))?.json?.checkpoint
+      let got
+      try {
+        got = await fn({ call, signal, read: (args) => this.steps.readReference(args, { signal }) })
+        await countBesideBy(s.T, call)
+        // The engine turns to its deviation for it: a picture taken after would show that map.
+        await call('workspace_set', { workspace: 'reverse' })
+      } catch (err) {
+        if (err.code === 'page_lost') throw err
+        // Not with the step's own signal: a Stop too leaves the part as it was.
+        const { tryCall } = this.#calls(s.abort.signal)
+        const back = await tryCall('history_restore', { checkpoint })
+        await tryCall('workspace_set', { workspace: 'reverse' })
+        // What was undone before it cannot be done again: the engine's history went another way.
+        if (back?.json?.undone?.length) Object.assign(s, { undone: [], putBack: true })
+        await this.#refresh(s, { how: 'restore', n: 0 })
+        throw isGone(err) ? err : new StudioError('bad', plain(err))
+      }
+      return { ...got, state: await this.#refresh(s, { line, changes: true }) }
+    })
   }
 
   /** The scan's regions as they stand (studioregions.js), or null; and those the window made or changed, kept as a draft until the part is updated. */

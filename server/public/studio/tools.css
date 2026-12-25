@@ -40,6 +40,11 @@
 .hd-hit { fill: transparent; }
 .hd-head { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
 .st-handle:not(.by-mouse) .hd-grip:focus-visible .hd-hit { stroke: var(--accent); stroke-width: 2; }
+.au-way { display: flex; align-items: flex-start; gap: var(--s2); margin: 0; cursor: pointer; }
+.au-way input { flex: none; width: auto; margin: 3px 0 0; }
+.pf-sides .cut-line { flex-wrap: wrap; }
+.pf-side { flex: 0 0 100%; }
+.pf-side:empty { display: none; }
 .hd-said { font-size: var(--fs-s); font-weight: 600; fill: var(--ink); stroke: var(--panel); stroke-width: 4; paint-order: stroke; stroke-linejoin: round; user-select: none; }
 
 /* ---- An answer ---- */

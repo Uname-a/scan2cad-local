@@ -16,7 +16,7 @@ process.env.SCANLOCAL_DATA_DIR = tmp
 process.env.SCANLOCAL_CONFIG_DIR = path.join(tmp, 'config')
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 const { Engine, FrozenPageError } = await import('../src/engine.js')
-const { PageWatch, SILENT_MS, SILENT_STOPPED_MS, toolLimit } = await import('../src/pagewatch.js')
+const { HOLDS_PAGE, PageWatch, SILENT_HOLDING_MS, SILENT_MS, SILENT_STOPPED_MS, toolLimit } = await import('../src/pagewatch.js')
 const { procStat, stoodStill, threadLook, windowsLook } = await import('../src/threadtime.js')
 const { stallsIn, throughFreeze } = await import('../src/afresh.js')
 const { EDIT_SAVE, addedUsage, deviationReadings, projectFiles, readCheckpoint, runEdit, runPipeline } = await import('../src/pipeline.js')
@@ -49,6 +49,7 @@ function engineWith(answer, page = { awake: true, works: false }) {
   Object.assign(engine.watch, { lookMs: 10, workMs: 20, look: async () => (page.works === null ? null : { ...STILL, worked: page.works ? (worked += 0.1) : worked, ...page.look }) })
   engine.silentMs = { idle: 60, held: 800 }
   engine.silentStoppedMs = { idle: 30, held: 200 }
+  engine.silentHoldingMs = { idle: 30, held: 30, sure: true }
   const client = {
     callTool: ({ name, arguments: args }, _schema, { signal } = {}) => (sent.push(name), Promise.race([Promise.resolve(answer(name, args)), new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('AbortError')), { once: true }))])),
     close: async () => {},
@@ -131,7 +132,7 @@ test('a stop that a frozen page does not hear: the call ends at once, the page i
   page.awake = false
   engine.silentMs = { idle: 60000, held: 60000 }
   const abort = new AbortController()
-  const call = engine.call('reverse_network_auto', {}, { signal: abort.signal })
+  const call = engine.call('reverse_build', {}, { signal: abort.signal })
   await wait(20)
   abort.abort()
   await assert.rejects(call, { code: 'cancelled' })
@@ -142,6 +143,22 @@ test('a stop that a frozen page does not hear: the call ends at once, the page i
   assert.equal(host.stops, 1)
   assert.equal(engine.lost.frozen, true)
   assert.ok(lines.some((l) => /during a stop, and does no work: it is frozen/.test(l)), lines.join('\n'))
+})
+
+test('a stop of what is known to hold the page: the page is given up while it is at work still, not looked into', async () => {
+  const { engine, host, page, lines } = engineWith(() => never(), { awake: false, works: true })
+  engine.silentMs = { idle: 60000, held: 60000 }
+  engine.silentStoppedMs = { idle: 60000, held: 60000 }
+  let looks = 0
+  engine.watch.look = async () => (looks++, { ...STILL, worked: looks })
+  const abort = new AbortController()
+  const call = engine.call('reverse_network_auto', {}, { signal: abort.signal })
+  await wait(20)
+  abort.abort()
+  await assert.rejects(call, { code: 'cancelled' })
+  await assert.rejects(engine.call('history_checkpoint', {}), pageLost)
+  assert.deepEqual([host.stops, looks, page.awake], [1, 0, false])
+  assert.ok(lines.some((l) => /during a stop, though it may be at work: it is closed/.test(l)), lines.join('\n'))
 })
 
 test('the part after one cancelled on a frozen page: its session opened on a fresh page, no freeze of its own', async () => {
@@ -172,6 +189,7 @@ test('asked whether it is frozen, a page that answers says no at once, one at wo
 
 test('the limits: a stop is waited for less, and every tool longer than the engine itself gives it', () => {
   for (const k of ['idle', 'held']) assert.ok(SILENT_STOPPED_MS[k] < SILENT_MS[k])
+  assert.ok(SILENT_HOLDING_MS.held < SILENT_STOPPED_MS.held && [...HOLDS_PAGE].every((name) => toolLimit(name) > 600e3))
   assert.ok(toolLimit('reverse_feature_add') > 600e3 && SILENT_MS.held > 600e3)
   assert.ok(toolLimit('reverse_body_fillet_try') > 360e3 && toolLimit('reverse_body_fillet_try') < toolLimit('scan_open'))
   assert.equal(toolLimit('bananascan_batch'), 30 * 60e3)
@@ -469,6 +487,40 @@ test('the pipeline: a comparison that holds the page past every limit costs the 
   assert.equal(result.deviationMap, null)
   assert.equal(result.warnings.filter((w) => /^The engine could not compare the scan with this part point by point/.test(w)).length, 1)
   assert.ok(fs.existsSync(path.join(dir, 'out', 'part.step')), fs.readdirSync(path.join(dir, 'out')).join(' '))
+})
+
+test('a run of the built-in route cut short before its part is built prepares its scan again, as one never cut short; any other goes on from its save (K80)', async () => {
+  const { preparesAgain } = await import('../src/pipeline.js')
+  const cp = { result: {}, tol: { T: 0.1 }, turns: 0, usage: null }
+  assert.equal(preparesAgain(cp), true)
+  assert.equal(preparesAgain(null), false)
+  assert.equal(preparesAgain({ ...cp, modelled: true }), false)
+  assert.equal(preparesAgain({ ...cp, turns: 4 }), false)
+  assert.equal(preparesAgain({ ...cp, usage: { cost: 0.1 } }), false)
+  assert.equal(preparesAgain(cp, { useLlm: true }), false)
+  assert.equal(preparesAgain(cp, { job: { handed: {} } }), false)
+  assert.equal(preparesAgain(cp, { job: { changedSince: ['hints'] } }), false)
+
+  // Frozen in its first sketch: the scan is opened from its file again, not the project saved before modelling.
+  const dir = fs.mkdtempSync(path.join(tmp, 'job-'))
+  for (const d of ['input', 'out']) fs.mkdirSync(path.join(dir, d))
+  fs.writeFileSync(path.join(dir, 'input', 'part.stl'), 'solid part\nendsolid part\n')
+  const settings = new Settings(path.join(dir, 'settings.json'))
+  settings.update({ pipeline: { useLlm: false } })
+  const lines = []
+  const stages = []
+  const save = () => {
+    fs.writeFileSync(path.join(dir, 'checkpoint.bananascan'), 'project')
+    fs.writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({ ...cp, result: { id: 'j', name: 'part', prep: [], warnings: [] }, bounds: { min: [0, 0, 0], max: [10, 10, 10] } }))
+  }
+  save()
+  const seen = []
+  const engine = { tools: new Map(), hasTool: () => false, ensurePage: async () => {}, call: async (name) => (seen.push(name), Promise.reject(Object.assign(new Error('stop here'), { code: 'test_stop' }))) }
+  await runPipeline({ id: 'j', name: 'part', dir, resume: true }, { engine, settings, log: (m) => lines.push(m), stage: (n) => stages.push(n) }).catch((e) => e)
+  assert.equal(stages[0], 'ingest', stages.join(' '))
+  assert.ok(!seen.includes('project_load'), seen.join(' '))
+  assert.ok(lines.some((l) => /its scan is prepared again/.test(l)), lines.join('\n'))
+  assert.equal(fs.existsSync(path.join(dir, 'checkpoint.json')), false, 'the save it did not go on from is gone')
 })
 
 // ---- a change to a finished part (pipeline.js runEdit)

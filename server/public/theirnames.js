@@ -113,7 +113,7 @@ export const THEIRS = [
   [D, ['Extend Surface'], 'extend'],
   [D, ['Fill Surface', 'Patch'], 'fill-opening'],
   [D, ['Sew', 'Trim and Merge'], 'close-surfaces'],
-  [B, ['Auto Surface', 'Auto Surfacing', 'Automatic surface'], 'network-auto', 'X25'],
+  [B, ['Auto Surface', 'Auto Surfacing', 'Automatic surface'], 'network-auto'],
   [D, ['Exact Surfacing', 'Construct Patches'], 'network-sketch'],
   [Q, ['Free Form', 'Control cage', 'Snap to mesh'], 'network-sketch', 'X27'],
   [D, ['Hybrid modelling'], { item: 'X28' }],

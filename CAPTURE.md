@@ -703,6 +703,8 @@ looked up.
     sensor, colour alone, full-field's format, Linux Y16 and Wi-Fi. One more
     Revo Scan session under USBPcap, started from the scanner switched off,
     covers all but Wi-Fi.
+  - **All of CloudClean's facts (25 December)**, the turntable's commands
+    among them (Y100 to Y103), are in `docs/capture-cloudclean.md`.
   - **The cold-start session (3 December, 18:00)**, in docs/capture-usb.md:
     - The firmware version is property 7, read as text (Y40).
     - The motion sensor never answers.

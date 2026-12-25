@@ -428,6 +428,10 @@ answering.
 
 ## The commands still to find (3 December 2026)
 
+Everything CloudClean knows about the scanner and its turntable, with the
+source of each fact and how it compares with yours, is in
+`docs/capture-cloudclean.md` (read 25 December 2026).
+
 Read against the MetroY notes in github.com/pranch555/CloudClean, in two
 files:
 

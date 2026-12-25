@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan 1aa1b48 (ScanRuler 0.15.11). Run of 2026-12-25: every answer
+Engine: Banana Scan a37e1fa (ScanRuler 0.15.11). Run of 2026-12-25: every answer
 as on `7d8cde7`, to the last digit shown.
 
 Seventy-seven of the ribbon's tools were each run once to an OK on a made-up part,

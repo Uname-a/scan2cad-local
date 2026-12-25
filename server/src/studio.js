@@ -58,7 +58,8 @@ import { compareCounts, compareScore } from './profile.js'
 import { readTrust, restsFor } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
-import { layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepFacesApart } from './scanwork.js'
+import { layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
+import { exportChosen } from './stepchosen.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
@@ -202,7 +203,7 @@ export class Studio {
     this.heardMs = heardMs
     this.later = later
     this.papers = papers
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, ...steps }
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, writeStep: stepChosenApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -1165,6 +1166,12 @@ export class Studio {
     // A step under way by then: after a pause as long again.
     s.saveAt = this.later(() => (s.busy ? this.#saveSoon(s) : save()), 2 * s.saveMs)
     s.saveAt?.unref?.()
+  }
+
+  /** The part as it stands written as a STEP in dir, with what is chosen of it (stepchosen.js): { file, bodies }. */
+  async exportStep(id, { dir, name = 'part', ...choice }) {
+    const s = this.#of(id)
+    return this.#then(s, 'export_step', ({ call, signal }) => exportChosen({ ...choice, dir, name, call, write: (args) => this.steps.writeStep(args, { signal }) }))
   }
 
   /** Whether nothing the part holds as last read can make a solid: a scan with sketches on it at most. */

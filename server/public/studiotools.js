@@ -116,4 +116,5 @@ export const STUDIO_TOOLS = [
   ['measure', 'Measure', 'Inspect'],
   ['clearance', 'Clearance', 'Inspect'],
   ['cutaway', 'Cutaway', 'Inspect'],
+  ['write-step', 'Write a STEP', 'Inspect'],
 ]

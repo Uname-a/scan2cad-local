@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A STEP with what you choose in it.** *Another STEP* under More files
+  (Engineer) and *Write a STEP* on Studio's Inspect tab: which bodies, solids or
+  their surfaces alone, AP214 or AP242, with or without names and colours, in
+  millimetres or inches. The part's own files stay as they are.
 - **Modelled against a CAD part.** Studio's *On a CAD part or scan*, under
   *Scan*, takes a STEP file, or another scan, as a reference that is no part of
   what you build, and lays your scan on it: by best fit, by three or more pairs

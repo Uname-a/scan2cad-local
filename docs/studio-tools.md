@@ -5,9 +5,9 @@ Engine: Banana Scan 365280f (ScanRuler 0.15.11). Run of 2026-12-24.
 
 Seventy-four of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. The other 30 are not
-tried here: aligning in one box, measuring, selecting, the regions, and what is
-made from them. They work in the page, or put several of the engine's tools together.
+stand here with the reason; in this run there is none. The other 31 are not
+tried here: aligning in one box, measuring, writing a STEP, selecting, the
+regions, and what is made from them. They work in the page, or put several of the engine's tools together.
 
 Run it again after the engine moves, or after a change to the ribbon or to a
 tool's box:

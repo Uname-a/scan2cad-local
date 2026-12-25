@@ -216,6 +216,9 @@ export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, {
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
+/** A STEP written again with what was chosen in it (stepchosen.js writeChosenStep), off the service's thread. */
+export const stepChosenApart = (args, { signal } = {}) => once('stepChosen', args, { signal })
+
 /** A part's STEP read for its drawing (drawread.js readDrawing), off the service's thread. */
 export const drawReadApart = (args, { signal } = {}) => once('drawRead', args, { signal })
 
@@ -340,6 +343,9 @@ const WORK = {
   },
   async stepFaces(st, args) {
     return (await import('./stepfaces.js')).writeStepFaces(args)
+  },
+  async stepChosen(st, args) {
+    return (await import('./stepchosen.js')).writeChosenStep(args)
   },
   async readReference(st, args) {
     return (await import('./studioref.js')).readReference(args)

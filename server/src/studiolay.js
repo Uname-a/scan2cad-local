@@ -13,9 +13,9 @@ import { besideFaces, besideLaid, besideTold, entryOf, openCopy, standsAt } from
 import { FEWEST_NEAR } from './studioref.js'
 import { poseOf } from './studioscan.js'
 
-/** Less of the scan than this near the reference, %, and the engine looks as well. */
+/** Less of the scan than this near the reference, %, or half of what is near out of the tolerance, and the engine looks as well. */
 const UNSURE = 60
-/** What the engine finds is taken where so much more of the scan lies on the reference, %. */
+/** What the engine finds is taken where so much more of the scan lies within the tolerance, %. */
 const BETTER = 2
 
 const bad = (message) => Object.assign(new Error(message), { code: 'bad' })
@@ -66,7 +66,7 @@ export async function layOnBeside({ how = 'best', pairs = [], faces = [], close 
     if (rough) {
       first = { ...(await byPairs(cornersBy(now.scan.bounds, rough.move))), ambiguous: rough.ambiguous }
       first.lie = await lies(first.move)
-      if (!first.ambiguous && first.lie.near >= UNSURE) return first
+      if (!first.ambiguous && first.lie.near >= UNSURE && first.lie.within >= first.lie.near / 2) return first
       await undo()
     }
     const other = await fit({ mode: 'auto' }).catch((err) => {
@@ -74,7 +74,7 @@ export async function layOnBeside({ how = 'best', pairs = [], faces = [], close 
       return null
     })
     if (other) other.lie = await lies(other.move)
-    if (other && (!first || other.lie.near > first.lie.near + BETTER)) return { ...other, unsure: !first }
+    if (other && (!first || other.lie.within > first.lie.within + BETTER)) return { ...other, unsure: !first }
     if (other) await undo()
     return first && { ...first, ...(await fit(first.args)), ambiguous: first.ambiguous }
   }

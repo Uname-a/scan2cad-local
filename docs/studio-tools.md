@@ -182,6 +182,36 @@ done again, the part going along each time. *On a CAD part or scan* laid the sca
 a STEP of that plate with the part going along, then *Align the scan* took all
 three along.
 
+*On a CAD part or scan* (X9) was tried in the window after the engine came to hold
+the reference. The M12's scan, turned by 50° and moved by 86 mm, was laid on its STEP by three
+pairs clicked in the view, 0.022 mm at the most from the best fit; by three faces, 0.002 mm.
+On the fridge bracket's scan with a block modelled, its CAD part as a mesh in
+inches: the box asked for the unit, the reference moved to the scan and the scan to
+the reference came to the same to 0.0001 mm, *On reference points* and *Quick* took the three along,
+*Take it away* and Undo brought it back, and it was there when the part was kept and
+opened again. A reference kept the old way stood where it had. Cancel left
+nothing behind.
+
+Whose fit is used where was settled on eight parts (four made ones, the M12 and the fridge bracket on their CAD parts,
+the fridge bracket's scan and a fulcrum's on themselves), with 0.02 mm of noise, each whole, seen in a third, from one side,
+changed in part and with clamps left on:
+
+| Laid | Right, of 40 | Wrong and nothing said | Off the true place, mm: median, most | Time, median |
+|---|---|---|---|---|
+| By the engine alone (`mode: "auto"`) | 29 | 2 | 0.002, 0.97 | 7 s |
+| By the app alone, as before | 38 | 1 | 0.004, 0.13 | 17 s |
+| Which way round by the app, closely by the engine | 39 | 0 | 0.003, 0.14 | 16 s |
+| From four pairs a millimetre out, by the engine | 40 | 0 | 0.002, 0.14 | 0.9 s |
+| From the same pairs, by the app, as before | 39 | 0 | 0.004, 0.13 | 4 s |
+
+"Nothing said" is a wrong place with neither a second way round told nor little of the
+scan on the reference. The one wrong of the third row is a bracket with a part of it changed: 40 % of it lies
+near, and the box asks whether it is the same part. The most is the fridge
+bracket's own scan, a third of which lies 0.13 mm from where the whole does, by either fit. A scan in the
+wrong unit was refused eight times of eight; the engine alone lays it somewhere. Of six
+parts laid on their mirror image, four were told, one was not found, and one, the
+fridge bracket, was laid without a word.
+
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one
 red and left out by a click in the view, and opened again to leave out another;

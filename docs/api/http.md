@@ -1366,7 +1366,7 @@ the part as it was. All answer `state` too.
   leaves the pairs' own fit. `moves: "reference"` moves the reference to the scan
   instead. Answers `{ laid: { near, within, rms, ambiguous, unsure, mirrored, pairs, moved } }`:
   `near` the percentage of the scan within 0.5 mm of the reference, `within` that
-  of those within the part's tolerance, `rms` over the near, mm; `ambiguous`, it
+  within the part's tolerance, `rms` over the near, mm; `ambiguous`, it
   lies nearly as well another way round; `unsure`, only the engine's own search
   found it; `mirrored`, the percentage within the tolerance were the scan its
   mirror image, where that is clearly more; `pairs`, how far each is left apart.

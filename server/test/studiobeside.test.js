@@ -58,7 +58,7 @@ function engineWith({ bounds }) {
     history_restore: ({ checkpoint }) => { const undone = []; while (e.past.length > Number(checkpoint.slice(1))) (undone.push('a step'), undo()); return { undone } },
     history_undo: () => { if (!e.past.length) throw refused('There is nothing to undo.'); undo(); return {} },
     history_redo: () => { const s = e.future.pop(); if (!s) throw refused('There is nothing to redo.'); Object.assign(e, s.now); e.past.push(s); return {} },
-    deviation_open_reference: ({ path: file, beside, units }) => { assert.equal(beside, true); const soup = /\.stl$/.test(file) ? stlCorners(fs.readFileSync(file)) : new Float32Array(9); step(() => (e.beside = { name: path.basename(file), soup, units, pose: null, shown: true })); return { beside: told() } },
+    deviation_open_reference: ({ path: file, beside, units }) => { assert.equal(beside, true); const soup = /\.stl$/.test(file) ? stlCorners(fs.readFileSync(file)) : new Float32Array(9); step(() => (e.beside = { name: path.basename(file), soup, units, pose: null, shown: true })); e.workspace = 'deviation'; return { beside: told() } },
     deviation_remove_beside: () => { step(() => (e.beside = null)); return {} },
     view_set: ({ show }) => { e.beside = { ...e.beside, shown: show.beside }; return {} },
     deviation_align: ({ mode, pairs, carry }) => {
@@ -137,7 +137,7 @@ test('a scan as the reference: opened, the scan laid on it by nothing said, each
   await assert.rejects(studio.changeReference('j1', { lay: { how: 'best' } }), code('bad'))
   const { state } = await send('other.stl')
   assert.deepEqual([state.reference.name, state.reference.seq, state.reference.pose, state.reference.laid, state.reference.units, state.steps, state.did.at(-1)], ['other.stl', 1, null, false, 'mm', 1, 'Reference: other.stl'])
-  assert.equal(e.beside.shown, false, 'the engine’s own pictures are of the part alone')
+  assert.deepEqual([e.beside.shown, e.workspace], [false, 'reverse'], 'the engine’s own pictures are of the part alone')
   assert.equal(readFaces(studio.referenceFile('j1', 1)).indices.length, 3 * 36)
   const got = await studio.changeReference('j1', { lay: { how: 'best' } })
   // Fitted closely by the engine, which this one does only as near as it is given: within the rough fit.

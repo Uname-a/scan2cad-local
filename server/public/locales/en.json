@@ -2042,6 +2042,7 @@
   "Lengths in inches; places in the CAD part’s own coordinates.": "Lengths in inches; places in the CAD part’s own coordinates.",
   "Lengths in millimetres.": "Lengths in millimetres.",
   "Lengths in millimetres; places in the CAD part’s own coordinates.": "Lengths in millimetres; places in the CAD part’s own coordinates.",
+  "Less than half of what is near it lies within ±{tol} mm: look whether it lies the right way round, or lay it by pairs of points.": "Less than half of what is near it lies within ±{tol} mm: look whether it lies the right way round, or lay it by pairs of points.",
   "Less than {max}": "Less than {max}",
   "Let go": "Let go",
   "Let it": "Let it",

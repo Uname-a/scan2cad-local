@@ -163,7 +163,7 @@ export function layClose({ P, N, n }, tree, T0, gates = GATES) {
   return { T }
 }
 
-/** How the scan lies then: { near (% of it within reach of the reference), within (% within ±tol, of those), rms (mm, over those within reach) }. */
+/** How the scan lies then: { near (% of it within reach of the reference), within (% within ±tol, of all of it), rms (mm, over those within reach) }. */
 export function readLie({ P, N, n }, tree, T, tol, reach = GATES.at(-1)) {
   let [near, within, sum] = [0, 0, 0]
   for (let i = 0; i < n; i++) {
@@ -240,32 +240,37 @@ export function layOnReference({ file, scan: from, pose = null, how = 'rough', p
   const found = (how === 'datums' ? nearNow(scan, part.tree, home) : null) ?? layRoughly(scan, part.soup)
   if (!found && how === 'rough') return null
   if (!found) throw bad('The scan was not found on that reference: is it the same part, in the same unit? Three pairs of places lay it by hand.')
-  if (how === 'rough') return { ambiguous: Boolean(found.ambiguous), move: seen(found.T) }
+  if (how === 'rough') {
+    // Drawn in by fewer places: from the rough fit alone the engine's own settled up to a millimetre along a long part.
+    const near = layClose(fewer(scan), part.tree, found.T)
+    return { ambiguous: Boolean(found.ambiguous), move: seen(near.few ? found.T : near.T) }
+  }
   const got = layClose(scan, part.tree, found.T)
   if (got.few) throw bad('Too little of the scan lies on that reference. Three pairs of places lay it by hand.')
   return { ambiguous: Boolean(found.ambiguous), move: seen(layByDatums(part, scan, got.T, datums)) }
 }
 
-/** So many places tell whether the scan's mirror image lies closer; and by so much more of it within the tolerance, %. */
-const MIRROR_PLACES = 5000
+/** So many places draw a rough fit in, and tell whether the scan's mirror image lies closer; and by so much more of it within the tolerance, %. */
+const FEW_PLACES = 5000
 const MIRROR_BETTER = 3
 /**
  * How the scan lies on the reference where it is now (readLie); mirror: asked too whether its mirror image would lie
- * closer, the part of the other hand: mirrored, the % of that within the tolerance, where it is clearly more. In a worker.
+ * closer, the part of the other hand: mirrored, the % of that within the tolerance, where it is clearly more. Not asked
+ * where half of what is near is out of the tolerance: then it lies wrong some other way. In a worker.
  */
 export function lieOnReference({ file, scan: from, pose = null, tol = 0.1, mirror = false }) {
   const part = readFaces(file)
   const scan = placesOf(from)
   const T = matrixOf(pose && back(pose))
   const out = readLie(scan, part.tree, T, tol)
-  if (!mirror || out.near < FEWEST_NEAR || out.within > 100 - MIRROR_BETTER) return out
+  if (!mirror || out.near < FEWEST_NEAR || out.within < out.near / 2 || out.within > 100 - MIRROR_BETTER) return out
   const best = mirroredOn(part, scan, T, tol)
   return best > readLie(fewer(scan), part.tree, T, tol).within + MIRROR_BETTER ? { ...out, mirrored: best } : out
 }
 /** Less of the scan than this within reach of the reference, %, and it does not lie on it at all. */
 export const FEWEST_NEAR = 10
 function fewer({ P, N, n }) {
-  const step = Math.max(1, Math.floor(n / MIRROR_PLACES))
+  const step = Math.max(1, Math.floor(n / FEW_PLACES))
   const m = Math.floor(n / step)
   const pick = (A) => A && Float32Array.from({ length: 3 * m }, (_, i) => A[3 * step * Math.floor(i / 3) + (i % 3)])
   return { P: pick(P), N: pick(N), n: m }
@@ -273,7 +278,7 @@ function fewer({ P, N, n }) {
 /** The scan mirrored about each middle plane of the reference as it lies, and fitted closely again: the most of it within the tolerance. */
 function mirroredOn(part, scan, T, tol) {
   const few = fewer(scan)
-  const { P, n } = overSurface(part.soup, MIRROR_PLACES)
+  const { P, n } = overSurface(part.soup, FEW_PLACES)
   const sum = (of) => { let t = 0; for (let i = 0; i < 3 * n; i += 3) t += of(i); return t / n }
   const c = [0, 1, 2].map((a) => sum((i) => P[i + a]))
   const planes = eigen3([[0, 0], [0, 1], [0, 2], [1, 1], [1, 2], [2, 2]].map(([a, b]) => sum((i) => (P[i + a] - c[a]) * (P[i + b] - c[b])))).vectors

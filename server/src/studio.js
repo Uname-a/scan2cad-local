@@ -1336,6 +1336,8 @@ export class Studio {
       let got
       try {
         got = await fn({ call, signal, read: (args) => this.steps.readReference(args, { signal }) })
+        // The engine turns to its deviation for it: a picture taken after would show that map.
+        await call('workspace_set', { workspace: 'reverse' })
       } catch (err) {
         if (err.code === 'page_lost') throw err
         // Not with the step's own signal: a Stop too leaves the part as it was.

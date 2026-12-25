@@ -368,7 +368,7 @@ test('a freeform body refused whole is made in slabs cut where sections close, a
 
 test('a whole body that follows the scan loosely is held against the same scan in slabs, and the better of the two stays', async () => {
   const { surfaceBody } = await import('../src/details.js')
-  const run = async ({ whole, slabs, late = false, several = 0 }) => {
+  const run = async ({ whole, slabs, late = false, several = 0, against }) => {
     const there = new Set()
     let t = 0
     const tryCall = async (name, args) => {
@@ -380,7 +380,7 @@ test('a whole body that follows the scan loosely is held against the same scan i
       return null
     }
     const scoreOf = async (name) => (name === 'Surfaces' ? { withinT: whole, rms: 0.2 } : { withinT: slabs, rms: 0.1, ...(several ? { several } : {}) })
-    const got = await surfaceBody({ tryCall, scoreOf, at: [0, 0, 65], bounds: { min: [-5, -5, 0], max: [5, 5, 130] }, now: () => t, budgetMs: 12 * 60 * 1000 })
+    const got = await surfaceBody({ tryCall, scoreOf, at: [0, 0, 65], bounds: { min: [-5, -5, 0], max: [5, 5, 130] }, now: () => t, budgetMs: 12 * 60 * 1000, against })
     return { got, there: [...there].sort() }
   }
   const pieces = ['Surfaces in slabs', 'Surfaces in slabs 1', 'Surfaces in slabs 2']
@@ -396,6 +396,9 @@ test('a whole body that follows the scan loosely is held against the same scan i
   }
   // Close enough: no slabs made at all.
   assert.equal((await run({ whole: 90, slabs: 99 })).got.withinT, 90)
+  // Nor where the whole fits no better than the profiles do; where it does, they are.
+  assert.equal((await run({ whole: 35.8, slabs: 45, against: 39.6 })).got.withinT, 35.8)
+  assert.equal((await run({ whole: 74.7, slabs: 83.4, against: 22.2 })).got.withinT, 83.4)
 })
 
 test('cuts only where every chain of the section closes; no axis with one, no slabs', async () => {

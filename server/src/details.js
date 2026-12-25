@@ -258,7 +258,8 @@ export function surfacesTry(withinT) {
 /**
  * One body over the whole scan that fits less of it than this, %, has the scan tried in slabs beside it, and what fits
  * better kept: slabs were made only where the whole did not close, and of one capture, which closes or not by how it
- * lies, the whole fits 74.7 % and its slabs 83.4 % (CLEANUP.md K80).
+ * lies, the whole fits 74.7 % and its slabs 81.9 % (CLEANUP.md K80). Not where the whole fits no better than the part's
+ * profiles: e529f51d's, 35.8 % against 39.6 %, had 14 minutes of slabs come to nothing.
  */
 const SLABS_BELOW = 90
 
@@ -270,9 +271,9 @@ const SLABS_BELOW = 90
  * body, feature, withinT, rms, cells } or { closed: false, why }. Each call
  * is given SURFACE_LIMIT_S, and all of them together budgetMs where the part
  * has profiles to fall back on: past it the engine stops the build and the
- * body is taken off, as one refused.
+ * body is taken off, as one refused. against: what the best profile fits, %.
  */
-export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now, budgetMs = Infinity }) {
+export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now, budgetMs = Infinity, against = -1 }) {
   const until = now() + budgetMs
   const limitS = () => Math.max(1, Math.min(SURFACE_LIMIT_S, Math.round((until - now()) / 1000)))
   const takeOff = async (features) => {
@@ -289,7 +290,7 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds
       const { withinT, rms } = await scoreOf(name, { quiet: true })
       log(`Surfaces fitted over the whole scan in ${made.faces ?? '?'} faces, a closed solid: ${withinT}% of the scan within tolerance`)
       whole = { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
-      if (withinT >= SLABS_BELOW) return whole
+      if (withinT >= SLABS_BELOW || withinT <= against) return whole
     } else if (made) await takeOff([name])
     // Refused whole — a moulded cover's clip windows are holes through it — or followed loosely, so in slabs across its
     // length, joined.

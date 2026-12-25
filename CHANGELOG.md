@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The same scan gives the same part, and surfaces are tried sooner.** Built
+  without an AI model, a part could come out one way in a run that went through and
+  another in one that had to start its engine again half way: one real capture fitted
+  83 % of its scan or 22 %, by chance. A run cut short before its part is built now
+  prepares its scan again, half a minute, and ends as any other. Where profiles fit under 60 % of a scan, surfaces laid over the whole of it
+  are tried too, as one body and in slabs, and the part that fits better is kept;
+  until now only under 20 %. It takes up to 18 minutes more on such a part. A part
+  made of surfaces has no sizes to change, and says so.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and

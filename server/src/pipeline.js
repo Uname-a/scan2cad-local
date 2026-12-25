@@ -416,7 +416,10 @@ async function runJob(job, ctx, run = {}) {
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
   // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
-  const resume = job.resume ? readCheckpoint(job.dir) : null
+  const stopped = job.resume ? readCheckpoint(job.dir) : null
+  const again = preparesAgain(stopped, { job, useLlm: s.pipeline?.useLlm })
+  const resume = again ? null : stopped
+  if (again) log('Nothing of the part was built yet: its scan is prepared again, so that the part comes out as in a run that was not cut short')
   // The second half of a part modelled by hand (byhand.js): never begun afresh, which would clear what the person drew on.
   if (job.handed && !resume) throw new Error('The prepared scan is gone: prepare it again.')
   // A run starts clean: nothing the last run made may pass for this one's.
@@ -1116,7 +1119,6 @@ async function runJob(job, ctx, run = {}) {
     log('The scan is ready: model it in Studio')
     return result
   }
-  await openPrepared({ dir: job.dir, tryCall })
   let kept = false
   try {
     return await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa, inspect, align, bounds, tol, base, outDir, resume: null, froze: ctx.froze })
@@ -1194,16 +1196,14 @@ export function readCheckpoint(dir) {
 }
 
 /**
- * The prepared scan opened from the checkpoint just written, so that a run models from what one picked up from it does
- * (afresh.js): the engine puts the middle of a scan aligned in its session elsewhere than that of the same scan opened,
- * a cut's axes start there, and outlines fitted from another start come out otherwise. One capture's levels fitted 0.3 %
- * of it in a run and 22.2 % once its page had frozen and the run was gone on with, and so it was built one way or the
- * other by chance (CLEANUP.md K80). Refused, the run goes on with the session as it is.
+ * Whether a run picked up from its checkpoint (cp, readCheckpoint) prepares its scan again instead: one of the built-in
+ * route that had built nothing yet. The engine puts the middle of a scan aligned in its session elsewhere than that of
+ * the same scan opened from a project; a cut's axes start there, and outlines fitted from another start come out
+ * otherwise. So a part came out one way or the other by whether the engine's page had frozen: one capture's levels
+ * fitted 0.3 % of it or 22.2, another's revolve 45.9 or 39 (CLEANUP.md K80). The preparing takes half a minute. Not
+ * with an AI model, whose turns are paid for and never the same, nor where what the run began with has changed since.
  */
-export async function openPrepared({ dir, tryCall }) {
-  const file = path.join(dir, 'checkpoint.bananascan')
-  return fs.existsSync(file) && Boolean(await tryCall('project_load', { path: file, discard: true }, { quiet: true }))
-}
+export const preparesAgain = (cp, { job = {}, useLlm = false } = {}) => Boolean(cp) && !useLlm && !job.handed && !cp.modelled && !cp.turns && !cp.usage && !job.changedSince?.length
 
 /** The checkpoint written: the state as JSON, and the project — copied from a saved one, when given. */
 export function writeCheckpoint(dir, state, fromProject = null) {
@@ -4172,7 +4172,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Not for a part an AI model starts from: a skin is no start for it (seedFromRoute).
   const surfaces = seed || (!beyond && (freeform || moulded || gearsMade)) ? null : surfacesTry(beyond ? 0 : options[0].withinT)
   if (surfaces && !signal?.aborted) {
-    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log, budgetMs: surfaces.budgetMs })
+    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log, budgetMs: surfaces.budgetMs, against: options[0].withinT })
     if (surf.body && surf.withinT > options[0].withinT + surfaces.gain) {
       for (const t of tried) {
         if (madeOf.has(t.axis)) await takeOff(madeOf.get(t.axis))

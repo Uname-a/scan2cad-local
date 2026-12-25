@@ -1599,6 +1599,18 @@ on the strip or in the stage it belongs to.
   was. **"Done when" is still not met and the setting stays off.** A turned
   part's profile read at other angles, and the scan's own surfaces tried on any
   poor fit, helped neither 3aed2317 nor e529f51d and are not kept.
+  **f3759c9c no longer by chance (25 December).** Its 83 % had become 22 %: a run
+  whose engine froze went on from its save, and there the engine puts the scan's
+  middle elsewhere, so the same levels fitted 22.2 % of the scan and not 0.3, just
+  over the 20 % under which surfaces were tried. A run of the built-in route cut
+  short before its part is built prepares its scan again now, and comes out as one
+  that was not. Surfaces are tried under 60 % and kept where they win by 10 points; the
+  scan in slabs beside one body over the whole where that fits under 90 %; a part
+  that 45 % of its sides say is turned, and not 60, as one more candidate where
+  nothing else fits. **Before a merge that can reach the built-in route, the
+  cleanup or the engine's pin, run `node bench/captures.mjs`** (from `server/`): it
+  builds the captures and ends with an error where one is worse than the figures in
+  `bench/captures.json` (`server/bench/README.md`).
   **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
   the route; where the route closes a profile over a side not scanned.
   A place with only a tool to settle it by sends the part on since, once the

@@ -2097,7 +2097,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       const tree = await bringBodies({ tree: await readTree(call), call, dir, log, stopped: isGone })
       // Kept with the job: the scripts can be written again from it.
       writeFileAtomic(path.join(dir, 'cad-tree.json'), JSON.stringify(tree))
-      const s = cadScripts(cad, tree)
+      const s = cadScripts(cad, tree, { asScanned: result.exportFrame === 'scan' })
       if (s.steps) {
         fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
         fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)

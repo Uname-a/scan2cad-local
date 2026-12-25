@@ -185,6 +185,8 @@ function elementAxis(elements, ref) {
 
 /** The numbers of a feature an expression drives, as an identifier list for the script: { key: expr }. */
 const exprsOf = (f) => f.exprs ?? {}
+/** The parameter an angle is driven by, itself or turned round, as a step has it: { expr }, or nothing. */
+const turned = (e) => (/^-?[A-Za-z_]\w*$/.test(e ?? '') ? { expr: e } : {})
 
 /**
  * A body named by number (its id: the feature that made it) or by name, as the
@@ -743,7 +745,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     } else if (f.kind === 'draft') {
       // Faces by a point on each, about a plane; an angle is positive where a face leans in going along its normal.
       const frame = f.neutral?.frame
-      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g) => ({ points: (g.faces ?? []).map((q) => q?.centroid), deg: g.angleDeg }))
+      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g, k) => ({ points: (g.faces ?? []).map((q) => q?.centroid), deg: g.angleDeg, ...turned(exprsOf(f)[k ? `groups.${k - 1}.angleDeg` : 'angleDeg']) }))
       if (!frame?.normal || groups.some((g) => !Number.isFinite(g.deg) || !g.points.length || g.points.some((q) => !Array.isArray(q)))) missed.push(`${f.name}: its ${frame?.normal ? 'faces are not given by place' : 'neutral plane is not given'}`)
       else steps.push({ kind: 'draft', name: f.name, body: bodyKey(f.body), at: frame.origin, normal: frame.normal, u: frame.basisU, v: frame.basisV, groups })
     } else if (copyOf(f, features)) {
@@ -807,7 +809,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     for (const b of got.bodies) made.add(Math.floor(b.id))
   }
   missed.push(...waiting)
-  return { steps: bring ? settle(steps) : steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value })) }
+  return { steps: bring ? settle(steps) : steps, missed, parameters: parameters.map((p) => ({ name: p.name, expression: String(p.expression ?? p.value), value: p.value, ...(p.kind === 'angle' ? { angle: true } : {}) })) }
 }
 
 const IDENT = /^[A-Za-z_]\w*$/
@@ -1214,7 +1216,7 @@ export function freecadMacro({ name, steps, missed: all, parameters, asScanned =
       B.push(`base = bodies[${py(s.body)}]`, `doc.recompute()`, `${v} = doc.addObject('PartDesign::Body', 'Draft${i}')`, `${v}.Label = ${py(s.name)}`, `${v}.BaseFeature = base`)
       B.push(`doc.recompute()`, `plane${i} = ${v}.newObject('PartDesign::Plane', 'Neutral${i}')`, `plane${i}.Placement = place(${vec(s.at)}, ${vec(s.normal)}, ${vec(s.u)}, ${vec(s.v)})`, `plane${i}.Visibility = False`, `tip = ${v}.Group[0]`)
       for (const g of s.groups) {
-        B.push(`faces = [face_at(tip, p) for p in ${py(g.points.map((q) => q.map(num)))}]`, `d = ${v}.newObject('PartDesign::Draft', 'Lean')`, `d.Base = (tip, list(dict.fromkeys(faces)))`, `d.NeutralPlane = (plane${i}, [''])`, `d.Angle = ${num(Math.abs(g.deg))}`, `d.Reversed = ${g.deg < 0 ? 'True' : 'False'}`, `tip = made(d)`)
+        B.push(`faces = [face_at(tip, p) for p in ${py(g.points.map((q) => q.map(num)))}]`, `d = ${v}.newObject('PartDesign::Draft', 'Lean')`, `d.Base = (tip, list(dict.fromkeys(faces)))`, `d.NeutralPlane = (plane${i}, [''])`, `d.Angle = ${num(Math.abs(g.deg))}`, `d.Reversed = ${g.deg < 0 ? 'True' : 'False'}`, ...bind('d', 'Angle', g.expr && `(${g.deg < 0 ? `-(${g.expr})` : g.expr}) * 1 deg`), `tip = made(d)`)
       }
       B.push(`${v}.Tip = tip`, `made(${v})`, `base.Visibility = False`, `bodies[${py(s.body)}] = ${v}`)
     } else if (s.kind === 'shell') {
@@ -1262,13 +1264,16 @@ export function fusionScript({ name, steps: all, missed: left, parameters, asSca
   L.push(`NAME = ${py(name)}`)
   L.push(`MISSED = ${py(missed)}`)
   L.push(`BROUGHT = ${py(broughtWords(steps))}`)
-  L.push(`PARAMS = json.loads(${py(JSON.stringify(parameters.map((p) => [p.name, p.expression, Number.isFinite(p.value) ? p.value : null])))})`)
+  L.push(`PARAMS = json.loads(${py(JSON.stringify(parameters.map(fusionParameter)))})`)
   // As JSON text in the script: its true, false and null are no Python.
   L.push(`STEPS = json.loads(${py(JSON.stringify(fusionSteps(steps)))})`)
   L.push(fusionRunner())
   L.push(FUSION_MAIN)
   return `${L.join('\n')}\n`
 }
+
+/** A parameter as the Fusion runner makes it, [name, expression, value]: an angle's expression says so, `2 deg`; any other is a length. */
+export const fusionParameter = (p) => [p.name, p.angle && Number.isFinite(p.value) ? `${num(p.value)} deg` : p.expression, Number.isFinite(p.value) ? p.value : null]
 
 /** The steps as the Fusion runner reads them: lengths stay in mm, the runner turns them to Fusion's cm. */
 export const fusionSteps = (steps) => gearsAsSketches(steps).steps.map(fusionStep)
@@ -1358,7 +1363,7 @@ export function solidworksMacro({ name, steps: all, missed: left, parameters, as
   for (const m of looseOf(steps)) main.push(`    Note ${vbs(`${m}, left out: its pieces are held where they lie`)}`)
   for (const p of parameters) {
     if (!IDENT.test(p.name)) main.push(`    Note ${vbs(`parameter ${p.name}: not a name SOLIDWORKS takes`)}`)
-    else main.push(`    AddGlobal ${vbs(p.name)}, ${vbs(swExpr(p.expression, names))}`)
+    else main.push(`    AddGlobal ${vbs(p.name)}, ${vbs(p.angle && Number.isFinite(p.value) ? `${num(p.value)}deg` : swExpr(p.expression, names))}`)
   }
   const frames = new Map(steps.filter((s) => s.kind === 'sketch').map((s) => [s.name, s.frame]))
   steps.forEach((s, i) => {

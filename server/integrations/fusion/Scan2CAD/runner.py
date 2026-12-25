@@ -314,6 +314,11 @@ def add_parameters(design, params):
     made, missed = [], []
     for name, expr, value in params:
         try:
+            if str(expr).endswith(' deg'):
+                # An angle: no length to be reckoned with in an expression, so not among the names made.
+                if design.userParameters.add(name, adsk.core.ValueInput.createByString(expr), 'deg', '') is None:
+                    raise RuntimeError('Fusion does not take that name')
+                continue
             given = length_input(value, expr, made) if value is not None else length_input(0, expr, made)
             if value is None and with_units(expr, made) is None:
                 raise RuntimeError('its value is not a length: ' + str(expr))
@@ -371,6 +376,12 @@ def up_to(inp, sk, n, u, bodies, known):
         inp.startExtent = adsk.fusion.OffsetStartDefinition.create(V.createByReal(sign * u['at'] * CM))
     d = adsk.fusion.ExtentDirections
     inp.setOneSideExtent(adsk.fusion.ToEntityExtentDefinition.create(reach[0], False), d.PositiveExtentDirection if way * sign > 0 else d.NegativeExtentDirection)
+
+def turned_by(root, expr):
+    # The angle parameter that drives a draft, itself or turned round (-name), where the design has it as an angle; else None.
+    name = str(expr or '').lstrip('-')
+    p = root.parentDesign.userParameters.itemByName(name) if name else None
+    return str(expr) if p is not None and p.unit == 'deg' else None
 
 def leaning(face, n):
     # How far a flat face looks along a direction, or None for one that is not flat.
@@ -653,7 +664,8 @@ def build_steps(app, root, steps, known, occ=None):
                             if best[1] not in faces:
                                 faces.append(best[1])
                         inp = root.features.draftFeatures.createInput(faces, plane, True)
-                        inp.setSingleAngle(False, adsk.core.ValueInput.createByString(plain(way * g['deg']) + ' deg'))
+                        by = turned_by(root, g.get('expr'))
+                        inp.setSingleAngle(False, adsk.core.ValueInput.createByString(('' if way > 0 else '-') + '(' + by + ')' if by else plain(way * g['deg']) + ' deg'))
                         f = root.features.draftFeatures.add(inp)
                         # Which way Fusion leaned them is read off what it made, and turned round where it is the other:
                         # a face that leans in going along the plane's normal looks along it.

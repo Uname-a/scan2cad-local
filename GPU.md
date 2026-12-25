@@ -328,8 +328,18 @@ Small, in the app only, and it turns on what the engine already has.
   | Intel, built in (Iris Xe) | Windows | the user's laptop |
   | Intel Arc | Windows | to find, if one can be |
   | two cards (GP21) | Windows | to find |
-  | any | Edge in place of Chrome | this computer |
-  | none | a virtual machine | falls back (GP4) |
+  | any | Edge in place of Chrome | this computer: *run 24 December*, below |
+  | none | a virtual machine | falls back (GP4); no virtual machine on this computer to try it in |
+
+  **run · Edge** (24 December, Edge 159 against Chrome 159, engine 0.15.11,
+  the bench plate, built-in route; other work was going on, 12 to 40 % of the
+  processor). GP4's line is the same in both: "NVIDIA GeForce RTX 5070 Ti;
+  WebGPU on nvidia blackwell", and "software (SwiftShader); no WebGPU adapter"
+  with the setting on Software. GP6: both deviation maps of Edge are Chrome's
+  to the byte. Edge on Software against the card: no reading more than
+  0.000 000 5 mm off, two of the reference's 270 414 with a value one way and none
+  the other; the sizes the same all three ways. GP9: Chrome 43 s, Edge 46,
+  Edge on Software 99 (the map 31 s for 1.5, the pictures 15).
 
   A Mac when the Mac build is taken up again. Linux first of the unknowns:
   headless WebGPU there may need a switch of its own.
@@ -894,6 +904,29 @@ begun.
   chamfers are left out now: 157 s of modelling where there were 1095 s, 297 s
   of engine calls for 1334 s. The time of a part that does fit is still where
   it was, but for the rounds' third pass, whose edges are no longer read again.
+  *Looked at on 24 December, measured only.* The bench on the built-in route,
+  engine 0.15.11, one run at a time, 12 to 40 % of the processor busy with
+  other work. Seconds:
+
+  | Part | Whole run | In the engine | Points on the body | Sketch edits | Features added | Compared | Review |
+  |---|---|---|---|---|---|---|---|
+  | link | 40 | 31 | 1 | 1 | 5 | 7 | 5 |
+  | plate | 43 | 31 | 1 | 0 | 3 | 9 | 5 |
+  | corner | 62 | 52 | 1 | 1 | 7 | 10 | 6 |
+  | block | 71 | 59 | 2 | 4 | 10 | 9 | 8 |
+  | hexes | 96 | 82 | 14 | 3 | 6 | 9 | 14 |
+  | housing | 314 | 301 | 53 | 132 | 63 | 3 | 14 |
+  | bolt | 594 | 549 | 385 | 37 | 37 | 12 | 5 |
+
+  On flat and round parts no one step stands out. The two long ones have one
+  each. **The bolt:** "Where the part comes from" (`provenance.js`), 2 500
+  points each measured exactly to the body (`reverse_body_probe`), took 385 s,
+  two thirds of the run; its thread makes each point 0.15 s. Fewer points
+  on a part whose first batch is slow, or a time limit with what was read by
+  then, would take most of it off; so would reading them off the mesh, less
+  exactly. **The housing:** five sketch edits took 132 s, not looked into.
+  Neither is changed here. With the machine busy (84 %) the same bolt took
+  606 s.
 - [x] **GP25 · P1 · run · The repair of a large mesh.** The largest Revo
   mesh (4.4 million triangles) spent over 44 minutes filling 270 small
   holes and did not finish (GP2). *Done 23 December, in the app alone.* The

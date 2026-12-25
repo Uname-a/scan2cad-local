@@ -12,8 +12,8 @@ added on 23 December.
 
 **Where it stands.** The pin is moved and benched (SR1, SR2), and SR3 and
 SR4 are done and SR10 is checked: nothing to fix. SR5, SR6 and SR7 are built.
-Left: SR9 and SR14 with `CLEANUP.md` K90; SR12, SR7's and SR5's runs in the
-engine; a paid run for SR6, and SR13 with it. SR8 and SR11: not now (24
+SR7 and SR12 are run (24 December). Left: SR9 and SR14 with `CLEANUP.md` K90;
+SR5's run in the engine; a paid run for SR6, and SR13 with it. SR8 and SR11: not now (24
 December).
 
 How sure each item is: **run** (seen on the new engine), **read** (followed in
@@ -298,11 +298,14 @@ now, as nothing waits on them.
   and more. The to-do this closes: pass `limit` in `details.js` and `freeform.js` and to
   the reviews in `pipeline.js`, and take a stopped body off the tree as
   `addEdgeFeature` does.
-- [ ] **SR12 · P3 · to check · New refusals in the built-in route.** A profile
+- [x] **SR12 · P3 · run · New refusals in the built-in route.** A profile
   whose pieces do not meet end to end is refused, naming the pieces, where a
   sheet used to lose faces without a word; a shell that opens nothing is
   refused. The plate and the bracket pass (SR1). **Check:** the rest of the
   bench set once, reading the log for "do not meet" and "opens nothing".
+  **Run 24 Dec** on engine 0.15.11: shaft, flange, bolt, wedge, corner, link,
+  block, housing and the new `hexes`. Neither refusal in any log. `linklug`
+  and `hexplate`, a link and a plate again, were not run.
 - [ ] **SR13 · P3 · to check · The lock parts with the AI model.** test10-lock
   and test11-lock ran on the old pin on 12 December. One run on the new one
   says whether the new answers (the shell's creases, a round's limit, a

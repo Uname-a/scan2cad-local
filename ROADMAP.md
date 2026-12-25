@@ -863,8 +863,9 @@ against the program itself before relying on it.
    scan added to a part already built, B7 inspection by datums and limits, D8
    a drawing of the part and A9 several parts from one scan are built. Left:
    A10's proof with a paid model, its photos built; D10 your own agent or
-   ChatGPT plan in place of an API key; D9 a copy
-   anyone can open; and what A2 to A7 and D7 say they do not do. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
+   ChatGPT plan in place of an API key; D9's copy opened in Firefox and
+   Safari; and what A2 to A7 and D7 say they do not do, looked through on 24
+   December: most of it is the engine's. Their places are in `FEATURES.md`. The window's own items are `STUDIO.md`
    phase 5 (W41 to W72), the cleanup's `CLEANUP.md` phase 8 (K80 to K94).
 
 ## Decisions (22 November 2026)

@@ -41,7 +41,7 @@ const NO_SIZE = new Set(['EDGE_CURVE', 'SURFACE_CURVE', 'SEAM_CURVE', 'VERTEX_PO
 export function readText(s) {
   const wide = (hex, n) => String.fromCodePoint(...(hex.match(new RegExp(`.{${n}}`, 'g')) ?? []).map((h) => parseInt(h, 16)))
   const raw = Buffer.from(s, 'latin1').toString('utf8')
-  return (raw.includes('�') ? s : raw)
+  return (raw.includes('\ufffd') ? s : raw)
     .replace(/''/g, "'")
     .replace(/\\X2\\([0-9A-F]*)\\X0\\/gi, (_, h) => wide(h, 4))
     .replace(/\\X4\\([0-9A-F]*)\\X0\\/gi, (_, h) => wide(h, 8))

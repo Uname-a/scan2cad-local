@@ -19,7 +19,7 @@ test.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
 const { startService } = await import('../src/service.js')
 const { cadScripts, FUSION_DIR } = await import('../src/cadscript.js')
-const { addinZip, PLAN_FORMAT } = await import('../src/fusionaddin.js')
+const { addinZip, PLAN_FORMAT, PLAN_WITH_BODIES } = await import('../src/fusionaddin.js')
 
 const treeText = fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8')
 const tree = JSON.parse(treeText)
@@ -73,7 +73,7 @@ test('the finished parts and their steps, with the token alone; a part changed h
     const none = finishedPart(svc, 'no tree', { features: [] })
     const { parts } = await (await get('/api/fusion/parts')).json()
     assert.deepEqual(parts.map((p) => p.name), ['block'], 'neither the draft nor the part with no steps')
-    assert.deepEqual({ ...parts[0], rev: null }, { id, name: 'block', status: 'done', finished: '2026-11-23T10:00:00.000Z', withinT: 98.5, T: 0.1, rev: null, steps: 9, missed: 0 })
+    assert.deepEqual({ ...parts[0], rev: null }, { id, name: 'block', status: 'done', finished: '2026-11-23T10:00:00.000Z', withinT: 98.5, T: 0.1, rev: null, steps: 9, missed: 0, brought: 0 })
     const plan = await (await get(`/api/fusion/parts/${id}`)).json()
     assert.equal(plan.format, PLAN_FORMAT)
     assert.equal(plan.rev, parts[0].rev)
@@ -94,6 +94,15 @@ test('the finished parts and their steps, with the token alone; a part changed h
     assert.deepEqual((await (await get('/api/fusion/parts')).json()).parts, [])
     assert.equal((await get(`/api/fusion/parts/${id}`)).status, 404)
     svc.jobs.get(id).status = 'done'
+  }))
+
+test('a part with a body brought in has a format an add-in from before it refuses whole', () =>
+  withService(async (svc, get) => {
+    const features = [...tree.features, { id: 99, kind: 'thread', name: 'Thread M10', body: 34, result: { status: 'ok' } }]
+    const id = finishedPart(svc, 'bolt', { ...tree, features, brought: [{ feature: 99, there: [34], bodies: [{ id: 34, name: 'Bolt', step: 'eJwDAAAAAAE=' }] }] })
+    const plan = await (await get(`/api/fusion/parts/${id}`)).json()
+    assert.deepEqual([plan.format, plan.missed, plan.brought, plan.steps.at(-1).kind], [PLAN_WITH_BODIES, [], ['Thread M10: a thread'], 'body'])
+    assert.notEqual(PLAN_WITH_BODIES, PLAN_FORMAT)
   }))
 
 /** A zip's files from its central directory: { name: Buffer }. */

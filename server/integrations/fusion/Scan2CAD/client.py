@@ -19,11 +19,12 @@ import stat
 import sys
 import urllib.parse
 
-FORMAT = 1  # The plan's format (server/src/fusionaddin.js PLAN_FORMAT).
+# The plan's formats this takes (server/src/fusionaddin.js PLAN_FORMAT): 2 where a body is brought in from a STEP.
+FORMATS = (1, 2)
 TIMEOUT_S = 6
 MAX_BYTES = 64 * 1024 * 1024
 # What runner.py builds. Another is refused before anything is built: an update would put a part short of it in the place of a whole one.
-STEP_KINDS = ('sketch', 'extrude', 'revolve', 'boolean', 'mirror', 'trim', 'copy', 'draft', 'shell', 'fillet', 'chamfer', 'hole')
+STEP_KINDS = ('sketch', 'extrude', 'revolve', 'boolean', 'mirror', 'trim', 'copy', 'draft', 'shell', 'fillet', 'chamfer', 'hole', 'body')
 
 
 class ScanError(Exception):
@@ -133,7 +134,7 @@ def _numbers(v):
 
 def check_plan(p):
     """The plan as the runner takes it, or ScanError where it cannot be."""
-    if p.get('format') != FORMAT:
+    if p.get('format') not in FORMATS:
         raise ScanError('This add-in and Scan2CAD Local are of different versions: get the add-in again from its Help › Guide.')
     name, rev, steps, missed, params = p.get('name'), p.get('rev'), p.get('steps'), p.get('missed'), p.get('parameters')
     ok = isinstance(name, str) and isinstance(rev, str) and isinstance(steps, list) and isinstance(missed, list) and isinstance(params, list)
@@ -145,7 +146,10 @@ def check_plan(p):
     unknown = sorted({s['kind'] for s in steps} - set(STEP_KINDS))
     if unknown:
         raise ScanError('This part has steps this add-in does not know (' + ', '.join(unknown) + '): get the add-in again from Scan2CAD Local\'s Help › Guide.')
-    return {'name': name, 'rev': rev, 'steps': steps, 'missed': list(missed), 'parameters': params}
+    came = p.get('brought')
+    if not isinstance(came, list) or not all(isinstance(m, str) for m in came):
+        came = []
+    return {'name': name, 'rev': rev, 'steps': steps, 'missed': list(missed), 'brought': came, 'parameters': params}
 
 
 def free_name(name, taken):
@@ -242,6 +246,8 @@ def details(part):
         L.append('{:g} % of the scan within ±{:g} mm.'.format(part['withinT'], part['T']))
     if part.get('status') == 'not_done':
         L.append('Its run ended before the part was finished.')
+    if part.get('brought'):
+        L.append(str(part['brought']) + (' feature comes' if part['brought'] == 1 else ' features come') + ' as the body they made, not as steps to edit.')
     if part.get('missed'):
         L.append(str(part['missed']) + (' feature is' if part['missed'] == 1 else ' features are') + ' not in the steps: the STEP has the part whole.')
     return '\n'.join(L)

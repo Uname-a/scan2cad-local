@@ -242,7 +242,7 @@ class Plans(unittest.TestCase):
         self.assertEqual([s['kind'] for s in p['steps']], ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'])
 
     def test_one_that_is_not_is_refused(self):
-        for change in ({'format': 2}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
+        for change in ({'format': 3}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
             with self.assertRaises(client.ScanError, msg=str(change)):
                 client.check_plan(dict(plan(), **change))
 
@@ -323,6 +323,37 @@ class Runner(unittest.TestCase):
         self.assertEqual(len(c.extrudes), 3)
         self.assertEqual(len(c.combines), 1)
         self.assertEqual(c.features.chamferFeatures.add.call_count, 2)
+
+    def test_a_body_is_brought_in_from_its_step_in_the_place_of_the_ones_before_it(self):
+        import base64
+        import zlib
+        step = {'kind': 'body', 'name': 'Thread', 'label': 'Thread (its body)', 'there': [1], 'bodies': [{'key': 'b1', 'step': base64.b64encode(zlib.compress(b'ISO-10303-21;')).decode()}]}
+        sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
+        post = lambda key: {'kind': 'extrude', 'name': key, 'key': key, 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}}
+        self.assertEqual(client.check_plan(dict(plan(), format=2, steps=[step], brought=['Thread: a thread']))['brought'], ['Thread: a thread'])
+        c, app, read = Component(), App(), []
+        inside = types.SimpleNamespace(bRepBodies=Coll([types.SimpleNamespace(isSolid=True), types.SimpleNamespace(isSolid=False)]), allOccurrences=Coll())
+        occ = mock.MagicMock(component=inside)
+        app.importManager = types.SimpleNamespace(createSTEPImportOptions=lambda f: f, importToTarget2=lambda f, to: (read.append((open(f, 'rb').read(), to)), Coll([occ]))[1])
+        fusion.TemporaryBRepManager.get = lambda: types.SimpleNamespace(copy=lambda b: ('copy of', b))
+        new = mock.MagicMock(isValid=True)
+        base = c.features.baseFeatures.add.return_value
+        base.bodies = Coll([new])
+        c.bRepBodies = mock.MagicMock()
+        removed = []
+        c.features.removeFeatures.add = removed.append
+        cut = {'kind': 'boolean', 'name': 'cut', 'op': 'cut', 'body': 'b1', 'tools': ['b3']}
+        missed = runner.build_steps(app, c, [sk, post('b1'), post('b2'), step, post('b3'), cut], [])
+        self.assertEqual(missed, [])
+        self.assertEqual(read, [(b'ISO-10303-21;', c)])
+        occ.deleteMe.assert_called_once()
+        c.bRepBodies.add.assert_called_once_with(('copy of', inside.bRepBodies[0]), base)
+        self.assertEqual(len(removed), 2, 'the body before it, and one the part no longer had')
+        self.assertIs(c.combines[0].target, new)
+        # No solid in it: named, and the bodies before it stay.
+        occ.component = types.SimpleNamespace(bRepBodies=Coll(), allOccurrences=Coll())
+        self.assertEqual(runner.build_steps(app, c, [sk, post('b1'), step], []), ['Thread: Fusion found no solid in its STEP'])
+        self.assertEqual(len(removed), 2)
 
     def test_a_plane_whose_normal_runs_the_other_way_still_ends_up_where_the_sketch_is(self):
         for sign in (1, -1):

@@ -10,20 +10,25 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { FUSION_DIR, fusionSteps, scriptPlan } from './cadscript.js'
+import { broughtWords } from './broughtin.js'
+import { FUSION_DIR, fusionSteps, wholePlan } from './cadscript.js'
 import { zipFiles } from './zip.js'
 
-/** The plan's format, as the add-in's client.py (FORMAT) takes it: up when an older runner could not read it. */
+/**
+ * The plan's format, as the add-in's client.py (FORMATS) takes it: up when an older runner could not read it. 2 where a
+ * body is brought in from a STEP (PARITY.md X38), which an add-in from before it refuses whole; every other plan stays 1.
+ */
 export const PLAN_FORMAT = 1
+export const PLAN_WITH_BODIES = 2
 
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 
-/** { name, rev, steps, missed, parameters } of a part from its folder (cad-tree.json, beside which its script was written), or null. */
+/** { name, rev, steps, missed, brought, parameters } of a part from its folder (cad-tree.json, beside which its script was written), or null. */
 export function readPlan(dir, name) {
   try {
     // Its script in out/: the tree is this part's as it stands, and it has steps.
     if (!fs.readdirSync(path.join(dir, 'out')).some((f) => f.endsWith('_fusion.py'))) return null
-    const plan = scriptPlan(JSON.parse(fs.readFileSync(path.join(dir, 'cad-tree.json'), 'utf8')))
+    const plan = wholePlan(JSON.parse(fs.readFileSync(path.join(dir, 'cad-tree.json'), 'utf8')), 'fusion')
     if (!plan.steps.length) return null
     const built = {
       steps: fusionSteps(plan.steps),
@@ -31,7 +36,7 @@ export function readPlan(dir, name) {
     }
     // The version: what is built, so a part exported again unchanged, or renamed, is not called changed.
     const rev = crypto.createHash('sha256').update(JSON.stringify(built)).digest('hex').slice(0, 16)
-    return { format: PLAN_FORMAT, name, rev, missed: plan.missed, ...built }
+    return { format: plan.steps.some((s) => s.kind === 'body') ? PLAN_WITH_BODIES : PLAN_FORMAT, name, rev, missed: plan.missed, brought: broughtWords(plan.steps), ...built }
   } catch {
     return null
   }
@@ -52,7 +57,7 @@ export function fusionParts(jobs, cache = new Map()) {
     }
     if (cache.get(j.id)?.seen !== seen) {
       const p = readPlan(dir, j.name)
-      cache.set(j.id, { seen, known: p && { rev: p.rev, steps: p.steps.length, missed: p.missed.length } })
+      cache.set(j.id, { seen, known: p && { rev: p.rev, steps: p.steps.length, missed: p.missed.length, brought: p.brought.length } })
     }
     const { known } = cache.get(j.id)
     if (known) out.push({ id: j.id, name: j.name, status: j.status, finished: j.finished ?? null, withinT: j.result?.withinT ?? null, T: j.result?.T ?? null, ...known })

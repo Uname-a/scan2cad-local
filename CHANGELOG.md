@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
+  cannot build, a thread, a freeform body, a gear, now comes in as the body it
+  made, at its place in the history, and the steps after it are built on that;
+  the script says which they are. Get the Fusion add-in again from Help › Guide:
+  the one you have refuses such a part. Not yet run in Fusion itself.
 - **A STEP with what you choose in it.** *Another STEP* under More files
   (Engineer) and *Write a STEP* on Studio's Inspect tab: which bodies, solids or
   their surfaces alone, AP214 or AP242, with or without names and colours, in

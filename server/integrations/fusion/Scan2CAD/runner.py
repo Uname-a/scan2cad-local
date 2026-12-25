@@ -408,6 +408,47 @@ def sheet_body(root, s):
     base.name = s['name'] + ' surface'
     return base.bodies.item(0)
 
+def number_of(key):
+    # The number a body goes by in the part ("b12.01": 12), or None.
+    try:
+        return int(float(key[1:]))
+    except ValueError:
+        return None
+
+def brought(app, root, s, k):
+    # A body of the part from a STEP carried with the steps, as a body of its own in the timeline: Fusion imports a
+    # STEP as a component, so its solids are copied out of that into a base feature here, and the component is dropped.
+    import base64, os, tempfile, zlib
+    fd, file = tempfile.mkstemp('.step')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(zlib.decompress(base64.b64decode(s['bodies'][k]['step'])))
+        come = app.importManager.importToTarget2(app.importManager.createSTEPImportOptions(file), root)
+    finally:
+        os.remove(file)
+    occs = [come.item(i) for i in range(come.count)] if come else []
+    copies = []
+    temporary = adsk.fusion.TemporaryBRepManager.get()
+    try:
+        for o in occs:
+            comps = [o.component] + [o.component.allOccurrences.item(i).component for i in range(o.component.allOccurrences.count)]
+            copies += [temporary.copy(c.bRepBodies.item(i)) for c in comps for i in range(c.bRepBodies.count) if c.bRepBodies.item(i).isSolid]
+    finally:
+        for o in occs:
+            o.deleteMe()
+    if not copies:
+        raise RuntimeError('Fusion found no solid in its STEP')
+    base = root.features.baseFeatures.add()
+    base.startEdit()
+    for b in copies:
+        root.bRepBodies.add(b, base)
+    base.finishEdit()
+    base.name = s['label'] + (' ' + str(k + 1) if k else '')
+    made = [base.bodies.item(i) for i in range(base.bodies.count)]
+    for b in made:
+        b.name = s['name']
+    return made
+
 def build_steps(app, root, steps, known, occ=None):
     # The steps, built one after another in a component (the occurrence it stands in, where it is not the design's
     # own): what could not be built is named, the rest kept. A body here may be several in Fusion: the cylinders of a
@@ -561,6 +602,16 @@ def build_steps(app, root, steps, known, occ=None):
                     kept.append(pieces[0])
                 bodies[s['body']] = kept
                 root.features.removeFeatures.add(sheet)
+            elif k == 'body':
+                came = {b['key']: brought(app, root, s, i) for i, b in enumerate(s['bodies'])}
+                new = [number_of(x) for x in came]
+                for old in list(bodies):
+                    n = number_of(old)
+                    if n in new or (s.get('there') is not None and n is not None and n not in s['there']):
+                        for b in live(bodies, old):
+                            root.features.removeFeatures.add(b)
+                        bodies.pop(old)
+                bodies.update(came)
             elif k == 'copy':
                 made = []
                 for b in live(bodies, s['body']):

@@ -32,6 +32,7 @@ import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settl
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { askAgain } from './scanagain.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
+import { bringBodies } from './bringbodies.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
@@ -2080,7 +2081,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     // in the axes the part was squared to. A tree that cannot be read leaves them out, never the part.
     result.cadScripts = null
     try {
-      const tree = await readTree(call)
+      const tree = await bringBodies({ tree: await readTree(call), call, dir, log, stopped: isGone })
       // Kept with the job: the scripts can be written again from it.
       writeFileAtomic(path.join(dir, 'cad-tree.json'), JSON.stringify(tree))
       const s = cadScripts(cad, tree)
@@ -2088,8 +2089,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
         fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
         fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)
         fs.writeFileSync(path.join(outDir, `${cad}_solidworks.bas`), s.solidworks)
-        result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, solidworks: `${cad}_solidworks.bas`, steps: s.steps, missed: s.missed }
-        log(`Scripts for FreeCAD, Fusion and SOLIDWORKS: ${s.steps} steps of the feature tree${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
+        result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, solidworks: `${cad}_solidworks.bas`, steps: s.steps, missed: s.missed, brought: s.brought, solidworksMissed: s.solidworksMissed }
+        log(`Scripts for FreeCAD, Fusion and SOLIDWORKS: ${s.steps} steps of the feature tree${s.brought.length ? `; brought in as bodies in FreeCAD and Fusion: ${s.brought.slice(0, 6).join('; ')}${s.brought.length > 6 ? ' …' : ''}` : ''}${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
       }
     } catch (err) {
       if (isGone(err)) throw err

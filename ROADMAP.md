@@ -178,6 +178,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   stays with its profiles (the fridge bracket 84 %, where the whole as one
   freeform body reaches 97 % and is not editable), and so do the open Artec
   scans; the housing is a hollowed shell since 25 November (A3).
+  **A hole through a piece, tried 24 December and not built.** The engine
+  refuses a region with a hole through it. Cut level through the hole, a made
+  lug's two slabs are each a good body (95 and 99 % of their scan within
+  ±0.1 mm), but the kernel did not join the second in 40 to 300 s at any of six
+  cuts; two halves about a plane down the hole are refused too, as that plane
+  crosses the foot's. So such a piece is left to the profiles, said by name in
+  the log, and asked for once instead of at every cut. It wants the engine: a
+  freeform body over a region with a hole in it.
 - **A7 · Variable rounds and chamfers · Engineer · M · P3.** A round whose
   radius changes along an edge, read off the scan (Revo Design Pro). **Rounds
   done (23 November):** rounds.js, with a profile's corners left sharp for

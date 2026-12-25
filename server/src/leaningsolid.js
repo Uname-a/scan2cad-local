@@ -64,6 +64,8 @@ const OTHER_CUTS = [0.25, 0.75]
 const ROUND_MM = 0.15
 /** A hollow is cut from this far past its mouth, mm. */
 const PAST_MOUTH = 1
+/** Less than this past a cover's roof, mm, is its scatter or its dome, nothing standing on it. */
+const STANDS = 0.5
 
 /**
  * The heights of a slab clear of the rounds at its ends: the longest run of bins in which few of the scan's points lean as
@@ -338,7 +340,8 @@ const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 /**
  * The outlines of the scan between two levels along axis i: each slab between the part's flat faces there cut where its
  * walls run straight, its outlines followed from slab to slab (followed). holes: the scan's round holes, drilled after
- * and so left out. Returns [{ depth, lo, hi, cut, band, section, chain, middle }] or null with nothing closed.
+ * and so left out. Returns [{ depth, lo, hi, cut, band, cuts (drawOutline's), round (circleOf's), middle, area, slabs }] or
+ * null with nothing closed.
  */
 async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   const { slabs } = await scan.axisLevels(i, lo, hi, { holes })
@@ -364,7 +367,7 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   const out = followed(cuts, (o) => leans[flat.findIndex((x) => x.o === o)]?.deg ?? 0)
   // The same outline cut a little higher or lower in its straight band, each such cut made once.
   const others = new Map()
-  const again = (c) => async (share) => {
+  const again = async (c, share) => {
     const at = r3(c.band[0] + share * (c.band[1] - c.band[0]))
     if (!others.has(at)) others.set(at, await cutAt(at, `${name} ${cuts.length + others.size + 1}`))
     const got = others.get(at)
@@ -376,7 +379,7 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   return out.map((c) => {
     const { outline, slab, ...rest } = c
     const first = { section: cuts[slab].section, chains: [outline.index] }
-    return { ...rest, cuts: [async () => first, ...OTHER_CUTS.map((share) => () => again(c)(share))], round: circleOf(outline.points, ROUND_MM), middle: outline.middle, area: outline.area, slabs: cuts }
+    return { ...rest, cuts: [async () => first, ...OTHER_CUTS.map((share) => () => again(c, share))], round: circleOf(outline.points, ROUND_MM), middle: outline.middle, area: outline.area, slabs: cuts }
   })
 }
 
@@ -442,17 +445,11 @@ export async function regionOf(tryCall, sketch, listed) {
   return rs.length < 2 ? 'all' : regionPicks(rs, [rs.reduce((a, r) => (r.area > a.area ? r : a)).key])
 }
 
-/** What an outline is, in the tree: the largest at the foot its base; else what stands on it or is sunk in it, numbered. */
-function names(outlines, of) {
-  const count = { hollow: outlines.filter((o) => o.depth % 2).length, boss: 0 }
-  const base = [...outlines].filter((o) => o.depth === 0).sort((a, b) => b.area * (b.hi - b.lo) - a.area * (a.hi - a.lo))[0]
-  count.boss = outlines.length - count.hollow - 1
-  const seen = { hollow: 0, boss: 0 }
-  return outlines.map((o) => {
-    if (o === base && of === 'base') return 'base'
-    const kind = o.depth % 2 ? 'hollow' : 'boss'
-    return (of === 'base' ? count[kind] : outlines.length) > 1 ? `${kind} ${++seen[kind]}` : kind
-  })
+/** What an outline is, in the tree: the largest its base; else what stands on it or is sunk in it, numbered; on a cover's roof by names of their own beside the cover's bosses. */
+function names(outlines, roof) {
+  const base = roof ? null : outlines.filter((o) => o.depth === 0).sort((a, b) => b.area * (b.hi - b.lo) - a.area * (a.hi - a.lo))[0]
+  const kinds = outlines.map((o) => (o === base ? 'base' : `${roof ? 'roof ' : ''}${o.depth % 2 ? 'hollow' : 'boss'}`))
+  return kinds.map((kind, k) => (kinds.filter((x) => x === kind).length > 1 ? `${kind} ${kinds.slice(0, k + 1).filter((x) => x === kind).length}` : kind))
 }
 
 /**
@@ -482,7 +479,7 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     const r = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'world', axis: AXES[i], offset: cut }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: r3(round.r) }] } }, detail: 'none' }, { quiet: true })
     return ok(r) ? (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json : null
   }
-  const called = names(outlines, onto ? 'boss' : 'base')
+  const called = names(outlines, Boolean(onto))
   const items = []
   let sharpened = 0
   // Whether there is material past a hollow's end: closed there, it is no mouth.
@@ -523,7 +520,7 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     const tools = items.filter((x) => x.depth === depth && x.name !== base).map((x) => x.name)
     if (!tools.length) continue
     const op = depth % 2 ? 'cut' : 'join'
-    const name = `${op === 'cut' ? 'Hollows cut' : 'Bosses joined'}${depth > 1 ? ` ${depth}` : ''}`
+    const name = `${onto ? (op === 'cut' ? 'Roof hollows cut' : 'Roof bosses joined') : op === 'cut' ? 'Hollows cut' : 'Bosses joined'}${depth > 1 ? ` ${depth}` : ''}`
     if (!(await add({ kind: 'boolean', name, op, body: base, tool: tools.length > 1 ? tools : tools[0] }))) return undo()
   }
   return { body: base, features: made, items, sharpened, i }
@@ -588,9 +585,6 @@ export async function standOnRoof({ tryCall, scan, i, roofAt, endAt, holes = [],
   await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
   return null
 }
-
-/** Less than this past the roof, mm, is its scatter or its dome, nothing standing on it. */
-const STANDS = 0.5
 
 /** The part in words: "pulled along Z, drafted 2°: a base, 1 boss, 1 hollow; R1 ×12". */
 export function leaningWords({ i, items, rounds = [] }) {

@@ -230,8 +230,8 @@ test('what stands on a cover’s roof: joined to it, and taken back where the pa
   const s = stand()
   const on = (score) => standOnRoof({ ...s, i: 2, roofAt: 14, endAt: 22, body: 'Body shell', withinT: 96, score: async () => score })
   const kept = await on(99)
-  assert.deepEqual(kept.features, ['Sketch boss', 'Boss', 'Draft boss', 'Bosses joined'])
-  assert.deepEqual([s.added.at(-1).body, s.added.at(-1).tool], ['Body shell', 'Boss'])
+  assert.deepEqual(kept.features, ['Sketch roof boss', 'Roof boss', 'Draft roof boss', 'Roof bosses joined'])
+  assert.deepEqual([s.added.at(-1).body, s.added.at(-1).tool], ['Body shell', 'Roof boss'])
   assert.equal(kept.withinT, 99)
   const had = [...s.live()]
   assert.equal(await on(96), null)

@@ -19,6 +19,7 @@ import { MM_PER_INCH, inches, len, lenAsIs, saySizes, tu, unitWord } from './len
 import { liveFit, liveLost, liveOpen } from './live.js'
 import { initSketchMore } from './sketchmore.js'
 import { initSketchScan } from './sketchscan.js'
+import { initSketchSizes } from './sketchsizes.js'
 import { chamferStep } from './sketchtools.js'
 import { onSheet, panned, sheetMatrix, turned, zoomed } from './sketchview.js'
 import { anchorAt, anchorsOf, arcThrough, boundsOf, carried, constructionStep, cutRuns, cutShare, densified, FIT_MM, dimensionStep, dist, drawnOn, fitToCut, joined, labelAt, lastAnswer, measured, movedPiece, nearestAnchor, nearestPiece, pathOf, pieceReadings, readCut, relationPieces, rectangleOn, relationsFor, roundStep, setOf } from './sketchmath.js'
@@ -69,6 +70,8 @@ let app = null
 let scan = null
 /** The second row of tools (sketchmore.js). */
 let more = null
+/** How the pieces are held, and the sizes that are missing (sketchsizes.js). */
+let sizes = null
 /** The sheet open: { job, sketch, name, T, ops, redo, sheet, cut, offset, picked, tool, drawing, view, … }, or null. */
 let s = null
 let seq = 0
@@ -102,6 +105,7 @@ export function initSketcher(given) {
   const svg = $('#sk-sheet')
   scan = initSketchScan({ svg, host: () => app, redraw: () => draw(), say, switched: scanSwitched })
   more = initSketchMore({ now: () => s, step, say, draw, pick: pickTool, reach: reachOf, construction: () => ($('#sk-con').checked ? { construction: true } : {}), ...(app.partPieces ? { partPieces: () => app.partPieces() } : {}) })
+  sizes = initSketchSizes({ now: () => s, step, say, num: (c, v) => (c.kind === 'angle' ? `${num(v)}°` : lenNum(v)) })
   // Before the sheet's own: two fingers pan and zoom it, whatever is in hand (W64).
   takeFingers(svg, { move: byFingers })
   // A finger held still is the right click, its release sets no place: Windows' browsers send theirs only once the finger is up.
@@ -128,6 +132,9 @@ export function initSketcher(given) {
   }
   $('#sk-side').addEventListener('click', sideClick)
   $('#sk-side').addEventListener('change', sideChange)
+  $('#sk-side').addEventListener('keydown', nextOffer)
+  // One stepped to and left takes it, as one typed does: the browser tells no change of a value set for it.
+  $('#sk-side').addEventListener('focusout', (e) => e.target.dataset?.offered && sideChange(e))
   // Esc steps back: the drawing, then the pieces picked, then the sheet left (asked first when changed). Taken from the
   // key itself: the browser's own Esc lets a dialog refuse it only once without a click between, so a second Esc closed
   // the editor whatever "Leave the sketch…?" was answered (AUDIT-2026-11-30 U8). The cancel event stays for any other way.
@@ -258,11 +265,14 @@ async function solve(cut) {
   }
   const kept = s.replay
   s.replay = false
+  s.fight = null
   if (r.refused) {
+    sizes.refused(s.ops[r.refused.at], r.refused.why)
     const out = s.ops.length - r.refused.at
     s.ops = s.ops.slice(0, r.refused.at)
     say(kept ? tn(out, 'Step {at} of those kept cannot be made any more, and is left out: {why}', 'Step {at} of those kept cannot be made any more, and the last {n} are left out: {why}', { at: r.refused.at + 1, why: r.refused.why }) : t('This cannot be done: {why}', { why: r.refused.why }))
-  } else say(r.sheet.short ? t('A relation or a dimension holds it: it did not go all the way. Let go of that first.') : null)
+  } else say(r.sheet.short ? t('A relation or a dimension holds it: it did not go all the way. Let go of that first.') : (s.after ?? null))
+  s.after = null
   reread()
   s.picked = s.picked.filter((x) => piece(x.piece))
   show()
@@ -278,6 +288,7 @@ function reread() {
   s.read = readCut(s.pts, s.sheet.pieces)
   s.readings = pieceReadings(s.read)
   s.runs = cutRuns(s.pts, s.read, s.T, s.mine)
+  sizes.read()
 }
 
 /** A step on the sketch. */
@@ -478,6 +489,7 @@ function up(e) {
   if (!d) return
   if (!d.moved) {
     if (d.pan && d.hit === undefined) return
+    if (!d.hit?.at && p && sizes.clicked(p, reachOf(e))) return
     pick(d.hit, d.shift)
     return
   }
@@ -649,7 +661,7 @@ function draw() {
   const loose = new Set(s.sheet?.loose ?? [])
   const shown = (e) => s.drag?.shown?.get(e.id) ?? e
   const pieces = (s.sheet?.pieces ?? []).map(shown)
-  const cls = (e) => ['sk-piece', e.construction ? 'sk-con' : '', e.projected ? 'sk-proj' : e.fitted ? 'sk-fitted' : loose.has(e.id) ? 'sk-loose' : '', picked.has(e.id) ? 'sk-picked' : ''].join(' ')
+  const cls = (e) => ['sk-piece', e.construction ? 'sk-con' : '', e.projected ? 'sk-proj' : (sizes.colour(e) ?? (e.fitted ? 'sk-fitted' : loose.has(e.id) ? 'sk-loose' : '')), picked.has(e.id) ? 'sk-picked' : ''].join(' ')
   const grid = gridPath(c, k, r)
   const anchors = pieces.flatMap((e) => anchorsOf(e).map((a) => ({ ...a, id: e.id, kind: e.kind })))
   const isPicked = (a) => s.picked.some((x) => x.piece === a.id && (x.at === a.at || (a.kind === 'point' && !x.at)))
@@ -657,7 +669,7 @@ function draw() {
     const value = rel.value
     if (value === undefined) return []
     const at = labelAt(rel, pieces)
-    return at ? [`<text x="${at[0]}" y="${-at[1] - px(5)}" font-size="${px(12)}" class="sk-dim${rel.expr ? ' sk-driven' : ''}">${esc(dimWords(rel))}</text>`] : []
+    return at ? [`<text x="${at[0]}" y="${-at[1] - px(5)}" font-size="${px(12)}" class="sk-dim${rel.expr ? ' sk-driven' : ''}">${assumedSign(rel)}${esc(dimWords(rel))}</text>`] : []
   })
   const marks = relationMarks(pieces, px)
   const turn = sheetMatrix(s.view)
@@ -670,6 +682,7 @@ function draw() {
     ...anchors.map((a) => `<circle class="sk-anchor${isPicked(a) ? ' sk-picked' : ''}${a.at === 'center' ? ' sk-centre' : ''}" cx="${a.p[0]}" cy="${-a.p[1]}" r="${px(isPicked(a) ? 5 : 3.2)}"/>`),
     ...marks,
     ...labels,
+    ...(s.drag || s.tool !== 'select' ? [] : sizes.marks(pieces, px)),
     drawingPath(px),
     turn ? '</g>' : '',
   ].join('')
@@ -680,6 +693,9 @@ const num = (v) => String(Math.round(v * 1000) / 1000)
 /** A length on the sheet as it reads, in the unit chosen (lengths.js). */
 const lenNum = (v) => (inches() ? len(v) : num(v))
 const dimWords = (c) => `${DIM_SIGN[c.kind] ?? ''}${c.kind === 'angle' ? num(c.value) : lenNum(c.value)}${c.kind === 'angle' ? '°' : ''}`
+
+/** ≈ before a number that was chosen rather than measured (sketchsizes.js). */
+const assumedSign = (c) => (['round', 'standard'].includes(sizes.chosenOf(c)?.how) ? '≈ ' : '')
 
 /** The relations that are drawn: a letter beside the piece, as CAD marks them. */
 function relationMarks(pieces, px) {
@@ -773,7 +789,7 @@ function show() {
     s.cutting ? t('The scan is being cut here…') : n ? tu('{pct} % of the scan’s cut here is within ±{T} mm of the sketch.', { pct: num(Math.round((1000 * within) / n) / 10), T: lenAsIs(s.T) }) : (s.about || s.fresh) && s.cut?.chains?.length ? '' : t('The scan is not cut here: change the height of the cut.'),
     tn(sheet.regions, '{n} closed region.', '{n} closed regions.'),
     sheet.open ? tn(sheet.open, 'The outline is open at {n} place.', 'The outline is open at {n} places.') : '',
-    sheet.loose?.length ? tn(sheet.loose.length, '{n} piece can still move.', '{n} pieces can still move.') : '',
+    !s.held && sheet.loose?.length ? tn(sheet.loose.length, '{n} piece can still move.', '{n} pieces can still move.') : '',
   ].filter(Boolean)
   const pickedRows = s.picked.map((x) => {
     const e = piece(x.piece)
@@ -800,9 +816,12 @@ function show() {
   const relRow = (c) => {
     const words = t(RELATION_WORDS[c.kind === 'distance' && c.axis ? `distance${c.axis.toUpperCase()}` : c.kind] ?? c.kind)
     const val = c.value === undefined ? '' : c.expr ? `<span class="dim">= ${esc(c.expr)}</span> ${c.kind === 'angle' ? num(c.value) : lenNum(c.value)}` : `<input type="number" step="any" class="num" ${c.kind === 'angle' ? '' : 'data-mm '}data-sk-dim="${c.id}" value="${num(c.value)}" aria-label="${esc(words)}"> ${c.kind === 'angle' ? '°' : unitWord()}`
-    return `<li><button type="button" class="link" data-sk-on="${c.id}" title="${esc(t('Show what it holds'))}">${esc(words)}</button><span class="fval">${val}<button type="button" class="link" data-sk-gone="${c.id}" aria-label="${esc(t('Let go'))}" title="${esc(t('Let go'))}">✕</button></span></li>`
+    const was = sizes.chosenOf(c)
+    const assumed = was && was.how !== 'measured' ? ` <span class="dim small" title="${esc(c.value === undefined ? t('Taken to be so: the scan cannot tell it from that') : t('Assumed: the scan reads {n}', { n: c.kind === 'angle' ? `${num(was.was)}°` : lenNum(was.was) }))}">≈</span>` : ''
+    return `<li><button type="button" class="link" data-sk-on="${c.id}" title="${esc(t('Show what it holds'))}">${esc(words)}</button>${assumed}<span class="fval">${val}<button type="button" class="link" data-sk-gone="${c.id}" aria-label="${esc(t('Let go'))}" title="${esc(t('Let go'))}">✕</button></span>${sizes.offerRow(c)}</li>`
   }
   $('#sk-side').innerHTML = `<p class="small">${facts.map(esc).join(' ')}</p>
+    ${sizes.panel()}
     ${pickedRows.length ? `<ul class="sk-sel">${pickedRows.join('')}</ul>` : `<p class="dim small">${esc(t('Pick a piece, or two, to see what they can be held by.'))}</p>`}
     ${acts.length ? `<div class="sk-acts">${acts.join('')}</div>` : ''}
     <h3>${esc(only.size ? t('Held by') : t('Relations and dimensions'))}</h3>
@@ -814,6 +833,7 @@ function show() {
 function sideClick(e) {
   const b = e.target.closest('button')
   if (!b || !s || s.ended) return
+  if (sizes.press(b)) return
   if (b.dataset.skOn !== undefined) {
     const c = s.sheet.relations.find((x) => x.id === Number(b.dataset.skOn))
     if (c) s.picked = [...new Set(relationPieces(c))].map((id) => ({ piece: id }))
@@ -852,13 +872,36 @@ const roundSize = () => {
   return v > 0 ? v : null
 }
 
+/** Tab in a dimension's field steps through what it could be: as measured, round, standard; once round it is Tab again. */
+function nextOffer(e) {
+  const id = e.target.dataset?.skDim
+  if (e.key === 'Enter' && e.target.dataset?.offered) return void (e.preventDefault(), sideChange(e))
+  if (e.key !== 'Tab' || e.shiftKey || id === undefined || !s || s.ended) return
+  const c = s.sheet.relations.find((x) => x.id === Number(id))
+  const o = c && sizes.next(c, Number(e.target.value))
+  if (!o) {
+    // Round once: it is as it was, and Tab goes on.
+    if (c && e.target.dataset.offered) e.target.value = num(c.value)
+    return
+  }
+  e.preventDefault()
+  e.target.value = num(o.v)
+  e.target.dataset.offered = '1'
+  e.target.select?.()
+  say(o.how === 'standard' ? t('Standard: {what}', { what: o.label }) : o.how === 'round' ? t('Round. Enter takes it.') : t('As measured. Enter takes it.'))
+}
+
 function sideChange(e) {
   const id = e.target.dataset?.skDim
   if (id === undefined || !s || s.ended) return
+  delete e.target.dataset.offered
   const c = s.sheet.relations.find((x) => x.id === Number(id))
+  if (c && Math.abs(Number(e.target.value) - c.value) < 5e-4) return
   const v = Number(e.target.value)
   if (!c || !(v > 0) || (c.kind === 'angle' && v >= 180)) return void show()
-  step(dimensionStep(c, v))
+  const o = sizes.offers(c).find((x) => Math.abs(x.v - v) < 5e-4)
+  if (o) sizes.take(c, o)
+  else step(dimensionStep(c, v))
 }
 
 // ---- The end --------------------------------------------------------------------------
@@ -926,6 +969,7 @@ async function check() {
 
 async function done() {
   if (!s || s.ending) return
+  app.chosen?.(s.sketch, sizes.chosenNow())
   if (!app.done) {
     app.keep(s.sketch, s.ops, s.about)
     return close()

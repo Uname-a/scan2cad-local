@@ -25,6 +25,40 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the scan side by side, the scan's with its ±. *Pin it* keeps a reading as a
   tag in the view and a row under *Objects*: it is read again when the part
   changes, and stands in the inspection PDF.
+
+- **Your own keys for Studio's tools.** Settings, 3D view gives any tool a
+  letter, alone or with Shift; it stands in the tool's tip, in Studio's Keys and
+  under Help, Keyboard, and an open Studio window has it as soon as it is saved.
+
+- **"Where is it here?"** Under Help, and in Studio's menu: what Design X and
+  QuickSurface call a command, and where it is in this app, or that it is still
+  to come. Studio's search (Ctrl+K) finds a tool by their names too.
+
+- **Holes, pockets and bosses repeated.** *Pattern of features* on Studio's Solid
+  tab repeats a feature with what is made on it round an axis, in a row or a
+  grid. The copies are drawn first, each with a number: click one to leave it
+  out. A copy the scan does not show is red. *Count them on the scan* reads how
+  many there are, and *Repeats round an axis* has *Make the pattern* under its
+  answer.
+
+- **The History does more.** Drag a feature to another place, or move it with
+  Alt and an arrow; the engine's reason is said where it cannot go. Shift +
+  click takes several, and *Group* folds them away under a name. Rest on a
+  feature to see what it is made on and what is made on it; its menu lists them.
+  *Hold the rebuild* lets sizes, order and parameters wait and builds them once.
+  *Copy to a face* copies a feature with its sketch and what is made on it to
+  another flat face, turned as you say, each copy edited apart. A feature that
+  failed opens with why, at the field it is about where that is known.
+
+- **A sketch shows what holds it, and is sized in one go.** In the sketch editor,
+  the main window's and Studio's, pieces that can still move, pieces only the
+  scan holds, pieces fully held and pieces held too much each have their own
+  colour, with the count in the bar. The relations they nearly have stand as
+  faint marks on the sheet to click. *Size it all* puts on every size that is
+  missing, round where the scan cannot tell it from that: those are marked ≈ and
+  listed in the report. Beside a dimension stand its measured, round and
+  standard numbers; Tab steps through them.
+
 - **Surfaces closed into a solid by hand.** Studio's *Surface* tab has *Cut and
   sew*: surfaces fitted to the scan are carried on until they cross, each cut by
   the others with the piece you choose kept, then sewn, a solid where no edge
@@ -58,8 +92,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   million a feature is built and measured in 1 to 2 s, where it took 15 to 18,
   and undone as fast. The first one after opening can still take 10 s. A scan
   that takes long to save is saved in a pause, or after two minutes of changes.
-  The share of the scan within the tolerance is now read at the part's own
-  tolerance where that is not 0.1 mm.
+- **Your tolerance counts on the way too.** With another than 0.1 mm, the
+  built-in route chose between ways to build a part by its fit at 0.1 mm, and
+  Studio showed that share. Both now count at the tolerance you gave. The final
+  report always did.
 - **A copy to send.** *More files* has a line for one file with the part in 3D,
   its deviation colours, the verdict and its numbers. Whoever gets it opens it
   in a browser: no app and no internet needed. Nothing is uploaded; you send

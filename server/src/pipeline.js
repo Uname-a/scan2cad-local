@@ -76,6 +76,7 @@ import { isGone, orElse, throughFreeze, stallsIn } from './afresh.js'
 import { runExternalAgent } from './external.js'
 import { createLlm, fallbackFor, runsHere } from './llm.js'
 import { writeReport } from './report.js'
+import { chosenIn } from './chosen.js'
 import { writeInspection } from './inspection.js'
 import { writeDrawing } from './drawing.js'
 import { printedFields } from './partfields.js'
@@ -2131,6 +2132,9 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
     return null
   })
   if (tree) writeJson(dir, 'model.json', tree)
+  // The sizes its sketches were given that no scan said (chosen.js).
+  result.chosen = await chosenIn(dir, tryCall)
+  if (!result.chosen.length) delete result.chosen
   // Which feature made each face, for the 3D view (makers.js).
   await keepMakers(call, dir)
   // Reading by reading, for the results page's deviation colours: after the

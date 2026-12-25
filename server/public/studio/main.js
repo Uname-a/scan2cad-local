@@ -12,21 +12,24 @@ import { lenAsIs, saySizes, setSizes, tu } from '../lengths.js'
 import { styleOf } from '../navstyles.js'
 import '../toolbarkeys.js'
 import { ask, notify } from '../ui.js'
+import { showWhereIs } from '../whereis.js'
 import { api, jobId } from './api.js'
 import { askOpened, initAsk } from './ask.js'
+import { commandOf } from './commands.js'
 import { initContext, lastTool, openFor } from './context.js'
 import { deleteFeature, featureOf, initHistory } from './history.js'
 import { initKeyPlace } from './keyplace.js'
 import { initLooks } from './looks.js'
 import { initReference } from './reference.js'
-import { commandOfKey, toolKeysFree } from './keys.js'
+import { commandOfKey, setToolKeys, toolKeys, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette, openPalette } from './palette.js'
 import { initPickBar, takeKey } from './pickbar.js'
 import { initPins } from './pins.js'
 import { initDock } from './dock.js'
 import { initRibbon } from './ribbon.js'
-import { beat, canStep, discard, keep, on, open, redo, reset, session, stepWord, undo } from './session.js'
+import { buildNow, waits } from './waiting.js'
+import { beat, canStep, discard, emit, keep, on, open, redo, reset, session, stepWord, undo } from './session.js'
 import { step } from './shell-act.js'
 import { $, dragEdge, make, popMenu } from './shell-ui.js'
 import { sketching } from './sketch-edit.js'
@@ -144,7 +147,7 @@ const names = (list) => list.map((f) => f.name).join(', ')
 async function update() {
   const none = Boolean(session.shape && !session.shape.solid)
   // Nothing to make a part of: the service says what to do, there is nothing to ask.
-  if (byHand() && none && !openNow()) return step(keep)
+  if (byHand() && none && !openNow() && !waits().length) return step(keep)
   const failed = session.state.features.filter((f) => f.status === 'failed')
   const rolled = session.state.features.filter((f) => f.rolledBack)
   const why = []
@@ -159,6 +162,7 @@ async function update() {
   endPick(null)
   await keepNow()
   // What the open tool only showed is gone with it: there may be nothing left to keep.
+  if (!(await buildNow())) return
   if (session.state?.changed) await step(keep)
 }
 
@@ -221,12 +225,18 @@ function syncHead() {
   $('#st-redo').disabled = held || !canStep('redo')
   $('#st-undo').title = `${t('Undo')}${stepWord('undo') ? `: ${stepWord('undo')}` : ''} (Ctrl+Z)`
   $('#st-redo').title = `${t('Redo')}${stepWord('redo') ? `: ${stepWord('redo')}` : ''} (Ctrl+Y)`
-  $('#st-keep').disabled = held || !s.changed
+  $('#st-keep').disabled = held || !(s.changed || waits().length)
   // Opened from the changes saved last time, the part is "changed" with nothing to go back on.
   $('#st-reset').disabled = held || !s.changed || !s.canUndo
   $('#st-discard').disabled = !s || Boolean(session.ended) || ['open', 'keep'].includes(session.doing)
   $('#st-unkept').hidden = !s?.changed || Boolean(session.ended)
   document.title = `${s?.changed && !session.ended ? '• ' : ''}${session.name ? `${session.name} · ` : ''}Studio`
+}
+
+/** The person's keys for the tools (Settings, 3D view), told in the Keys box; main window's app/studiokeys.js sends a change. */
+function takeKeys(given) {
+  setToolKeys(given)
+  $('#st-keys-tools').replaceChildren(...toolKeys().filter(([id]) => commandOf(id)).flatMap(([id, key]) => [make('dt', {}, make('kbd', { text: key })), make('dd', { text: t(commandOf(id).label) })]))
 }
 
 function initHead(style) {
@@ -240,6 +250,7 @@ function initHead(style) {
     popMenu($('#st-more'), [
       { label: t('Guide'), icon: 'help', run: () => showGuide({ topic: 'studio' }) },
       { label: t('Keys'), icon: 'info', run: () => $('#st-keys').showModal() },
+      { label: t('Where is it here?'), icon: 'search', run: () => showWhereIs({ go: openFor }) },
       ...(desktop ? [] : [{ label: t('Open the main window'), icon: 'window', run: () => window.open(mainAddress) }]),
     ])
   for (const what of ['state', 'busy', 'ended']) on(what, syncHead)
@@ -356,6 +367,8 @@ async function main() {
   decorate()
   initHelp()
   initKeyPlace()
+  takeKeys(ui.toolKeys)
+  new BroadcastChannel('scan2cad-keys').onmessage = (e) => (takeKeys(e.data), emit('keys'))
   initHead(ui.mouseStyle)
   initStatus()
   initView($('#st-canvas'), { mouseStyle: ui.mouseStyle, flatView: ui.flatView })

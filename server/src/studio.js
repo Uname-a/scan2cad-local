@@ -66,6 +66,7 @@ import { checkPick, dropPinDraft, hasPinDraft, keepPins, pin, pinnedIn, repin } 
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
 import { datumsFor } from './inspect.js'
 import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn } from './studioref.js'
+import { refusedOf, togetherArgs } from './studiogroups.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
@@ -935,6 +936,28 @@ export class Studio {
     // What the engine would not do is counted (studiorefusals.js); what the app itself did not send is not.
     if (clock.asked) this.#refused(s, failuresOf(tool, args, answer, features), { args, ms: this.now() - clock.from, by: how.by })
     return answer
+  }
+
+  /**
+   * Changes that waited (studiogroups.js WAITS), done one after the other and built once, at the last; none of them where one
+   * is refused: { ok, state } or { ok: false, error, index } with which.
+   */
+  async together(id, calls) {
+    const s = this.#of(id)
+    const args = togetherArgs(calls, (tool, given) => confineCall(tool, given, s.dir, this.engine.tools?.get(tool)))
+    return this.#then(s, 'together', async ({ call }) => {
+      let r = null
+      let error = null
+      try {
+        r = await call('bananascan_batch', args)
+      } catch (err) {
+        if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+        error = plain(err)
+      }
+      const no = error === null ? refusedOf(r?.json) : { error }
+      const state = await this.#refresh(s, { line: `${calls.length} changes built together`, changes: !no })
+      return no ? { ok: false, ...no, state } : { ok: true, state }
+    })
   }
 
   /** What failed, kept once: a feature that does not build is said by the step that made it, and by every shape after it. */

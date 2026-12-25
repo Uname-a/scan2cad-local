@@ -30,6 +30,7 @@
       <div class="menu-list" hidden>
         <button type="button" id="h-guide">Guide</button>
         <button type="button" id="h-keys">Keyboard</button>
+        <button type="button" id="h-where" class="eng" title="What Design X and QuickSurface call a command, and where it is here">Where is it here?</button>
         <button type="button" id="h-new">What’s new</button>
         <button type="button" id="h-tour" title="Three notes on where things are, for the part shown">Show me round</button>
         <hr>
@@ -1500,6 +1501,15 @@
       <table class="keys small" id="s-mouse-keys"></table>
       <p class="dim small" id="s-mouse-note"></p>
       <p class="dim small">Each as that program has it by default. The keys work while the 3D view is shown, unless you are typing in a box.</p>
+      <!-- app/studiokeys.js: any of Studio's tools given a key. -->
+      <details id="s-tool-keys" class="eng">
+        <summary>Keys for Studio’s tools</summary>
+        <p class="dim small">Click a tool’s key and press a letter, alone or with Shift. S and F stay the search and the whole part in view.</p>
+        <input type="search" id="s-tool-find" placeholder="Find a tool" aria-label="Find a tool" autocomplete="off" spellcheck="false">
+        <table class="keys small" id="s-tool-list"></table>
+        <p class="small" id="s-tool-said" role="status"></p>
+        <button type="button" id="s-tool-usual" class="small">The app’s own keys again</button>
+      </details>
     </section>
 
     <section data-pane="scanner" role="tabpanel" hidden>

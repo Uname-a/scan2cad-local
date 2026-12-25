@@ -16,6 +16,7 @@ import { writeFileAtomic } from './atomic.js'
 import { LANGUAGES } from '../public/i18n.js'
 import { SIZES } from '../public/lengths.js'
 import { DEFAULT_STYLE, styleName } from '../public/navstyles.js'
+import { keptToolKeys } from '../public/toolkeys.js'
 import { keptCalibrations } from './calibration.js'
 import { keptLastFor, keptPresets } from './cloud/cleanpresets.js'
 import { KINDS as PRINTER_KINDS, MAX_PRINTERS, cleanAddress, keptPrinters, newPrinterId } from './printers.js'
@@ -136,10 +137,11 @@ export const DEFAULTS = {
    *  sizes: the unit lengths are shown and typed in, mm or in (public/lengths.js); all that is kept is in mm.
    *  flatView: the 3D views drawn without perspective (public/flatview.js), in Engineer and in Studio.
    *  The level of detail the window shows: simple (the default: the part, its files, asking for a change) or engineer (every tool).
+   *  toolKeys: the keys the person gave Studio's tools (public/toolkeys.js).
    *  tour: the first look round (public/app/tour.js) seen, for each path: Scan to CAD, Clean a scan.
    *  The sketch editor (public/sketchscan.js): what it shows under the sketch, the scan's cut or the scan itself; of the
    *  scan, what lies within so many millimetres of the sheet (0: all of it), and how strongly, in percent. */
-  ui: { language: 'auto', sizes: 'mm', mouseStyle: DEFAULT_STYLE, flatView: false, level: 'simple', list: 'rows', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60, tour: { cad: false, clean: false } },
+  ui: { language: 'auto', sizes: 'mm', mouseStyle: DEFAULT_STYLE, toolKeys: {}, flatView: false, level: 'simple', list: 'rows', onClose: 'ask', sketchShow: 'cut', sketchWithin: 0, sketchStrength: 60, tour: { cad: false, clean: false } },
   /** What the AI model reads (AUDIT F9): hideNames, the part's and its files' names kept out of what is sent — the part
    *  called "part", its scans "part.stl" and the like (agent.js nameHider). A job can say otherwise. */
   privacy: { hideNames: false },
@@ -395,6 +397,7 @@ export class Settings {
     this.data.llm.maxSteps = clampSteps(this.data.llm.maxSteps)
     // A mouse style not (or no longer) known: the default.
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
+    this.data.ui.toolKeys = keptToolKeys(this.data.ui.toolKeys)
     // The engine's token: one for this launch, in memory alone (PLAN SEC-6). One kept on disk by an earlier version is
     // taken off it; a file not there yet is written.
     const kept = Boolean(this.data.engine.token)
@@ -572,6 +575,7 @@ export class Settings {
     this.data.pipeline.printClearanceMm = Number.isFinite(pc) && pc >= 0 && pc <= 1 ? pc : 0.15
     if (this.data.ui.language !== 'auto' && !LANGUAGES.some((l) => l.code === this.data.ui.language)) this.data.ui.language = 'auto'
     this.data.ui.mouseStyle = styleName(this.data.ui.mouseStyle)
+    this.data.ui.toolKeys = keptToolKeys(this.data.ui.toolKeys)
     this.data.ui.flatView = this.data.ui.flatView === true
     if (!SIZES.includes(this.data.ui.sizes)) this.data.ui.sizes = 'mm'
     if (!UI_LEVELS.includes(this.data.ui.level)) this.data.ui.level = 'simple'

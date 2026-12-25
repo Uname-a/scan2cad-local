@@ -10,6 +10,7 @@ import { cutOf } from './meshcut.js'
 import { lookOf } from './meshlook.js'
 import { mirrorPlane } from './mirrorplane.js'
 import { RegionWork } from './regionwork.js'
+import { offScan } from './repeatmaths.js'
 
 const { steps, mesh } = meshWork()
 let work = null
@@ -39,6 +40,11 @@ serve({
   look() {
     const got = lookOf(mesh().positions, mesh().corners)
     return [got, [got.normals.buffer, got.colours.buffer]]
+  },
+  /** How far places lie from it, looking their way (repeatmaths.js). */
+  off({ P, N }) {
+    const d = offScan(mesh().positions, P, N)
+    return [{ d }, [d.buffer]]
   },
   /** The plane it mirrors itself about (mirrorplane.js), or null. dirs: ways its faces look. */
   mirror: ({ dirs }) => [{ plane: mirrorPlane(region().sheet, dirs) }],

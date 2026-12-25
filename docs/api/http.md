@@ -1463,6 +1463,29 @@ Its triangles as a binary STL; and its vertices as the engine numbers them
 (`{ vertex }` in its tools), float32 x, y, z. Only the last `n`, while the part
 is open; else `404`.
 
+#### `POST /api/jobs/{id}/chosen`
+
+`{ sketch, chosen: { id, kind, how, was, v?, label? }[] }`: the sizes a sketch was
+given that no scan said, from "Size it all" or the numbers beside a dimension
+(`chosen.js`). `sketch` is its id or name, `id` a relation's or dimension's;
+`how` is `round`, `standard`, `relation` (held level or square) or `zero` (on a
+plane of the part); `was` what the scan reads. The report and the result's
+`chosen` list those the part still has as they were given.
+
+#### `POST /api/jobs/{id}/studio/together`
+
+`{ calls: { tool, args }[] }`, changes held back in the window, run in order and
+built once, at the last (`studiogroups.js`): `reverse_feature_update`,
+`_suppress`, `_move`, `_remove` and `reverse_parameter_set`, up to 200. Answers
+`{ ok: true, state }`, or `{ ok: false, index, error, state }` where one is
+refused: none of them is done then.
+
+#### `GET /api/jobs/{id}/studio/groups`, `POST …`
+
+The groups of the History: `{ groups: { id, name, features, folded }[] }`,
+`features` the ids of features that stand one after the other. Kept beside the
+part; they change nothing of it.
+
 #### `GET /api/jobs/{id}/studio/regions`
 
 The regions the scan was cut into (`studioregions.js`), as last changed:

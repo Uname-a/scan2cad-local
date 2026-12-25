@@ -336,6 +336,17 @@ export async function call(tool, args = {}, { quiet = false, step = false } = {}
   })
 }
 
+/** Changes that waited (waiting.js), sent as one and built once: { ok, error, index } as the server answers. */
+export const together = (calls) =>
+  changing('together', async () => {
+    const was = session.state
+    const r = await api('studio/together', { body: { calls } })
+    take(r.state)
+    if (r.state?.steps > was?.steps) joined = joined.filter((g) => g.to <= was.steps)
+    await follow(was)
+    return r
+  })
+
 /** The part as it stands, built, read and shown in the view: the /shape answer, or null where it could not be (session.shapeError says why). */
 export async function refreshShape() {
   if (session.busy) return null

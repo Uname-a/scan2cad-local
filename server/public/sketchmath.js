@@ -708,8 +708,8 @@ const r4 = (v) => Math.round(v * 1e4) / 1e4
 /** A point, or a list of them, to a tenth of a micron: the page's, small; the engine keeps its own. */
 const r4all = (v) => (typeof v === 'number' ? r4(v) : Array.isArray(v) ? v.map(r4all) : v)
 
-/** A sketch as the page shows it, from reverse_feature_list { feature, detail: "full" } and the last step's answer (or none). */
-export function sheetOf(f, answer = null) {
+/** A sketch as the page shows it, from reverse_feature_list { feature, detail: "full" } and the last step's answer (or none). near: nearOf. */
+export function sheetOf(f, answer = null, near = []) {
   const fitted = f.fitted ?? {}
   return {
     id: f.id,
@@ -724,7 +724,18 @@ export function sheetOf(f, answer = null) {
     loose: answer?.solve?.underConstrained ?? null,
     moved: answer?.moved?.count ?? null,
     short: answer?.set?.short?.length ?? 0,
+    near,
   }
+}
+
+/** The relations a sketch's pieces nearly have, as the engine reads them: [{ kind, pieces, off, unit, sigmas, constraints }]. More pieces than the page reads: none. */
+export async function nearOf(call, f) {
+  const n = f.sketch?.entities?.length ?? 0
+  if (!n || n > 400) return []
+  const got = await call('reverse_sketch_candidates', { sketch: f.id, limit: 60 }).catch((err) => {
+    if (['stuck', 'cancelled', 'page_lost', 'ended'].includes(err.code)) throw err
+  })
+  return (got?.json?.candidates ?? []).map(({ kind, pieces, off, unit, sigmas, constraints }) => ({ kind, pieces, off, unit, sigmas, constraints }))
 }
 
 /** Places along a sketch's profile, some on each piece. */

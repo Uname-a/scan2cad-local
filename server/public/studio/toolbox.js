@@ -49,6 +49,9 @@ import { allOrNone, argsFor, changesScan, failureOf, fieldSpokenOf, hintsFor, ke
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
+import { copyForm } from './copyform.js'
+import { repeatForm, repeated } from './repeatform.js'
+import { holding, waitWith, waitingFor } from './waiting.js'
 
 /**
  * The box open now, or null: { id?, name?, title, tip, entry, kind?, def?, editing (a feature's id) or null, schema, form,
@@ -87,6 +90,8 @@ const OWN = {
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
+  copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 
@@ -209,7 +214,9 @@ async function openBox(spec, preset = {}) {
     if (mine !== turn) return
     now.schema = schemaFor(now.entry, schema ?? { type: 'object', properties: {} })
     say('')
-    drawForm(now.editing ? { value: full } : { start: startFor(now.entry, preset) })
+    const wait = now.editing && waitingFor({ feature: now.editing })?.set
+    drawForm(now.editing ? { value: wait ? { ...full, ...wait } : full } : { start: startFor(now.entry, preset) })
+    if (now.editing) saysWhy(now, full)
     if (now.editing && now.kind === 'fillet') now.edge = viewer()?.roundFrame(facesOf(now.editing), full.radius) ?? null
     if (now.editing && now.kind === 'extrude' && full.face) now.faces = { face: pulledFace(now.editing, full) }
     if (now.editing) now.made = { id: now.editing, sent: now.form.value(), seq: session.state.seq, added: false, untouched: true }
@@ -221,6 +228,15 @@ async function openBox(spec, preset = {}) {
   }
   buttons()
   handle()
+}
+
+/** A feature opened that does not build: why, and at the field that is about. */
+function saysWhy(now, full) {
+  const row = session.state.features.find((f) => f.id === now.editing)
+  if (row?.status !== 'failed' || !row.message) return
+  const message = plainly(row.message)
+  const path = fieldSpokenOf(message, full)
+  complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])], { onIt: true })
 }
 
 /** The box away; the part as it stands stays. */
@@ -603,6 +619,13 @@ async function run(how) {
     now.el.form.querySelector('[aria-invalid="true"]')?.focus()
     return
   }
+  // With the rebuild held, a change to what stands waits for the others.
+  if (holding() && now.editing && now.made?.untouched) {
+    if (how === 'preview') return say(t('The rebuild is held: OK puts this with the changes that wait.'), { warn: true })
+    const set = changesOf(now.made.sent, now.form.value(), now.schema.names?.field)
+    if (Object.keys(set).length) waitWith('reverse_feature_update', { feature: now.editing, set })
+    return shut()
+  }
   drawResult(now, null)
   now.done = false
   const r = await running(now, how === 'preview' ? t('Building…') : t('Working…'), async () => {
@@ -787,6 +810,9 @@ function drawResult(now, r) {
   const rest = places ? answer.appendChild(make('div')) : answer
   // A change's warnings are said under its form.
   drawAnswer(rest, r, { title: now.title, leave: [...(places ? ['places', 'thisSide'] : []), ...(review ? FOR_PROGRAMS : []), ...(now.def?.changes ? ['warning', 'warnings'] : [])], lead: r.ok === false ? [] : now.entry?.lead?.(r.json, r), alone: now.entry?.alone })
+  // What the answer leads to stands above it.
+  const on = r.ok === false ? [] : (now.entry?.goOn?.(r.json, now.form?.value()) ?? [])
+  if (on.length) rest.prepend(make('div', { class: 'cut-line' }, ...on.map((x) => make('button', { class: 'small', text: x.label, click: () => openCommand(x.id, x.preset) }))))
   answer.scrollIntoView({ block: 'nearest' })
 }
 

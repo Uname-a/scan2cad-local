@@ -28,7 +28,7 @@ import { compareScore } from './profile.js'
 import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { needsWords } from './treestate.js'
 import { checkPlane, enginePlane, freeName, makeNewSketch, UNDER } from './newsketch.js'
-import { checkOps, openingCut, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
+import { checkOps, nearOf, openingCut, playOp, scanCut, sheetOf, vanished } from './sketchedit.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { wholeAnswer } from './spilled.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
@@ -237,7 +237,7 @@ export class LiveTry {
         }
       }
       const f = (await call('reverse_feature_list', { feature: s.sheet.id, detail: 'full' })).json
-      return { seq, sheet: sheetOf(f, s.sheet.done.at(-1)?.answer), applied: s.sheet.done.length, ...(refused ? { refused } : {}), ...(cut ? { cut: await this.#cut(s, cut.offset) } : {}) }
+      return { seq, sheet: sheetOf(f, s.sheet.done.at(-1)?.answer, await nearOf(call, f)), applied: s.sheet.done.length, ...(refused ? { refused } : {}), ...(cut ? { cut: await this.#cut(s, cut.offset) } : {}) }
     })
   }
 

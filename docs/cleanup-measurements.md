@@ -2987,7 +2987,7 @@ measures as the sections below, whose figures "before" are.
 | 34cf221e | raw, before and after | 57.9 | 61.3 / 78.1 | 25.2 / 34.5 | 5 min |
 | 72f3b78a | raw, 24 December | 50.0 | 52.1 / 75.5 | 11.5 / 16.5 | |
 | | raw, 25 December, its engine frozen on the way | 51.2 | 52.3 / 86.6 | 27.0 / 45.2 | |
-| | raw, after | 50.0 | 52.1 / 75.5 | 11.5 / 16.6 | 5 min |
+| | raw, after: surfaces | 59.6 | 61.3 / 85.9 | 28.7 / 40.3 | 17 min |
 
 The times are of a computer with two other engines at work. The closing of a half
 profile told of in the 25 December section on dev was not in this app.
@@ -3014,8 +3014,10 @@ the tenth.
   0.3 % for its levels across X, Y and Z, as in a run that went through.
 - Surfaces are tried wherever the best profile fits under 60 % of the scan, for 18
   minutes at most. They have no sizes to change, so they have to win by the more, the
-  better the profiles fit: by nothing at 20 %, by 20 points from 40 % on. f3759c9c by
-  hand is the case: 26.6 % by its best profile, 86.6 by its surfaces.
+  better the profiles fit: by nothing at 20 %, by 10 points at 60. f3759c9c by hand is
+  the case, 26.6 % by its best profile and 86.6 by its surfaces, and 72f3b78a, 48.7
+  and 59.4: better by every measure than its part in a run that went through; of the
+  frozen run's it has 9 points more cover at 0.1 mm and 5 less fit at 0.25.
 - Where one body over the whole scan is to be kept but follows it under 90 %, the scan
   is tried in slabs too, and the better kept: 50.1 % and 57.2 on 44a8ac6f, 76.4 and
   86.6 on f3759c9c by hand.
@@ -3028,20 +3030,20 @@ the tenth.
 - Every run modelling from the saved project, so that all are alike. f3759c9c came to
   82.2 | 67.6 / 80.5 | 57.0 / 68.5, but e529f51d lost its spline, its revolve fitting
   39 % and not 45.9: 38.9 | 64.1 / 77.3 | 53.0 / 63.5.
-- Surfaces kept where they win by 10 points. 72f3b78a's did, 59.4 % against 48.7:
-  59.6 | 61.3 / 85.9 | 28.7 / 40.3, no sizes left, in 17 minutes and not 7.
+- Surfaces kept only where they win by 20 points: 72f3b78a stayed at its profiles,
+  50.0 | 52.1 / 75.5 | 11.5 / 16.6, in 5 minutes.
 
 **What it costs.** Preparing the scan again, 10 to 60 s, after a freeze alone.
-Surfaces tried and not kept: 1.8 min on 3aed2317, 2.5 on 34cf221e, 3.4 on 72f3b78a.
-Slabs beside a whole that closed: 11 min on 44a8ac6f.
+Surfaces tried and not kept: 1.8 min on 3aed2317, 2.5 on 34cf221e. Kept,
+12 on 72f3b78a, most of it the export and the checks of a part of surfaces. Slabs beside a whole that closed: 11 min on 44a8ac6f.
 
 **Still by the clock.** An engine call has its time limit (180 s for a surface body's
 layouts), the slabs 12 minutes together, and the cones and spheres asked for stop
 after some 30 s: a computer slow enough can still give another part. The slabs took
 5 to 7 of their 12 minutes here.
 
-**Left.** Neither start is the better for every part: 72f3b78a fits better from the
-opened project (above), e529f51d and f3759c9c from the session. The runs are alike
+**Left.** Neither start is the better for every part: 72f3b78a's profiles fit better from
+the opened project (above), e529f51d and f3759c9c from the session. The runs are alike
 now, not at their best; a part whose profiles fit little could be modelled from both
 and the better kept, at the profiles' time twice. Not built. The STL of a part of surfaces is open, and of 3 to 5.6 million triangles
 (f3759c9c, 44a8ac6f, and 72f3b78a's in one body); it was so on 24 December. f3759c9c is

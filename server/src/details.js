@@ -239,13 +239,13 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
   return made
 }
 
-/**
- * Surfaces are tried beside profiles that fit less of the scan than this, %, and kept where they fit up to this many
- * points more of it. At 10 a part of surfaces, 59.4 % against 48.7, took the place of 72f3b78a's profiles: it covered 9 points
- * more of the scan at 0.1 mm, lay 5 points less near it at 0.25, and had no sizes left.
- */
+/** Surfaces are tried beside profiles that fit less of the scan than this, %. */
 const SURFACES_BELOW = 60
-const SURFACES_GAIN = 20
+/**
+ * They are kept where they fit more of it by this share of what the profiles fit over the route's reach: 10 points at 60 %.
+ * 72f3b78a's do, 59.4 % against 48.7, and its part of surfaces is the better by every measure (CLEANUP.md K80).
+ */
+const SURFACES_GAIN = 1 / 4
 
 /**
  * Whether surfaces over the whole scan are worth trying on a part whose profiles fit this much of it, %: { gain, budgetMs },
@@ -253,12 +253,12 @@ const SURFACES_GAIN = 20
  * route (profile.js ROUTE_REACH) any more will do and each call's own limit is enough. It was tried there alone, and a
  * capture whose surfaces fit 83 % was left at a profile's 22.2 % (CLEANUP.md K80). A part of profiles has sizes to
  * change, and its holes, walls and rounds still to come: there the surfaces have to win by more, the more it fits, so that
- * no point more or less at an edge decides it (none at 20 %, SURFACES_GAIN from 40), and they get the time of
+ * no point more or less at an edge decides it (none at 20 %), and they get the time of
  * one body (its layouts, then its build) and of the slabs together, 18 min: that capture's take 13 on a loaded machine.
  */
 export function surfacesTry(withinT) {
   if (withinT < ROUTE_REACH) return { gain: 0, budgetMs: Infinity }
-  return withinT < SURFACES_BELOW ? { gain: Math.min(SURFACES_GAIN, withinT - ROUTE_REACH), budgetMs: 2 * SURFACE_LIMIT_S * 1000 + SLAB_TIME_MS } : null
+  return withinT < SURFACES_BELOW ? { gain: SURFACES_GAIN * (withinT - ROUTE_REACH), budgetMs: 2 * SURFACE_LIMIT_S * 1000 + SLAB_TIME_MS } : null
 }
 
 /**

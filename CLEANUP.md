@@ -1613,7 +1613,8 @@ on the strip or in the stage it belongs to.
   `bench/captures.json` (`server/bench/README.md`).
   f3759c9c is at 83.4 % again, and 44a8ac6f better than it was (57.5 % within 0.1 mm,
   50.1 before). Cleaned by hand, f3759c9c gained more, 29 to 87 %, so its raw
-  capture is behind the hand's now.
+  capture is behind the hand's now. 72f3b78a's better figure of 25 December was a
+  frozen run's: it is at 24 December's again, 15 points less fit.
   **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
   the route; where the route closes a profile over a side not scanned.
   A place with only a tool to settle it by sends the part on since, once the

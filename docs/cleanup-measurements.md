@@ -2985,7 +2985,9 @@ measures as the sections below, whose figures "before" are.
 | 3aed2317 | raw, before and after | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | 5 min |
 | e529f51d | raw, before and after | 55.8 | 74.7 / 89.2 | 51.0 / 61.7 | 6 min |
 | 34cf221e | raw, before and after | 57.9 | 61.3 / 78.1 | 25.2 / 34.5 | 5 min |
-| 72f3b78a | raw, before and after | 51.2 | 52.3 / 86.6 | 27.0 / 45.2 | 7 min |
+| 72f3b78a | raw, 24 December | 50.0 | 52.1 / 75.5 | 11.5 / 16.5 | |
+| | raw, 25 December, its engine frozen on the way | 51.2 | 52.3 / 86.6 | 27.0 / 45.2 | |
+| | raw, after | 50.0 | 52.1 / 75.5 | 11.5 / 16.6 | 5 min |
 
 The times are of a computer with two other engines at work. The closing of a half
 profile told of in the 25 December section on dev was not in this app.
@@ -2999,7 +3001,8 @@ same scan opened from its project. A section's axes start at that middle, and an
 outline fitted from another start comes out otherwise. f3759c9c's six slabs across Z
 fit 0.3 % of the scan in the one and 22.2 % in the other. That is just over the 20 %
 under which surfaces were tried, so they were not. The good runs were those that did
-not freeze. fc8168ec's half point between two runs was the same. The commit of
+not freeze. fc8168ec's half point between two runs was the same, and 72f3b78a's two
+figures, where the frozen run was the better one. The commit of
 24 December was not run again, nor the pins between: today's gives its figures to
 the tenth.
 
@@ -3037,7 +3040,10 @@ layouts), the slabs 12 minutes together, and the cones and spheres asked for sto
 after some 30 s: a computer slow enough can still give another part. The slabs took
 5 to 7 of their 12 minutes here.
 
-**Left.** The STL of a part of surfaces is open, and of 3 to 5.6 million triangles
+**Left.** Neither start is the better for every part: 72f3b78a fits better from the
+opened project (above), e529f51d and f3759c9c from the session. The runs are alike
+now, not at their best; a part whose profiles fit little could be modelled from both
+and the better kept, at the profiles' time twice. Not built. The STL of a part of surfaces is open, and of 3 to 5.6 million triangles
 (f3759c9c, 44a8ac6f, and 72f3b78a's in one body); it was so on 24 December. f3759c9c is
 behind its hand's arm now, as that one gained more: "Done when" is no nearer.
 

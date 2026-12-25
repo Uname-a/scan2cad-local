@@ -42,6 +42,24 @@ export function freed({ id, kind, P, N }) {
 }
 
 /**
+ * A round, coned or ball face held as it came out, as the numbers roundmaths.js paramsOf takes: as long as the scan has it, its
+ * middle there. A cone read to its very point is so long that it does not go past it.
+ */
+export function numbersOf({ kind, P }, s) {
+  if (kind === 'ball') return { kind: 'sphere', d: 2 * s.r, at: s.at }
+  let [lo, hi] = [Infinity, -Infinity]
+  for (let i = 0; i < P.length; i += 3) {
+    const h = dot([P[i] - s.at[0], P[i + 1] - s.at[1], P[i + 2] - s.at[2]], s.axis)
+    lo = Math.min(lo, h)
+    hi = Math.max(hi, h)
+  }
+  const lean = kind === 'cone' ? Math.tan(s.halfAngle / DEG) : 0
+  if (lean) lo = Math.max(lo, -s.r / lean)
+  const h = (lo + hi) / 2
+  return { kind: kind === 'cone' ? 'cone' : 'cylinder', d: 2 * (s.r + lean * h), ...(lean ? { halfAngle: s.halfAngle } : {}), length: hi - lo, at: plus(s.at, s.axis, h), dir: s.axis }
+}
+
+/**
  * A face fitted again with some of it held: dir (its normal or axis, either way round), r, k (a cone's half angle, degrees);
  * what is not given stays free. Its surface, as surfit.js has them.
  */

@@ -9,6 +9,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { EDIT_SAVE, RUN_FILES, madeByRun, requireModel, runEdit, runPipeline } from './pipeline.js'
 import { UNITS } from './units.js'
+import { skinsOf } from '../public/places.js'
 import { compose, isIdentity } from './axes.js'
 import { MAX_HINTS, hintsInRun, makeHint } from './hints.js'
 import { MAX_CALIPERS, calipersInRun, makeCaliper } from './caliper.js'
@@ -1975,6 +1976,7 @@ export class JobStore {
         manifold: result.stl?.manifold ?? null,
         // What keeps a good share from being a good match (the page's grade, AUDIT-2026-11-30 V2).
         anglesOff: result.angles?.off ?? 0,
+        skins: skinsOf(result.fins).length,
         hollows: (result.bodyCheck ?? []).reduce((n, b) => n + (Number(b.voids) || 0), 0),
         warnings: result.warnings.length,
         inferred: result.agent?.finish?.inferred?.length ?? 0,

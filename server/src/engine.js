@@ -15,7 +15,7 @@ import { ENGINE_DIR, ENGINE_OUT_DIR, ENGINE_PORT, HOST, MCP_CONFIG_DIR, engineDi
 import { BrowserHost, GRAPHICS_PROBE, GRAPHICS_WATCH, graphicsRefusal, graphicsWords } from './browser.js'
 import { detectHardware } from './hardware.js'
 import { inTime } from './steplimit.js'
-import { PageWatch, SILENT_MS, SILENT_STOPPED_MS, toolLimit } from './pagewatch.js'
+import { HOLDS_PAGE, PageWatch, SILENT_HOLDING_MS, SILENT_MS, SILENT_STOPPED_MS, toolLimit } from './pagewatch.js'
 import { threadLook } from './threadtime.js'
 
 export class EngineError extends Error {
@@ -59,6 +59,11 @@ export function errorOf(parsed) {
   const message = String((e && typeof e === 'object' && e.message) || parsed.text || 'Tool call failed').replace(/;?\s*bananascan_open opens one\.[\s\S]*$/, '.')
   return new EngineError(code, message, j)
 }
+
+/** What an engine older than the one that saved a project says of it (its project.newer). */
+const NEWER_PROJECT = /saved by a newer version of/i
+/** Said as the app's own: the person knows the app, not the engine in it, and there is no page to load again. */
+export const newerProject = (err) => (NEWER_PROJECT.test(err.message) ? new EngineError('newer_project', 'This part was saved by a newer version of Scan2CAD Local, with features this one does not know, so it cannot be opened here. Nothing of it was changed: update the app and open it again.', err.detail) : err)
 
 const PAGE_GONE = /no banana scan page is connected|needs the banana scan page|page is not connected|no page/i
 /** What the engine's server puts in the first answer from a page that loaded afresh (mcp.js withReload). */
@@ -284,6 +289,7 @@ export class Engine {
     /** The page asked whether it still answers while a call is out (pagewatch.js); not where its host cannot ask. */
     this.silentMs = SILENT_MS
     this.silentStoppedMs = SILENT_STOPPED_MS
+    this.silentHoldingMs = SILENT_HOLDING_MS
     this.watch = new PageWatch({
       ask: typeof this.browser.pulse === 'function' ? () => this.browser.pulse() : null,
       look: async () => threadLook(await this.browser.pagePid?.(), { beside: await this.browser.drawingPid?.() }),
@@ -672,9 +678,9 @@ export class Engine {
    * After a cancel cut a call short (AUDIT R8): stop the build the engine may
    * be running (reverse_build_stop: the step running is suppressed and the
    * kernel restarted), then wait for the engine to be idle, at most `idleS`
-   * seconds, so the next job does not find it busy. Cancel does not wait for it.
+   * seconds, so the next job does not find it busy. Cancel does not wait for it. after: the tool cut short.
    */
-  settle({ idleS = 60 } = {}) {
+  settle({ idleS = 60, after = null } = {}) {
     // A page that does not hear the stop is closed after seconds, not minutes (pagewatch.js).
     this.settling ??= this.watch.over('a stop', async () => {
       const client = this.client
@@ -692,7 +698,7 @@ export class Engine {
         if (w.isError || w.json?.state !== 'running') break
       }
       this.log(`Cancel: the engine settled in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
-    }, this.silentStoppedMs)
+    }, HOLDS_PAGE.has(after) ? this.silentHoldingMs : this.silentStoppedMs)
       .catch((e) => this.log(`Cancel: stopping the engine's work: ${e?.message || e}`))
       .finally(() => {
         this.settling = null
@@ -740,7 +746,7 @@ export class Engine {
             continue
           }
           if (this.#reloaded(r, name)) throw this.#lose(name)
-          throw err
+          throw name === 'project_load' ? newerProject(err) : err
         }
         // The page reloaded between two calls (the engine's server says so in the answer): this one ran on an empty session.
         if (this.#reloaded(r, name)) throw this.#lose(name)
@@ -756,7 +762,7 @@ export class Engine {
         // Cancelled mid-call (AUDIT R8): answer at once, and stop what the engine is building.
         if (asked?.aborted) {
           this.log(`Cancelled during ${name}`)
-          this.settle()
+          this.settle({ after: name })
           throw new EngineError('cancelled', 'Cancelled')
         }
         // Cut short by the watch, waiting for a stop among others: the page is gone, nobody cancelled.

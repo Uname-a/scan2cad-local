@@ -2,7 +2,7 @@
 // The places over tolerance (public/places.js; STUDIO.md W45): one list of them, their words, and where each is looked at from.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { placesOf, placeSentence, sightOf, whereWords, wrongAt } from '../public/places.js'
+import { placesOf, placeSentence, sightOf, skinsOf, whereWords, wrongAt } from '../public/places.js'
 
 const t = (s, vars = {}) => s.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m)
 const num = (v, d = 3) => String(Number(Number(v).toFixed(d)))
@@ -20,6 +20,12 @@ function box([x0, y0, z0], [x1, y1, z1], { inward = false } = {}) {
   return quads.flatMap(([a, b, c, d]) => (inward ? [a, c, b, a, d, c] : [a, b, c, a, c, d])).flat()
 }
 const surface = (...boxes) => ({ positions: new Float32Array(boxes.flat()), index: null })
+
+test('the walls too thin to be made, of what the fin check found: each with its place, for the page and the report', () => {
+  const skin = { hair: true, at: [1, 2, 8.05], sizeMm: [6.6, 6.6], thickMm: [0.001, 0.002] }
+  assert.deepEqual(skinsOf({ list: [skin, { at: [0, 0, 0], thickMm: [0.1, 0.1], sizeMm: [8, 2] }] }), [{ n: 1, at: [1, 2, 8.05], mm: 0.002, size: [6.6, 6.6] }])
+  assert.deepEqual([skinsOf(null), skinsOf({ list: [] })], [[], []])
+})
 
 test('the list keeps the review’s order and numbers, and says on which side a face off the scan stands', () => {
   const list = placesOf({ places: [

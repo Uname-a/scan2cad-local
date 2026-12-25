@@ -12,6 +12,7 @@
 // parameter, is put back as it was.
 
 import { snapEdits } from './snap.js'
+import { PAST_END } from './through.js'
 
 const DECIMALS = 2
 const MIN_LINE_MM = 0.05
@@ -199,22 +200,19 @@ export function parameterPlan({ extrudes = [], fillets = [] }) {
   return { parameters, updates }
 }
 
-/** How far a hole's tool runs past the ends of the extrude it goes through, mm: flush with them, a skin could be left. */
-export const PAST_END = 0.001
-
 /**
  * The tools of hole patterns made as deep as the extrudes their holes go through (details.js holePatternFeatures:
- * depths [{ tool, feature, flip }]), by the numbers those extrudes follow (updates, as parameterPlan's and
+ * depths [{ tool, feature, flip, past }]), by the numbers those extrudes follow (updates, as parameterPlan's and
  * levelParameterPlan's): a plate made thicker by its parameter kept its holes at the depth they were built, blind.
- * flip: the tool runs against its extrude. One whose extrude follows no parameter is left as it is.
+ * flip: the tool runs against its extrude; past: how far it runs on at its own two ends (through.js cutEnds). One whose extrude follows no parameter is left as it is.
  */
 export function depthUpdates(updates, depths = []) {
-  return depths.flatMap(({ tool, feature, flip }) => {
+  return depths.flatMap(({ tool, feature, flip, past = [PAST_END, PAST_END] }) => {
     const x = updates.find((u) => u.feature === feature)?.set?.exprs ?? {}
     const [from, to] = x['extent.total'] ? [`-(${x['extent.total']}) / 2`, `(${x['extent.total']}) / 2`] : [x['extent.from'], x['extent.to']]
     if (!from || !to) return []
     const [lo, hi] = flip ? [`-(${to})`, `-(${from})`] : [from, to]
-    return [{ feature: tool, set: { exprs: { 'extent.from': `${lo} - ${PAST_END}`, 'extent.to': `${hi} + ${PAST_END}` } } }]
+    return [{ feature: tool, set: { exprs: { 'extent.from': `${lo} - ${past[0]}`, 'extent.to': `${hi} + ${past[1]}` } } }]
   })
 }
 
@@ -273,10 +271,11 @@ async function allAtOnce({ tryCall, todo, plan, broke }) {
  * part open in the engine. also: more { parameters, updates } plans (a
  * stacked part's levels, profile.js levelParameterPlan), added with the rest.
  * depths: the hole patterns whose tools go as deep as an extrude (depthUpdates).
+ * laid: the sketches whose walls are one another's (leaningsolid.js), left as they are.
  * Returns { sketches: [{ sketch, dimensions } |
  * { sketch, left: why }], parameters: [names] }.
  */
-export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], depths = [], maxEdits = 12 }) {
+export async function dimensionPart({ tryCall, log = () => {}, sketches = [], extrudes = [], fillets = [], also = [], depths = [], laid = [], maxEdits = 12 }) {
   const out = { sketches: [], parameters: [] }
   // A sketch can take a dimension and the body made from it no longer build (its outline come apart at a corner): the
   // features an answer says failed count, but for those that did before.
@@ -284,6 +283,13 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
   const broke = (r) => (r?.failed ?? []).some((f) => !failing.has(f.id))
   const todo = []
   for (const name of sketches) {
+    if (laid.includes(name)) {
+      // Each at its own hundredth of a millimetre, walls that are one would come a hair apart.
+      const left = 'its walls go on in the sketch over it'
+      out.sketches.push({ sketch: name, left })
+      log(`${name}: left without dimensions (${left})`)
+      continue
+    }
     const sketch = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json?.sketch
     const dims = sketchDimensions(sketch)
     if (dims.length) todo.push({ name, sketch, dims })

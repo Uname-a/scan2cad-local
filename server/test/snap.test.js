@@ -157,6 +157,20 @@ test('the levels of a stacked part: a plinth to 2.15, the plate to 10.25, pegs t
   assert.equal(axisLevels(cloudOf(pts), 2, 0, 15.35, { maxSlabs: 2 }).levels.length, 3)
 })
 
+test('a thin floor is a level: a face near the part’s end that looks away from it, and no scatter of the end’s own', () => {
+  // A 10 mm block, a pocket down to 0.4 mm of its underside; the same upside down; and the underside's own points 0.4 mm off it.
+  const block = (z, n) => {
+    const pts = []
+    for (let x = 0; x <= 40; x += 0.5) for (let y = 0; y <= 20; y += 0.5) pts.push([x, y, 0, 0, 0, -1], [x, y, 10, 0, 0, 1], ...(x > 5 && x < 15 && y > 5 && y < 15 ? [[x, y, z, 0, 0, n]] : []))
+    return axisLevels(cloudOf(pts), 2, 0, 10).levels.map((h) => Math.round(h * 100) / 100)
+  }
+  assert.deepEqual(block(0.4, 1), [0, 0.4, 10])
+  assert.deepEqual(block(9.6, -1), [0, 9.6, 10])
+  assert.deepEqual(block(0.4, -1), [0, 10])
+  // Nearer than any floor is made, whichever way it looks: the end's.
+  assert.deepEqual(block(0.25, 1), [0, 10])
+})
+
 test('given the tolerance, faces of a small part further apart than it are levels of their own', () => {
   // A 10.4 mm plate: a tab's underside at 3.71 beside a step at 3.95, a counterbore's floor at 8.25 below a face at 8.39.
   const pts = []

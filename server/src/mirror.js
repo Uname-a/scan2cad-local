@@ -11,6 +11,7 @@
 // part (a shaft's steps, a centred bore): cutting it there splits the round
 // faces for nothing — on the bench shaft the review's fit fell 0.8 points.
 
+import { solidAcross } from './scanholes.js'
 import { cutSpline } from './splinecut.js'
 
 const AXES = ['x', 'y', 'z']
@@ -51,6 +52,22 @@ export function throughRoundAxis(faces, plane) {
   })
 }
 
+/** More of the part than this standing where a hole's mirror image would be, mm: the hole is on one side only. */
+const ONE_SIDED = 0.5
+
+/**
+ * Whether one of the scan's holes, open on the body, has no image across a plane: a blind hole from above, or one that ends
+ * in a cross bore. Half and its mirror would lose it or make a second, and the fit hardly says so: 0.4 % of a block's faces.
+ */
+async function holeOnOneSide({ tryCall, body, holes, plane }) {
+  const image = (p) => {
+    const off = 2 * p.reduce((s, v, k) => s + (v - plane.point[k]) * plane.normal[k], 0)
+    return p.map((v, k) => v - off * plane.normal[k])
+  }
+  const solid = await solidAcross({ tryCall, body, holes: [...holes, ...holes.map((h) => ({ start: image(h.start), end: image(h.end), radius: h.radius }))] })
+  return Boolean(solid) && holes.some((_, k) => solid[k] < ONE_SIDED && solid[k + holes.length] - solid[k] > ONE_SIDED)
+}
+
 /** The side kept in words: "+X", "−Y". */
 export const sideWords = (axis, keep) => `${keep > 0 ? '+' : '−'}${axis.toUpperCase()}`
 
@@ -58,10 +75,11 @@ export const sideWords = (axis, keep) => `${keep > 0 ? '+' : '−'}${axis.toUppe
  * The part as half and its mirror, where it fits the scan as well: ends, the
  * scan's face extents along X, Y, Z (profile.js faceExtents); score(): the
  * part's % within ±T as it stands; withinT: as it fits whole. Each plane and
- * side tried between checkpoints. Returns { axis, keep, withinT, tried } kept,
+ * side tried between checkpoints. holes: the scan's (scanholes.js); no plane one
+ * of them has no image across is taken. Returns { axis, keep, withinT, tried } kept,
  * or null with the part as it was.
  */
-export async function mirrorPart({ tryCall, body, ends, T, withinT, score, log = () => {} }) {
+export async function mirrorPart({ tryCall, body, ends, T, withinT, score, holes = [], log = () => {} }) {
   const tried = []
   const build = async (plane, keep) => {
     const cut = await tryCall('reverse_feature_add', { feature: { kind: 'cutPlane', name: 'Half', body, plane, keep }, detail: 'none' }, { quiet: true })
@@ -73,6 +91,10 @@ export async function mirrorPart({ tryCall, body, ends, T, withinT, score, log =
   for (const [i, axis] of AXES.entries()) {
     const plane = middlePlane(ends, i)
     if (!plane || throughRoundAxis(faces, plane)) continue
+    if (holes.length && (await holeOnOneSide({ tryCall, body, holes, plane }))) {
+      log(`Not mirrored about the ${axis.toUpperCase()} middle plane: a hole is on one side of it only`)
+      continue
+    }
     for (const keep of [1, -1]) {
       const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
       if (!mark) return null
@@ -519,12 +541,12 @@ export async function halveSketches({ tryCall, body, sketches, plane, keep, with
     const users = []
     let byKeys = false
     for (const full of extrudes) {
-      if (full.sketchId !== f.id || full.regions === 'all') continue
+      if (full.sketchId !== f.id || full.regions === 'all' || full.regionPick?.given === 'all') continue
       // Picked by points, or by the regions' keys: each key's region by the point the sketch gives inside it.
-      const given = full.regionPick?.given?.map((x) => x.at).filter((p) => Array.isArray(p))
+      const given = [full.regionPick?.given].flat().map((x) => x?.at).filter((p) => Array.isArray(p))
       const keys = Array.isArray(full.regions) ? full.regions : []
       const inside = keys.map((k) => f.regions?.find((r) => r.key === k)?.inside).filter((p) => Array.isArray(p))
-      const points = given?.length ? given : keys.length && inside.length === keys.length ? inside : null
+      const points = given.length ? given : keys.length && inside.length === keys.length ? inside : null
       if (!points) byKeys = true
       else users.push({ id: full.id, regions: points.map((p) => ({ at: intoHalf(p, line) })) })
     }

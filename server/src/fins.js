@@ -14,6 +14,13 @@
 // deviation readings (deviation-reference.ply) say whether the scan is on
 // the patch: a thin wall the scan has on both sides is the part's own — a
 // blade's edge, a sheet — and no fin.
+//
+// One thinner than anything is made, a few hundredths, is no part's own
+// whatever the scan says: a cut that ends 1.1 µm under the face it goes out
+// through leaves a skin over the hole, the bench flange's six on 24 Dec. A
+// scan whose holes were closed as it was mended lies on such a skin on both
+// its sides, for they are one place to it. So the scan speaks for a wall
+// down to FIN_HAIR_MM, and under it none does (hair: true).
 
 /** Thinner than this between two skins, mm, the part is thin: under what a mill leaves standing or a printer lays down. */
 export const FIN_MM = 0.3
@@ -23,8 +30,14 @@ export const FIN_SKIN_DEG = 20
 export const FIN_MIN_MM2 = 0.5
 /** A thin patch with the scan within T on this share of it or more is the part's own thin wall. */
 export const FIN_BACKED = 0.5
-/** How many fins are kept, the largest first, and how many rays each gives for the engine's exact reading. */
-export const FINS_MOST = 6
+/** Two skins side by side nearer than this, mm, are no wall that can be meant, on the scan or not: a cut that stopped a hair short. */
+export const FIN_HAIR_MM = 0.05
+/** But where the part itself is that thin — a foil, a film's shell — and no cut left it: this much of it, the scan on it (ownWall). */
+export const FIN_OWN = 0.1
+/** Side by side within this, degrees: what narrows to an edge is that thin along it, and is the part's. */
+export const FIN_HAIR_DEG = 2
+/** How many fins are kept, the largest first — a plate has a skin over each of its holes — and how many rays each gives for the engine's exact reading. */
+export const FINS_MOST = 40
 export const FIN_RAYS = 5
 /** How far apart the points on a triangle lie, how near two thin spots are one patch, and how near a reading counts as a spot's, mm. */
 const SPOT_STEP = 0.6
@@ -43,9 +56,10 @@ const r3 = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d
 /**
  * The part's thin spots: corners is its mesh, nine numbers a triangle, each
  * wound so its normal looks out of the material. Returns [{ p, n, t, area,
- * corners }] — a point on the skin, the skin's outward normal there, how
- * far the material reaches behind it (under limit), and the small triangle
- * the point stands for, its area and its corners — or null where the mesh
+ * corners, hair }] — a point on the skin, the skin's outward normal there, how
+ * far the material reaches behind it (under limit), the small triangle
+ * the point stands for, its area and its corners, and whether the two skins
+ * are side by side within FIN_HAIR_MM — or null where the mesh
  * is too large to be a part's.
  */
 export function thinSpots(corners, { limit = FIN_MM, skinDeg = FIN_SKIN_DEG } = {}) {
@@ -81,6 +95,8 @@ export function thinSpots(corners, { limit = FIN_MM, skinDeg = FIN_SKIN_DEG } = 
   const fill = Uint32Array.from(starts.subarray(0, starts.length - 1))
   for (let i = 0; i < count; i++) reach(i, (c) => (items[fill[c]++] = i))
   const near = Math.cos(skinDeg * (Math.PI / 180))
+  const flat = Math.cos(FIN_HAIR_DEG * (Math.PI / 180))
+  let along = 0
   // How far behind p, along d, the material ends at a skin looking along d: the nearest within limit, or 0.
   const behind = (px, py, pz, dx, dy, dz, own) => {
     let best = 0
@@ -108,7 +124,7 @@ export function thinSpots(corners, { limit = FIN_MM, skinDeg = FIN_SKIN_DEG } = 
               inside = (ey * wz - ez * wy) * nx + (ez * wx - ex * wz) * ny + (ex * wy - ey * wx) * nz >= -1e-9
             }
             // Two skins in one place, back to back, are a wall of no thickness: kept, and told as 0.
-            if (inside) best = Math.max(t, 1e-9)
+            if (inside) [best, along] = [Math.max(t, 1e-9), dn]
           }
         }
       }
@@ -134,7 +150,7 @@ export function thinSpots(corners, { limit = FIN_MM, skinDeg = FIN_SKIN_DEG } = 
           const at = ([s, w]) => [a[0] + (ab[0] * s + ac[0] * w) / k, a[1] + (ab[1] * s + ac[1] * w) / k, a[2] + (ab[2] * s + ac[2] * w) / k]
           const p = at([(tri[0][0] + tri[1][0] + tri[2][0]) / 3, (tri[0][1] + tri[1][1] + tri[2][1]) / 3])
           const t = behind(p[0], p[1], p[2], -n[0], -n[1], -n[2], i)
-          if (t) out.push({ p, n, t: t <= 1e-9 ? 0 : t, area, corners: tri.map(at) })
+          if (t) out.push({ p, n, t: t <= 1e-9 ? 0 : t, area, corners: tri.map(at), hair: t <= FIN_HAIR_MM && along >= flat })
         }
       }
     }
@@ -159,25 +175,8 @@ function cellsOf(size, pointOf, n) {
   }
 }
 
-/**
- * The part's fins: its thin patches (thinSpots, those within SPOT_JOIN of
- * each other one patch, FIN_MIN_MM2 or more on one skin) that the scan does
- * not have. readings is the part-side deviation readings ({ count,
- * positions, values }, deviation.js readDeviationPly) or null: a patch with
- * the scan within T of FIN_BACKED of it or more is the part's own thin wall
- * and left out; with no readings every thin patch is listed.
- *
- * Returns the largest FINS_MOST, each { at, sizeMm: [long, across],
- * areaMm2 (one skin), thickMm: [least, most], spots, scan: { read, within,
- * none } (shares of the spots with a reading near: the scan within T, and
- * no scan within reach), rays: [{ from, dir }] } — rays for the engine's
- * exact reading of it (reverse_body_probe), from RAY_START outside the skin
- * straight through. null where the mesh is no part's (thinSpots).
- */
-export function finsOf(corners, readings, { T = 0.1, limit = FIN_MM } = {}) {
-  const spots = thinSpots(corners, { limit })
-  if (!spots) return null
-  if (!spots.length) return []
+/** Spots within SPOT_JOIN of each other, one patch: [[spot, …], …]. */
+function patchesOf(spots) {
   const around = cellsOf(SPOT_JOIN, (i) => spots[i].p, spots.length)
   const seen = new Uint8Array(spots.length)
   const patches = []
@@ -197,13 +196,48 @@ export function finsOf(corners, readings, { T = 0.1, limit = FIN_MM } = {}) {
     }
     patches.push(patch)
   }
+  return patches
+}
+
+// Both skins of a wall are found, each from the other: one skin's area is half the spots'.
+const skinArea = (patch) => patch.reduce((s, x) => s + x.area, 0) / 2
+
+/**
+ * The part's fins: its thin patches (thinSpots, those within SPOT_JOIN of
+ * each other one patch, FIN_MIN_MM2 or more on one skin) that the scan does
+ * not have. readings is the part-side deviation readings ({ count,
+ * positions, values }, deviation.js readDeviationPly) or null: a patch with
+ * the scan within T of FIN_BACKED of it or more is the part's own thin wall
+ * and left out, but for one too thin to be any (hair); with no readings
+ * every thin patch is listed.
+ *
+ * Returns the largest FINS_MOST, each { at, sizeMm: [long, across],
+ * areaMm2 (one skin), thickMm: [least, most], spots, scan: { read, within,
+ * none } (shares of the spots with a reading near: the scan within T, and
+ * no scan within reach), hair: true where no wall can be meant, with share, how much of the part's own half of a skin it
+ * is, and dir, the skin's normal there, rays: [{ from, dir }] } — rays for the engine's
+ * exact reading of it (reverse_body_probe), from RAY_START outside the skin
+ * straight through. null where the mesh is no part's (thinSpots).
+ */
+export function finsOf(corners, readings, { T = 0.1, limit = FIN_MM } = {}) {
+  const spots = thinSpots(corners, { limit })
+  if (!spots) return null
+  if (!spots.length) return []
   const P = readings?.positions
   const nearReading = readings?.count ? cellsOf(SPOT_READING, (i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2]], readings.count) : null
   const fins = []
+  let whole = 0
+  for (let i = 0; i < corners.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => corners.slice(i + k, i + k + 3))
+    whole += Math.hypot(...cross(sub(b, a), sub(c, a))) / 4
+  }
+  const patches = patchesOf(spots)
+  // A patch the scan speaks for has its skins, thinner than any wall, read by themselves: added to the end as they are met.
   for (const patch of patches) {
-    // Both skins of a wall are found, each from the other: one skin's area is half the spots'.
-    const area = patch.reduce((s, x) => s + x.area, 0) / 2
+    const area = skinArea(patch)
     if (area < FIN_MIN_MM2) continue
+    const hairs = patch.filter((x) => x.hair)
+    const hair = skinArea(hairs) >= FIN_BACKED * area
     let [read, within, none] = [0, 0, 0]
     if (nearReading) {
       for (const s of patch) {
@@ -217,7 +251,10 @@ export function finsOf(corners, readings, { T = 0.1, limit = FIN_MM } = {}) {
         if (Number.isNaN(value)) none++
         else if (Math.abs(value) <= T) within++
       }
-      if (read && within / read >= FIN_BACKED) continue
+      if (!hair && read && within / read >= FIN_BACKED) {
+        if (hairs.length) patches.push(...patchesOf(hairs))
+        continue
+      }
     }
     // Its length and breadth: along the patch's own longest way across its skin, and square to that.
     const first = patch[0].n
@@ -238,7 +275,7 @@ export function finsOf(corners, readings, { T = 0.1, limit = FIN_MM } = {}) {
     const along = flat.map(([x, y]) => x * ct + y * st)
     // Measured to the corners of the small triangles the spots stand for: the patch's own edge.
     const edge = patch.flatMap((x) => x.corners.map(onSkin))
-    const span = (list) => Math.max(...list) - Math.min(...list)
+    const span = (list) => list.reduce((m, x) => Math.max(m, x), -Infinity) - list.reduce((m, x) => Math.min(m, x), Infinity)
     const [long, wide] = [span(edge.map(([x, y]) => x * ct + y * st)), span(edge.map(([x, y]) => -x * st + y * ct))]
     // Where to read it exactly: its thinnest and thickest spots, and three along its length.
     const byLength = patch.map((x, i) => [along[i], x]).sort((a, b) => a[0] - b[0]).map((x) => x[1])
@@ -250,6 +287,7 @@ export function finsOf(corners, readings, { T = 0.1, limit = FIN_MM } = {}) {
       areaMm2: r3(area, 1),
       thickMm: [r3(byThick[0].t), r3(byThick[byThick.length - 1].t)],
       spots: patch.length,
+      ...(hair ? { hair: true, share: r3(area / whole, 2), dir: n.map((x) => r3(x, 6)) } : {}),
       ...(nearReading ? { scan: { read: r3(read / patch.length, 2), within: read ? r3(within / read, 2) : 0, none: read ? r3(none / read, 2) : 0 } } : {}),
       rays: picks.map((s) => ({ from: [0, 1, 2].map((k) => s.p[k] + RAY_START * s.n[k]), dir: s.n.map((x) => -x) })),
     })
@@ -297,14 +335,14 @@ export function finProbed(fin, rays) {
  * A fin in words, for the log, the report and the model: "8.6 × 2 mm,
  * 0–0.12 mm thick, at 61.5, 2.26, 4 between a cylinder of Scale blank
  * (face 34) and a plane of Tip recess (face 73); the scan within ±0.1 mm on
- * 5 % of it, none in reach on 73 %".
+ * 5 % of it, none in reach on 73 %". bare: without the scan's part.
  */
-export function finWords(f, { T = 0.1 } = {}) {
+export function finWords(f, { T = 0.1, bare = false } = {}) {
   const pct = (x) => `${Math.round(100 * x)} %`
   const face = (x) => `a ${x.kind ?? 'face'}${x.feature ? ` of ${x.feature}` : ''} (face ${x.index})`
   const between = f.faces?.length === 2 ? ` between ${face(f.faces[0])} and ${face(f.faces[1])}` : f.faces?.length === 1 ? ` on ${face(f.faces[0])}` : ''
   const thick = f.thickMm[1] - f.thickMm[0] < 0.005 ? `${f.thickMm[1]}` : `${f.thickMm[0]}–${f.thickMm[1]}`
-  const scan = f.scan ? (f.scan.read ? `; the scan within ±${T} mm on ${pct(f.scan.within)} of it${f.scan.none >= 0.05 ? `, none in reach on ${pct(f.scan.none)}` : ''}` : '; no reading of the scan on it') : ''
+  const scan = f.scan && !bare ? (f.scan.read ? `; the scan within ±${T} mm on ${pct(f.scan.within)} of it${f.scan.none >= 0.05 ? `, none in reach on ${pct(f.scan.none)}` : ''}` : '; no reading of the scan on it') : ''
   return `${f.sizeMm[0]} × ${f.sizeMm[1]} mm, ${thick} mm thick, at ${f.at.join(', ')}${between}${scan}`
 }
 
@@ -327,6 +365,12 @@ export const FIN_SAME_MM = 2
 
 /** Whether two fins, read at two times, are one: in the same place. */
 export const finSame = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]) <= FIN_SAME_MM
+
+/**
+ * Whether a wall too thin to be any is the part's own after all: much of the part is as thin (FIN_OWN), no cut left it
+ * (cut: whether one of its two faces is a cut's, finmend.js leftByCut), and the scan, where it was read, is on it.
+ */
+export const ownWall = (f, { cut }) => Boolean(f.hair) && !cut && f.share >= FIN_OWN && !(f.scan && !(f.scan.within >= FIN_BACKED))
 
 /** A fin's cause in words: the cut stops short of the earlier face, or — a wall of no thickness — ends exactly on it. */
 export function finCauseWords(f) {

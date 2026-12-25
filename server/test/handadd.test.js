@@ -93,6 +93,34 @@ test('a face that will not build leaves nothing behind; one with no place is ref
   for (const f of [null, { kind: 'cone' }, { ...bore, radius: 0 }, { ...bore, box: null }, { kind: 'plane', normal: [0, 0, 0], point: [0, 0, 0] }]) assert.throws(() => one(f), /flat or a round face|flat face|round face|cone/)
 })
 
+test('a bore that opens on a face lower than the part’s outside is cut on past it; one that ends in the part keeps its depth', async () => {
+  // A flange 6 thick under a boss 20 high beside the bore: the part's own box does not say where the bore opens.
+  const made = []
+  const call = (floor) => async (name, args) => {
+    if (name === 'reverse_body_check') return { json: { bodies: [{ name: 'Part', closed: true, solids: 1 }] } }
+    if (name === 'reverse_body_describe') return { json: { bodies: [{ bounds: { min: [-40, -25, 0], max: [40, 25, 20] } }] } }
+    if (name === 'reverse_body_probe') return { json: { points: args.points.map((p) => ({ side: p[2] > floor && p[2] < 6 ? 'inside' : 'outside' })) } }
+    if (name === 'reverse_feature_add') made.push(args.feature)
+    return { json: { status: 'ok' } }
+  }
+  const add = (face) => planEdits({ parameters: [], features: [] }, [{ type: 'add', kind: 'face', face }])
+  await applyEdits(call(0), add(bore))
+  // From 0.2 to 5.8 in the scan: 1 mm past the part's foot, and as far past its wall's end on the flange.
+  assert.deepEqual([made[1].extent.total, made[0].plane.point], [7.8, [10, 5, 2.9]])
+  made.length = 0
+  await applyEdits(call(0), add({ ...bore, box: { min: [7, 2, 3], max: [13, 8, 5.8] } }))
+  assert.deepEqual([made[1].extent.total, made[0].plane.point[2]], [3.8, 4.9])
+  // A floor 0.4 mm thick is one: not cut through. And over a shelf 0.6 mm behind, no further than is clear.
+  made.length = 0
+  const thin = { ...bore, box: { min: [7, 2, 1.4], max: [13, 8, 5.8] } }
+  await applyEdits(call(1), add(thin))
+  assert.deepEqual([made[1].extent.total, made[0].plane.point[2]], [5.4, 4.1])
+  made.length = 0
+  const shelf = async (name, args) => (name === 'reverse_body_probe' ? { json: { points: args.points.map(([, , z]) => ({ side: (z > 1.4 && z < 6) || z < 0.8 ? 'inside' : 'outside' })) } } : call(0)(name, args))
+  await applyEdits(shelf, add(thin))
+  assert.deepEqual([made[1].extent.total, made[0].plane.point[2]], [5.9, 3.85])
+})
+
 const cone = { kind: 'cone', side: 'bore', axis: [0, 0, -1], centre: [20, 10, 5], radius: 2, halfAngle: 45, box: { min: [17, 7, 4], max: [23, 13, 5.9] } }
 
 test('a cone and a sphere turned about their own axis: cut where hollow, joined where not', async () => {

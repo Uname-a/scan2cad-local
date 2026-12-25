@@ -5,7 +5,66 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.13.0 — 2026-12-25
+
+**In short.** Holes of a pattern go right through a part made without an AI
+model (some were closed by a skin a thousandth of a millimetre thick). The scan
+can be mended in Studio's Mesh tab, a CAD file or a second scan laid beside the
+part and compared, and surfaces laid over a shape by themselves or by hand.
+Moulded parts keep their slanted walls. Captures of any maker's scanner clean
+up better, in a workspace of its own. The app can update itself from here on.
+A part changed with the new tools does not open in 0.12.0.
+
+- **Moulded parts with small rounds.** Without an AI model, a solid moulded or
+  cast part whose walls lean is now built as it was drawn: its outline is taken
+  where the walls run straight, not on a round, so the part no longer comes out
+  too small or with wrong corners. Each boss, hollow and notch is a step of its
+  own, and the draft, each round and each height are numbers you can change. A
+  cover with small rounds outside is hollowed to its wall too, and what stands on
+  its roof is built with it. The CAD scripts have the draft as a number as well.
+
+- **A frozen engine no longer changes the part, and surfaces are tried sooner.** Built
+  without an AI model, a part could come out one way in a run that went through and
+  another in one whose engine had to be started again half way: one real capture
+  fitted 83 % of its scan or 22 %, by chance. A run cut short before its part is
+  built now prepares its scan again, up to a minute, and ends as any other. Where
+  profiles fit under 60 % of a scan, surfaces laid over the whole of it are tried
+  too, as one body and in slabs, and kept where they fit clearly better; until now
+  only under 20 %. It can take up to 18 minutes more on such a part. A part made of
+  surfaces has no sizes to change, and says so.
+
+- **Automatic surface.** *Automatic surface* on Studio's Surface tab, *Patch
+  network* until now, covers a whole scan with smooth patches in one of two ways: by the
+  part's edges and rounds, which stay sharp, or evenly over a freeform shape. It
+  offers the one that suits the part, with how many patches on a slider and how
+  long it takes, before and as it runs. **Stop** ends it within seconds and leaves
+  the part as it was. The result stands in the view before you keep it, with a list of the places
+  the surface went past, made up or folded: click one to see it. It nearly always
+  closes to a solid now; before, much of a part with edges was left out.
+
+- **A part no profile fits is closed more often.** Built without an AI model, such a
+  part is covered evenly with patches: of four real scans three closed to a
+  solid within the three minutes allowed, with 95.8 to 100.0 % of the scan within
+  0.1 mm. Laid out by the edges, as until now, the two tried did not close.
+
+- **Fit a surface: its lines turned, its edges held.** An arrow in the view and a slider
+  turn the way the net's lines run; *As the scan runs* finds it. Click an edge of
+  the surface and it is held to the face beside it, tangent or touching, with how
+  far off it is, in mm and degrees, before you press OK. One click on a region now lays
+  the surface at once; *Add a region* takes more.
+
+- **Open surfaces are drawn.** Studio's view shows a surface that is no solid by itself,
+  beside the scan and coloured by how far it lies off, as it does a body. Click
+  it to thicken it, carry it on, move or check it, or pick several, by Ctrl or a window
+  with Shift held, for *Cut and sew*. Before, only its open edges showed.
+
+- **A cylinder, cone or ball by numbers.** *Round by numbers* on Studio's Reference tab
+  makes one of the sizes you type, drawn as you type, and *Fit as meant* now makes
+  these and not a circle, an axis or a point in their place.
+
+- **A part from a newer version says so.** Opened in an older version of the app, a part with
+  features that version does not know is refused with the words to update the
+  app, and nothing of it is changed. This holds from this version on.
 
 - **The scan's mesh, edited in Studio.** A *Mesh* tab: fill holes, repair the
   triangles, take off islands, flip, delete what is selected, smooth, a smooth
@@ -391,9 +450,25 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.
 - **No more skins over a hole pattern's holes.** The tool that cuts them could
-  stop a fraction of a thousandth of a millimetre short of the part's face,
-  and each hole was closed by a skin with no thickness. It now runs 0.001 mm
-  past both faces, from its plane's exact place.
+  stop a thousandth of a millimetre short of the part's face, or less, and
+  each hole was closed in the STEP and the STL, though every size was right. A
+  hole that goes through now runs half a millimetre past the face it comes out
+  at, less where something stands behind it; a blind one keeps the depth the
+  scan shows, where a single drilled hole used to go 0.6 mm deeper. The same
+  for holes and cones cut from a face you pick, on a flange under its boss
+  too, for pockets with leaning walls, and for a wide turned head on its neck.
+- **A blind hole is not cut through, also over a thin floor.** Where the part's
+  outline was read below a leaning hole's mouth, that hole went right through
+  the base, and one over a floor of 0.4 mm did too. Such a hole is drilled as
+  deep as the scan shows, along its own axis: leaning holes side by side, a
+  counterbore, and two blind holes back to back are each read by themselves. A
+  part with a hole on one side alone is not made as half and its mirror.
+- **A wall too thin to be made is found, mended and shown.** At the end of
+  every run, with an AI model or without, the part is looked over for walls
+  under 0.05 mm. Where a cut stopped short, it is carried on past the face.
+  What is left is in the report, keeps the part from being called a good match,
+  and *Show me where* goes to it first. In Studio's parts it is shown, not mended.
+  A foil made as thin as that is the part, and is not called one.
 - **A part made from a cleanup is not fitted to what the cleanup made up.** The
   sides and wide holes its mesh drew across, amber in the view, are left open
   in the copy the part is modelled from, and the report says how much. The
@@ -608,7 +683,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
-- **The engine is Banana Scan `a37e1fa`.** The above is in it, with slots and
+- **The engine is Banana Scan 0.16.0 (`dd93f98`).** It lays whole parts and
+  mirrored ones on a reference the right way, and turns an STL of a real part
+  to CAD in its own window.
+- **The engine was Banana Scan `a37e1fa` before that.** The above is in it, with slots and
   the virtual caliper, since `7d8cde7` curves, ribs, walls of a thickness each, a
   reference beside the part, a STEP body moved onto its scan and shorter waits on
   scans of millions of triangles, and since `365280f` what a surface, a face, a pattern and an

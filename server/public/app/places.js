@@ -8,7 +8,7 @@
 import { $, FINISHED, detail, esc, level, shownJob, viewer } from './core.js'
 import { t, tn } from '../i18n.js'
 import { areaNum, len, tu, volumeNum } from '../lengths.js'
-import { placeSentence, placesOf, scanAt, sightOf, wrongAt } from '../places.js'
+import { placeSentence, placesOf, scanAt, sightOf, skinsOf, wrongAt } from '../places.js'
 import { openTool, openToolNamed } from '../tools/bar.js'
 import { hintAt } from '../tools/hints.js'
 import { anglesOff } from './detail.js'
@@ -18,7 +18,7 @@ import { pickTab, tabAvail } from './tabs.js'
 import { showLook } from './view.js'
 
 /** The report's own colours of its pins (server inspection.js). */
-const COLOURS = { missing: '#c62828', excess: '#1e4fd8', carried: '#8a5a00', angle: '#cf222e' }
+const COLOURS = { missing: '#c62828', excess: '#1e4fd8', carried: '#8a5a00', angle: '#cf222e', skin: '#8250df' }
 /** The place looked at: which part's, its number in the walk (−1: none), what the view showed before, and the level it was opened at. */
 const NONE = { key: '', i: -1, look: '', level: '' }
 let now = NONE
@@ -26,16 +26,18 @@ const keyOf = (job) => `${job?.id}/${job?.finished}`
 
 /** The places over tolerance of the part shown, once it is finished. */
 const listed = () => (FINISHED.includes(detail?.job?.status) && !detail.result?.clean ? placesOf(detail.result?.review) : [])
-/** What "Show me where" walks through: [{ at, text (its number), colour, place | angle }]: the places, else the angles off. */
+/** What "Show me where" walks through: [{ at, text (its number), colour, place | skin | angle }]: the walls too thin to be any, then the places, else the angles off. */
 export function stops() {
+  const skins = FINISHED.includes(detail?.job?.status) ? skinsOf(detail.result?.fins).map((x) => ({ at: x.at, text: `T${x.n}`, colour: COLOURS.skin, skin: x })) : []
   // The part carried on past a break is no fault: looked at after those that are, its number kept.
   const places = listed().filter((p) => p.at).sort((a, b) => (a.kind === 'carried') - (b.kind === 'carried'))
-  if (places.length) return places.map((p) => ({ at: p.at, text: String(p.n), colour: COLOURS[p.kind], place: p }))
+  if (places.length) return [...skins, ...places.map((p) => ({ at: p.at, text: String(p.n), colour: COLOURS[p.kind], place: p }))]
   if (!FINISHED.includes(detail?.job?.status)) return []
-  return anglesOff(detail.result).flatMap((a, i) => (a.at.length ? [{ at: a.at[0], text: String(i + 1), colour: COLOURS.angle, angle: a }] : []))
+  return [...skins, ...anglesOff(detail.result).flatMap((a, i) => (a.at.length ? [{ at: a.at[0], text: String(i + 1), colour: COLOURS.angle, angle: a }] : []))]
 }
+const skinSentence = (x) => tu('The part is {mm} mm thick here, over {long} × {wide} mm: too thin to be made. A cut that stops a hair short leaves that, and a hole under it is closed.', { mm: len(x.mm, 3), long: len(x.size?.[0], 1), wide: len(x.size?.[1], 1) })
 /** The Deviation tool's list says it, beside the view: no card over the view then. */
-const inList = () => openTool === 'deviation' && level() === 'engineer' && listed().length > 0
+const inList = () => openTool === 'deviation' && level() === 'engineer' && listed().length > 0 && !stops()[now.i]?.skin
 
 // In Engineer every place is numbered on the part, as in the report's picture; in Simple the one spoken of.
 addMarks('places', {
@@ -47,7 +49,7 @@ addMarks('places', {
   },
 })
 
-const sentenceOf = (stop, sight) => (stop.angle ? stop.angle.plain : [placeSentence(stop.place, sight, { t: tu, num: len, inspect: Boolean(detail.result?.inspect) }), scanAt(stop.place, t)].filter(Boolean).join(' '))
+const sentenceOf = (stop, sight) => (stop.angle ? stop.angle.plain : stop.skin ? skinSentence(stop.skin) : [placeSentence(stop.place, sight, { t: tu, num: len, inspect: Boolean(detail.result?.inspect) }), scanAt(stop.place, t)].filter(Boolean).join(' '))
 
 /** Turn the view to a stop of the walk, mark it and say it. */
 function show(i) {
@@ -57,7 +59,7 @@ function show(i) {
   if (now.i < 0) now = { ...NONE, look: viewer.look() }
   now = { ...now, key: keyOf(detail.job), i, level: level() }
   // The colours say how far off it is; an angle is seen on the part itself.
-  if (viewer.deviation() && !stop.angle) showLook('deviation')
+  if (viewer.deviation() && stop.place) showLook('deviation')
   const sight = sightOf(stop.at, viewer.surface())
   if (sight) viewer.lookAt(sight, Math.max(3, 0.22 * sight.size))
   showMarks('places')

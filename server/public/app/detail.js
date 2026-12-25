@@ -37,6 +37,7 @@ import { showRefused } from './addbyhand.js'
 import { againHtml } from './scanagain.js'
 import { photoOfMissing, takesPhoto } from './photos.js'
 import { syncPlaces } from './places.js'
+import { skinsOf } from '../places.js'
 import { pickTab, syncTabs, tabAvail } from './tabs.js'
 import { showTree, showTried, tree, treeEdits } from './tree.js'
 import { showUpload, uploads } from './upload.js'
@@ -182,11 +183,13 @@ $('#d-stats').addEventListener('click', (e) => {
   $(go === 'off' ? '#d-off' : '#d-assume').scrollIntoView({ block: 'nearest' })
 })
 
-/** What keeps a finished part's verdict open, in short words: angles off, hollows sealed in, an open STL. */
+/** What keeps a finished part's verdict open, in short words: angles off, walls too thin to be any, hollows sealed in, an open STL. */
 function openOf(result) {
   const open = []
   const off = Number(result?.angles?.off)
   if (off > 0) open.push(t('angles off by more than ±{deg}°: {n}', { n: num(off), deg: num(result.angles.limitDeg ?? 0.5) }))
+  const skins = skinsOf(result?.fins).length
+  if (skins > 0) open.push(t('walls too thin to be made: {n}', { n: skins }))
   const hollows = (result?.bodyCheck ?? []).reduce((n, b) => n + (Number(b.voids) || 0), 0)
   if (hollows > 0) open.push(t('hollows sealed inside the part: {n}', { n: hollows }))
   if (result?.stl && result.stl.manifold === false) open.push(t('the STL is not watertight'))

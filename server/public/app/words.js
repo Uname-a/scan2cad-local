@@ -22,7 +22,7 @@ export const routeWord = (r) => (ROUTES[r] ? t(ROUTES[r]) : (r ?? ''))
 
 /**
  * How well a finished part matches its scan, in one of three plain grades: the plan's own verdict first, else its
- * share within tolerance. open: something keeps the verdict open whatever the share (angles off, hollows sealed in,
+ * share within tolerance. open: something keeps the verdict open whatever the share (angles off, walls too thin to be any, hollows sealed in,
  * an open STL): then never a good match, nor is a part whose target was reached with its verdict still open
  * (AUDIT-2026-11-30 V2, R1).
  */
@@ -34,7 +34,7 @@ export function grade(status, withinT, open = false) {
   return Number.isFinite(w) && w >= 85 ? 'close' : 'look'
 }
 /** Whether a job's summary (jobs.js) holds something that keeps its verdict open. */
-export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff > 0 || r.hollows > 0))
+export const openIn = (r) => Boolean(r && (r.manifold === false || r.anglesOff > 0 || r.skins > 0 || r.hollows > 0))
 /** Whether what is open counts against a part of this status: not once the person changed it, whose changes outrank the scan. The list's badge and the part's own sentence both ask here. */
 export const opensCount = (status) => status !== 'changed' && status !== 'done'
 /** A cleanup nothing was done in yet: its scans read, no step made. clean: the job's result.clean. */

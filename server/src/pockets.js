@@ -12,6 +12,7 @@
 // where the part fits the scan as well or better and nothing else fails.
 
 import { snapDraft } from './profile.js'
+import { PAST_END } from './through.js'
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const toWorld = (frame, [u, v]) => [0, 1, 2].map((k) => frame.origin[k] + u * frame.basisU[k] + v * frame.basisV[k])
@@ -48,6 +49,17 @@ export function leans(s, { minPoints = 30, share = 2 } = {}) {
 }
 
 /**
+ * Where a slab runs from and to along axis i as it is built now: its levels are parameters by then, rounded to 0.01 mm, and
+ * a pocket cut to them as they were read stops short of a hole that goes on above it. {} where its extent does not say.
+ */
+export function slabNow(extent, frame, i) {
+  const [o, n] = [frame?.origin?.[i], frame?.normal?.[i]]
+  if (extent?.kind !== 'distance' || !Number.isFinite(extent.from) || !Number.isFinite(extent.to) || !Number.isFinite(o) || !(Math.abs(n) > 0.999)) return {}
+  const ends = [extent.from, extent.to].map((t) => o + Math.sign(n) * t).sort((p, q) => p - q)
+  return { lo: ends[0], hi: ends[1] }
+}
+
+/**
  * The kept part's sloped pockets made, on the part open in the engine.
  * slabs: [{ feature, sketch, lo, hi }] along axis i (its letter a); scan:
  * the scan worker (bandSlope); scoreOf(body) its share within ±T. Returns
@@ -55,11 +67,12 @@ export function leans(s, { minPoints = 30, share = 2 } = {}) {
  */
 export async function draftPockets({ tryCall, scan, i, a, slabs, body, T, scoreOf, log = () => {} }) {
   const plans = []
-  for (const slab of slabs) {
+  for (const read of slabs) {
+    const sk = (await tryCall('reverse_feature_list', { feature: read.sketch, detail: 'full' }, { quiet: true }))?.json
+    const ex = (await tryCall('reverse_feature_list', { feature: read.feature, detail: 'full' }, { quiet: true }))?.json
+    const slab = { ...read, ...slabNow(ex?.feature?.extent, sk?.frame, i) }
     const t = slab.hi - slab.lo
     if (!(t > 0)) continue
-    const sk = (await tryCall('reverse_feature_list', { feature: slab.sketch, detail: 'full' }, { quiet: true }))?.json
-    const ex = (await tryCall('reverse_feature_list', { feature: slab.feature, detail: 'full' }, { quiet: true }))?.json
     const kept = ex?.feature?.regions ?? ex?.regions
     if (!sk?.frame || !Array.isArray(kept)) continue
     for (const hole of slabHoles(sk.regions, kept, sk.frame, t + 0.5)) {
@@ -104,7 +117,9 @@ export async function draftPockets({ tryCall, scan, i, a, slabs, body, T, scoreO
     const sign = Math.sign(dot(listed.frame?.normal ?? [0, 0, 0], [0, 1, 2].map((q) => (q === i ? 1 : 0)))) || 1
     // From a hair outside the mouth: started on it, the cut leaves a skin there and the pocket a hollow.
     const out = Math.max(0.05, 0.05 * t)
-    const extent = into * sign > 0 ? { kind: 'distance', from: -out, to: t } : { kind: 'distance', from: -t, to: out }
+    // And a hair past the slab, whose other face another slab's hole may open on.
+    const deep = t + PAST_END
+    const extent = into * sign > 0 ? { kind: 'distance', from: -out, to: deep } : { kind: 'distance', from: -deep, to: out }
     const cut = await tryCall('reverse_feature_add', { feature: { kind: 'extrude', name: `${sketch} cut`, sketchId: sketch, regions: [{ at: region.inside }], extent, draftDeg: deg, op: 'cut' }, detail: 'none' }, { quiet: true })
     if (!cut || (cut.json?.status ?? 'ok') !== 'ok' || fresh(cut).length) break
     made.push({ slab: slab.feature, deg, mouth: Math.round(at * 1000) / 1000, depth: Math.round(t * 1000) / 1000 })

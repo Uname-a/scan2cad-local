@@ -23,6 +23,12 @@ test('there is always one thing to do: to look where it is off', () => {
   assert.match(nextSteps({ grade: 'close', result: result({ angles: { limitDeg: 0.5, off: 2 } }) })[0].why, /faces that lean/)
 })
 
+test('walls too thin to be made come before the places that are off', () => {
+  const skins = { fins: { list: [{ hair: true, at: [0, 0, 8], thickMm: [0.001, 0.001], sizeMm: [6, 6] }] } }
+  assert.match(nextSteps({ grade: 'close', result: result({ ...skins, review: { places: [{ n: 1 }] } }) })[0].why, /too thin to be made/)
+  assert.match(nextSteps({ grade: 'close', result: result({ ...skins, review: { places: [{ n: 1, pastBreak: true }], thisSide: { withinT: 99.9 } } }) })[0].why, /too thin to be made/)
+})
+
 test('a part never judged has nothing to point at: its sentence says to build it again', () => {
   assert.deepEqual(ids(result({ review: { withinT: null } })), [])
 })

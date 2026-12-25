@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, planeFrame, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { onFace, bodyKeys, cadScripts, fcAliases, foundEnd, loopsUsed, planeFrame, readTree, scriptPlan, solidworksMacro } from '../src/cadscript.js'
 
 const tree = JSON.parse(fs.readFileSync(new URL('./fixtures/block-tree.json', import.meta.url), 'utf8'))
 
@@ -129,6 +129,19 @@ test('the SOLIDWORKS macro names what it leaves out, and its parameters as equat
 
 const tray = JSON.parse(fs.readFileSync(new URL('./fixtures/tray-tree.json', import.meta.url), 'utf8'))
 
+test('a round wall is found by a point on it: its middle lies on its axis', () => {
+  const wall = (centroid, over = {}) => onFace({ kind: 'cylinder', centroid, center: [1, 2, 0], dir: [0, 0, 1], radius: 5, ...over })
+  const p = wall([1, 2, 7])
+  assert.deepEqual([Math.hypot(p[0] - 1, p[1] - 2), p[2]], [5, 7])
+  // A quarter of a round, its middle 4.5 mm out: the point further out, on it.
+  assert.deepEqual(wall([5.5, 2, 7]), [6, 2, 7])
+  // A wall lying along x.
+  const q = wall([9, 2, 0], { dir: [1, 0, 0] })
+  assert.deepEqual([q[0], Math.hypot(q[1] - 2, q[2])], [9, 5])
+  assert.deepEqual(onFace({ kind: 'plane', centroid: [1, 1, 1] }), [1, 1, 1])
+  assert.equal(onFace(null), undefined)
+})
+
 test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of its outside', () => {
   const plan = scriptPlan(tray)
   assert.deepEqual(plan.missed, [])
@@ -156,6 +169,20 @@ test('a moulded tray: its draft, its shell and its ribs, cut off by a copy of it
   assert.deepEqual(vbaProblems(solidworks), [])
   assert.match(solidworks, /^ {4}Lean "Shell draft", 2, [\d.]+, 1, "b2", "[-\d. |]+"$/m)
   assert.match(solidworks, /^ {4}CopyBody "Shell middle", "b2", "b9"$/m)
+  // Its draft a parameter: an angle in every program, and what leans the walls where the program takes it so.
+  const drafted = structuredClone(tray)
+  drafted.parameters.push({ name: 'draft', kind: 'angle', expression: '1', value: 1 })
+  const df = drafted.features.find((f) => f.kind === 'draft')
+  df.exprs = { angleDeg: 'draft' }
+  const by1 = cadScripts('tray', drafted)
+  Object.assign(df, { angleDeg: -1, exprs: { angleDeg: '-draft' } })
+  const by2 = cadScripts('tray', drafted)
+  assert.match(by1.freecad, /d\.Angle = 1\n {4}d\.Reversed = False\n {4}d\.setExpression\("Angle", "\(Parameters\.draft\) \* 1 deg"\)/)
+  assert.match(by2.freecad, /d\.Reversed = True\n {4}d\.setExpression\("Angle", "\(-\(-Parameters\.draft\)\) \* 1 deg"\)/)
+  assert.match(by1.fusion, /\[\\"draft\\", \\"1 deg\\", 1\]|\[\\"draft\\",\\"1 deg\\",1\]/)
+  assert.match(by2.fusion, /\\"expr\\":\\"-draft\\"/)
+  assert.match(by1.solidworks, /^ {4}AddGlobal "draft", "1deg"$/m)
+  assert.deepEqual(vbaProblems(by1.solidworks), [])
   assert.match(solidworks, /^ {4}Combine "Rib 1 cut off", "intersect", "b6", "b9", True$/m)
   assert.match(solidworks, /^ {4}HollowOut "Shell", 1\.6, "b2", "[-\d. ]+"$/m)
 })
@@ -192,7 +219,7 @@ test('a part’s half and its mirror, and a body cut by a fitted surface', () =>
   const other = scriptPlan({ ...tray, features: features.map((f) => (f.kind === 'cutPlane' ? { ...f, keep: -1 } : f.kind === 'mirror' ? { ...f, join: false } : f)) }).steps
   assert.deepEqual([other.at(-2).from, other.at(-1).key], [0, 'b63'])
   const none = scriptPlan({ ...tray, features: features.map((f) => (f.plane ? { ...f, plane: { kind: 'face' } } : f.kind === 'split' ? { ...f, heights: undefined } : f)) })
-  assert.deepEqual(none.missed, ['Roof: a surface', 'Top: a split — the body is not cut there', 'Half: its plane is not given', 'Mirror: its plane is not given'])
+  assert.deepEqual(none.missed, ['Roof: a surface fitted to the scan', 'Top: a split — the body is not cut there', 'Half: its plane is not given', 'Mirror: its plane is not given'])
 })
 
 test('the SOLIDWORKS macro extrudes along the sketch’s own normal, a cut turned round to it', () => {
@@ -359,7 +386,7 @@ test('plane cuts across a coordinate plane, and extrudes up to planes or between
   assert.deepEqual(ends(toZ(1, 0)), [[], -2, 1, { to: 'lift' }])
   assert.deepEqual(ends(toZ(-1, 5)), [[], -1, 3, { from: 'lift' }])
   assert.deepEqual(off({ ...features[2], plane: { kind: 'section', id: 99 } }), ['Trim: its plane is not given'])
-  assert.deepEqual(off({ ...features[2], body: 11 }, { features: [sketch, { id: 11, kind: 'network', name: 'Grip' }, { ...features[2], body: 11 }] }), ['Grip: a network', 'Trim: the body it cuts is not here'])
+  assert.deepEqual(off({ ...features[2], body: 11 }, { features: [sketch, { id: 11, kind: 'network', name: 'Grip' }, { ...features[2], body: 11 }] }), ['Grip: a surface of patches laid over the scan', 'Trim: the body it cuts is not here'])
   // The sections come with the tree, off the session.
   const call = async (tool) => ({ json: tool === 'reverse_feature_list' ? { features } : tool === 'session_state' ? { elements, sections: [{ ...sections[0], across: 'XY plane', chains: 2 }, { id: 9, name: 'Broken' }] } : { parameters: [] } })
   const read = await readTree(call)
@@ -454,6 +481,6 @@ test('an extrude up to a body whose distance is not known: in Fusion and SOLIDWO
   assert.deepEqual(end(from, [{ kind: 'line', ends: [[0, 0, 0], [0, 0, 5]], madeBy: { id: 2 } }]), { why: 'where it met the body at the last build is not known' })
   // A body no script makes, or none at all.
   const gone = (body, more = []) => scriptPlan({ features: [...features.slice(0, 3), ...more, { ...features[3], extent: { kind: 'fromBody', to: 3, body } }] }).missed
-  assert.deepEqual(gone(9, [{ id: 9, kind: 'network', name: 'Grip' }]), ['Grip: a network', 'Post: the body it starts from is not here'])
+  assert.deepEqual(gone(9, [{ id: 9, kind: 'network', name: 'Grip' }]), ['Grip: a surface of patches laid over the scan', 'Post: the body it starts from is not here'])
   assert.deepEqual(gone(12), ['Post: the body it starts from is not here'])
 })

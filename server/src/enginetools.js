@@ -236,7 +236,8 @@ export const REVIEWED = {
     'session_recent', 'session_state', 'thickness_measure', 'thickness_settings', 'view_set', 'workspace_set',
     // The workspaces in beta, there only once switched on in the engine page's own settings, with their two files above.
     // texture_delete is for good, but of a texture in that page's library: no file, and nothing of the part.
-    'stl2cad_absorb_loose', 'stl2cad_add_to_face', 'stl2cad_build_solid', 'stl2cad_faces', 'stl2cad_find_faces', 'stl2cad_make_face',
+    'stl2cad_absorb_loose', 'stl2cad_add_to_face', 'stl2cad_build_solid', 'stl2cad_close_openings', 'stl2cad_deviation',
+    'stl2cad_faces', 'stl2cad_find_faces', 'stl2cad_make_face', 'stl2cad_stop',
     'stl2cad_remove_from_face', 'texture_capture_keep', 'texture_capture_lift', 'texture_capture_tile', 'texture_delete', 'texture_fill',
     'texture_layer_add', 'texture_layer_lay', 'texture_layer_move', 'texture_layer_place', 'texture_layer_remove', 'texture_layer_set',
     'texture_layers', 'texture_library', 'texture_make_starter', 'texture_part', 'texture_rename', 'texture_smart_apply', 'texture_smart_find',

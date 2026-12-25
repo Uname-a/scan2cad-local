@@ -1,14 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan a37e1fa (ScanRuler 0.15.11). Run of 2026-12-25: every answer
-as on `7d8cde7`, to the last digit shown. *Move onto the scan* and
-*Untrim a face* were run that day on `1aa1b48`.
+Engine: Banana Scan 0.16.0 (`dd93f98`). Run whole on 2026-12-25, on the build it was made
+from: all 88 tried here answered. The table's figures are of runs made on `0d14595` that day.
 
-Eighty-two of the ribbon's tools were each run once to an OK on a made-up part,
+Eighty-eight of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. The other 30 are not
-tried here: aligning in one box, measuring, writing a STEP, selecting, the
+stand here with the reason; in this run there is none. The other 57 are not
+tried here: the Mesh tab, aligning in one box, measuring, writing a STEP, selecting, the
 regions, and what is made from them. They work in the page, or put several of the engine's tools together.
 
 Run it again after the engine moves, or after a change to the ribbon or to a
@@ -59,6 +58,7 @@ Both are made in `server/bench/toolpart.js`.
 | Reference | Fit a circle | `element_fit` | the bore’s rim | radius 5.2 |
 | Reference | Line | `element_construct` | two fitted points | Line 1 |
 | Reference | Point | `element_fit` | the plate’s top | Point 1 |
+| Reference | Round by numbers | the page’s own (`element_construct`) | a cylinder, a cone and a ball by their numbers | half angle 15 |
 | Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
 | Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
 | Reference | Curve | the page’s own | the middle of the bent bar, from two clicks | tube’s size 5.993, length 56.208 |
@@ -105,7 +105,8 @@ Both are made in `server/bench/toolpart.js`.
 | Modify | Cut by a plane | kind `cutPlane` | the plate, at 4 mm | volume in mm³ 33285.841 |
 | Modify | Trim | kind `trim` | six fitted planes: the plate’s faces | volume in mm³ 67199.244 |
 | Surface | Freeform body | `reverse_freeform_body` | the lump | a closed solid |
-| Surface | Patch network | `reverse_network_auto` | the pebble | 6 patches |
+| Surface | Automatic surface | the page’s own (`reverse_network_auto`) | the pebble, evenly in 60 patches | 46 patches, closed |
+| Surface | Fit a surface | the page’s own (kind `surface`) | the lump, its net turned by 30° | rms in mm 0.022 |
 | Surface | Patch network by numbers | `reverse_network_create` | four curves on the plate’s top | 1 patch |
 | Surface | Edit a patch network | `reverse_network_edit` | the network of four curves | a corner moved |
 | Surface | Surface in a box | kind `surface` | the lump | rms in mm 0.017 |
@@ -124,8 +125,7 @@ Both are made in `server/bench/toolpart.js`.
 | Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
 | Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
 
-75 of 75 answered, on Banana Scan 0.15.11. Thin wall, Rib, and the ways of Round and
-Shell were run on 25 December on Banana Scan `1aa1b48`: 9 of 9, each volume as by hand.
+80 of 80 answered, on Banana Scan 0.15.11.
 
 "Tried on" says what the tool was given; what it needed first (a sketch, a
 second body, a surface) was made for it.
@@ -317,10 +317,9 @@ a hole in the scan of its floor.
   results. A variant built before the part was changed is of the part as it was.
 - **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
-- **Patch network**: quick on the pebble. On the whole scan of the plate it ran
-  for more than five minutes. Its limit counts laying out the scan too since
-  `365280f` (tried: 5 s on the bracket's 122,593 triangles, refused after 5.0 s
-  with nothing changed). Give it a small scan, or use Freeform body on a part of
-  a large one.
+- **Automatic surface** (*Patch network* until 25 December): quick on the pebble, minutes
+  on a part. It says how long before it starts, counts as it runs, and gives up after nine
+  minutes with nothing changed. Take fewer patches, or make a large scan smaller first.
+- **Fit a surface**: an edge is held to a face of a body that is there; model the wall first.
 - **Fit a cylinder** on a threaded post needs a least and a greatest radius
   (under More).

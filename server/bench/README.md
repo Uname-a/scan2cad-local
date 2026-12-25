@@ -78,6 +78,15 @@ STL on purpose) is set to 0 while the bench runs, and put back after.
   from the axis out to a hole, or from outside in to a boss; a circle fitted
   where they land), `spacing` (between two round faces' axes). Within the
   run's tolerance, or a size's own `tol`.
+- **Holes through:** how many holes go through the model, of those that
+  should ("7/7"), counted by the Euler number of its STL — wherever they are
+  and whatever their shape — and how many of its walls are too thin to be any
+  ("1/7 (6 skins)", `src/fins.js`). A cut that stops a micrometre short of a
+  face closes its hole and no size shows it: the flange of 24 December had six
+  so, every size right. What each synthetic part should have stands with it
+  (`through` in `parts.js`); a real part's comes of its true mesh, or of
+  `through` in its `reference.json`. A part with a hole closed, or one too
+  many, is named under the table.
 - **Fit:** the share of the model's surface within tolerance of the true
   surface (synthetic parts).
 - **Cover:** the share of the true surface the model has within tolerance —
@@ -163,6 +172,30 @@ node bench/revo.mjs --compare ../testdata/bench-results/revo-<a>.json ../testdat
 A scan is named by the start of its folder's name or a part of it. Results
 go to `testdata/bench-results/revo-*.json`. Each mesh takes a minute or two:
 run it on a quiet machine.
+
+## Real captures in one press, before a merge
+
+`bench/captures.mjs` builds real captures from their raw clouds by the built-in
+route, in one press (`bench/onepress.mjs`, CLEANUP.md K80), and holds each part
+against the figures kept in `bench/captures.json`: the share of the scan within
+tolerance, cover and fit. It ends with 1 where one is 2 points or more worse, or
+made no part. No test does this, as the scans are not in the repository
+(`testdata/revo/`, or where `SCAN2CAD_REVO` says); without it, a capture went
+from 83 % to 22 % and was found by chance.
+
+```
+node bench/captures.mjs
+node bench/captures.mjs f3759c9c 72f3b78a
+node bench/captures.mjs --keep f3759c9c
+```
+
+**Run it before a change to the built-in route, the cleanup or the engine's pin
+is merged**, with the engine to be pinned in `SCANLOCAL_ENGINE_DIR` if it is not
+the checkout's own. It starts an app of its own on scratch folders and on three
+ports from `--port` (8876), and stops it after; it calls no AI model. Each capture
+takes 10 to 40 minutes: name the ones a change can reach. `--keep` writes the new
+figures, for a change meant to move them; say so in its commit. A run that took
+half as long again as the kept one is said, not failed.
 
 ## The alignment's hard cases
 

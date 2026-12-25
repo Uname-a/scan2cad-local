@@ -11,9 +11,12 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
-import { PAST_END } from './dimensions.js'
 import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, putBack, SURFACE_LIMIT_S } from './rounds.js'
+import { ROUTE_REACH } from './profile.js'
 import { wholeAnswer } from './spilled.js'
+import { solidInside } from './holeregions.js'
+import { floorsAlong } from './scanholes.js'
+import { cutEnds, PAST_END } from './through.js'
 
 /** Thread reads on at most this many round faces: each reads thousands of scan points. */
 export const THREAD_FACES = 12
@@ -238,60 +241,114 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
   return made
 }
 
+/** Surfaces are tried beside profiles that fit less of the scan than this, %. */
+const SURFACES_BELOW = 60
+/**
+ * They are kept where they fit more of it by this share of what the profiles fit over the route's reach: 10 points at 60 %.
+ * 72f3b78a's do, 59.4 % against 48.7, and its part of surfaces is the better by every measure (CLEANUP.md K80).
+ */
+const SURFACES_GAIN = 1 / 4
+
+/**
+ * Whether surfaces over the whole scan are worth trying on a part whose profiles fit this much of it, %: { gain, budgetMs },
+ * by how many points they have to fit more of it to be kept, and how long they may take in all; or null. Beyond the
+ * route (profile.js ROUTE_REACH) any more will do and each call's own limit is enough. It was tried there alone, and a
+ * capture whose surfaces fit 83 % was left at a profile's 22.2 % (CLEANUP.md K80). A part of profiles has sizes to
+ * change, and its holes, walls and rounds still to come: there the surfaces have to win by more, the more it fits, so that
+ * no point more or less at an edge decides it (none at 20 %), and they get the time of
+ * one body (its layouts, then its build) and of the slabs together, 18 min: that capture's take 13 on a loaded machine.
+ */
+export function surfacesTry(withinT) {
+  if (withinT < ROUTE_REACH) return { gain: 0, budgetMs: Infinity }
+  return withinT < SURFACES_BELOW ? { gain: SURFACES_GAIN * (withinT - ROUTE_REACH), budgetMs: 2 * SURFACE_LIMIT_S * 1000 + SLAB_TIME_MS } : null
+}
+
+/**
+ * One body over the whole scan that fits less of it than this, %, has the scan tried in slabs beside it, and what fits
+ * better kept: slabs were made only where the whole did not close, and of one capture, which closes or not by how it
+ * lies, the whole fits 74.7 % and its slabs 81.9 % (CLEANUP.md K80). Not where the whole is not to be kept over the
+ * part's profiles: e529f51d's, 35.8 % against 39.6 %, had 14 minutes of slabs come to nothing.
+ */
+const SLABS_BELOW = 90
+
 /**
  * A freeform part's surfaces: Banana Scan's patch network laid out by itself
- * over the whole scan (reverse.network.auto — its creases as crease curves,
- * the regions between cut into cells, a surface fitted to each and sewn).
- * Kept only where the cells close into a solid; else taken off. Returns {
+ * over the whole scan (reverse.network.auto, evenly: a net of four-sided
+ * patches of one size, a surface fitted to each and sewn).
+ * Kept only where they close into a solid; else taken off. Returns {
  * body, feature, withinT, rms, cells } or { closed: false, why }. Each call
- * is given SURFACE_LIMIT_S: past it the engine stops the build and the body
- * is taken off, as one refused.
+ * is given SURFACE_LIMIT_S, and all of them together budgetMs where the part
+ * has profiles to fall back on: past it the engine stops the build and the
+ * body is taken off, as one refused. against: what it has to fit more than, %.
  */
-export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now }) {
+export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now, budgetMs = Infinity, against = -1 }) {
+  const until = now() + budgetMs
+  const limitS = () => Math.max(1, Math.min(SURFACE_LIMIT_S, Math.round((until - now()) / 1000)))
+  const takeOff = async (features) => {
+    for (const feature of features) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+  }
+  let whole = null
   // First by the shape of the whole scan (reverse.freeform.body): where that is closed and has no hole through it, it closes.
   if (at) {
-    const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at, tolerance: T, tries: 2, name, limit: SURFACE_LIMIT_S }, name, { quiet: true })
+    const limit = limitS()
+    const { answer, stopped } = await limitedCall(tryCall, 'reverse_freeform_body', { at, tolerance: T, tries: 2, name, limit }, name, { quiet: true })
     const made = answer?.json
-    if (stopped) log(`Surfaces over the whole scan did not build within ${SURFACE_LIMIT_S} s: left off`)
+    if (stopped) log(`Surfaces over the whole scan did not build within ${limit} s: left off`)
     if (made?.closed && made.valid !== false) {
       const { withinT, rms } = await scoreOf(name, { quiet: true })
       log(`Surfaces fitted over the whole scan in ${made.faces ?? '?'} faces, a closed solid: ${withinT}% of the scan within tolerance`)
-      return { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
-    }
-    if (made) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
-    // Refused whole — a moulded cover's clip windows are holes through it — so in slabs across its length, joined.
-    const slabs = bounds ? await slabBody({ tryCall, bounds, T, name, log, now }) : null
+      whole = { body: name, feature: name, withinT, rms, cells: made.faces ?? null }
+      if (withinT >= SLABS_BELOW || withinT <= against) return whole
+    } else if (made) await takeOff([name])
+    // Refused whole — a moulded cover's clip windows are holes through it — or followed loosely, so in slabs across its
+    // length, joined.
+    const as = whole ? `${name} in slabs` : name
+    const slabs = bounds && now() < until ? await slabBody({ tryCall, bounds, T, name: as, log, now, budgetMs: Math.min(SLAB_TIME_MS, until - now()) }) : null
     if (slabs) {
-      const { withinT, rms, several } = await scoreOf(name, { quiet: true })
+      const { withinT, rms, several } = await scoreOf(as, { quiet: true })
+      const features = [as, ...slabs.names]
       if (several) {
-        for (const feature of [name, ...slabs.names]) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
+        await takeOff(features)
         log(`Surfaces in ${slabs.pieces} slabs joined into ${several} solids, not one: left off`)
-        return { closed: false, why: `its slabs joined into ${several} solids` }
+        return whole ?? { closed: false, why: `its slabs joined into ${several} solids` }
       }
       log(`Surfaces fitted in ${slabs.pieces} slabs across ${'XYZ'[slabs.axis]}, joined into a closed solid: ${withinT}% of the scan within tolerance`)
-      return { body: name, feature: name, features: [name, ...slabs.names], withinT, rms, cells: slabs.faces, slabs: slabs.pieces }
+      const better = !whole || withinT > whole.withinT
+      await takeOff(better ? (whole ? [name] : []) : features)
+      return better ? { body: as, feature: as, features, withinT, rms, cells: slabs.faces, slabs: slabs.pieces } : whole
     }
+    if (whole) return whole
   }
-  const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
-  const before = new Set((await bodiesNow()).map((b) => b.name))
-  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, detail: 'none', limit: SURFACE_LIMIT_S }, name, { quiet: true })
-  if (stopped) {
-    const why = `its network did not build within ${SURFACE_LIMIT_S} s`
+  if (now() > until) {
+    const why = `the ${Math.round(budgetMs / 60000)} minutes for it ran out`
     log(`Surfaces laid out over the scan: ${why}; left off`)
     return { closed: false, why }
   }
-  if (!made) return { closed: false, why: `no region of the scan came out a cell, or laying them out alone took over ${SURFACE_LIMIT_S} s` }
+  const limit = limitS()
+  // Evenly over the whole (mode organic): on real scans it closes within the limit, where the edges' own cells left
+  // the part open and the even net that keeps the edges was not done by then.
+  const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
+  const before = new Set((await bodiesNow()).map((b) => b.name))
+  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, mode: 'organic', detail: 'none', limit }, name, { quiet: true })
+  if (stopped) {
+    const why = `its network did not build within ${limit} s`
+    log(`Surfaces laid out over the scan: ${why}; left off`)
+    return { closed: false, why }
+  }
+  if (!made) return { closed: false, why: `no region of the scan came out a cell, or laying them out alone took over ${limit} s` }
   const body = (await bodiesNow()).find((b) => !before.has(b.name) && b.closed && (Number(b.solids) || 1) >= 1)
-  const cells = made.json?.layout?.cells ?? null
+  // Laid out by the creases it has cells; over an even net, where those leave a gap, patches.
+  const { cells = null, patches = null } = made.json?.layout ?? {}
+  const pieces = cells ? `${cells} cells` : patches ? `${patches} patches` : null
   if (made.json?.closed === false || !body) {
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
-    const why = `its ${cells ?? 'few'} cells did not close into a solid`
+    const why = `its ${pieces ?? 'few cells'} did not close into a solid`
     log(`Surfaces laid out over the scan: ${why}; left off`)
     return { closed: false, why }
   }
   const { withinT, rms } = await scoreOf(body.name, { quiet: true })
-  log(`Surfaces laid out over the scan${cells ? ` in ${cells} cells` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance`)
-  return { body: body.name, feature: name, withinT, rms, cells }
+  log(`Surfaces laid out over the scan${pieces ? ` in ${pieces}` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance${made.json?.complete === false ? '; something of the scan is missing from it, or made up' : ''}`)
+  return { body: body.name, feature: name, withinT, rms, cells: cells ?? patches }
 }
 
 /** A slab is halved while refused down to this share of the part's length; the slabs together get this long, ms. */
@@ -710,18 +767,23 @@ export function holePatternPlan({ name, tag, layout }) {
 
 /**
  * One hole's cylinder, patterned and cut from the body: hole { at, dir (unit), from, to (mm along dir from
- * at), r }; layout as patternLayout's, its directions and centre in the part's frame (dir, dir2, center:
+ * at), r, ends (every hole's own, as cutEnds takes them, where they are not an extrude's: from the scan) and guess }: where
+ * it comes out of the body it runs on past it (through.js cutEnds); layout as patternLayout's, its directions and centre in the part's frame (dir, dir2, center:
  * [x, y, z]). The features are called after name: "<name> hole" (its sketch), "<name> tool", name (the
- * pattern) and "<name> cut". Returns { features, elements, flip (its tool runs against dir) } or null where the
- * engine refused a step — the caller takes back what was made.
+ * pattern) and "<name> cut". Returns { features, elements, flip (its tool runs against dir), past (how far the tool runs
+ * past hole.from and hole.to, at its own two ends) } or null where the
+ * engine refused a step — the caller takes back what was made — or { apart } where the holes do not end alike: some go
+ * through and some do not, one tool for them all would dig into the part at one or stop short at another.
  */
 // A tool's end rounded away from the part, never into it: rounded to the nearest, a through hole's tool stopped 8 nm
 // short of a 6.040615 mm plate's faces and each hole was sealed in by a skin (AUDIT-2026-11-30 V1). And a hair past the
-// part's face (dimensions.js PAST_END), its plane at its hole's very place: put down to 0.1 µm, the plane alone took
+// part's face (through.js PAST_END), its plane at its hole's very place: put down to 0.1 µm, the plane alone took
 // a tool 0.02 µm short of the face, and each hole of the bench's plate had a skin again (ROADMAP.md A9).
 const outward = (v, side) => (side < 0 ? Math.floor((v - PAST_END) * 1e4) : Math.ceil((v + PAST_END) * 1e4)) / 1e4 + 0
 /** A place or a direction as exactly as the engine takes it: a direction to 4 figures tilts a tool 3 µm at 60 mm. */
 const r9w = (a) => a.map((v) => Number(v.toFixed(9)) + 0)
+/** Holes read off a scan end alike within this, mm: further, and they are no one hole repeated. */
+const ENDS_APART = 0.2
 
 export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   const elements = []
@@ -745,7 +807,9 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   const c = [dot(rel, frame.basisU), dot(rel, frame.basisV)].map((v) => Number(v.toFixed(4)) + 0)
   // The plane's normal may face against the hole's direction: the extent turned with it.
   const along = Array.isArray(frame.normal) && dot(frame.normal, hole.dir) < 0 ? -1 : 1
-  const [from, to] = along > 0 ? [hole.from, hole.to] : [-hole.to, -hole.from]
+  const ends = await cutEnds({ tryCall, body, holes: hole.ends ?? (hole.places ?? [hole.at]).map((at) => ({ at, from: hole.from, to: hole.to })), dir: hole.dir, r: hole.r, guess: hole.guess })
+  if (ends.apart > ENDS_APART) return { apart: ends.apart }
+  const [from, to] = along > 0 ? [ends.from, ends.to] : [-ends.to, -ends.from]
   const features = [`${name} hole`, `${name} tool`, name, `${name} cut`]
   const sketch = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: features[0], plane: { kind: 'plane', id: plane }, sketch: { entities: [{ kind: 'circle', c, r: Number(hole.r.toFixed(4)) }], infer: false } }, detail: 'none' }, { quiet: true })
   if (!built(sketch)) return null
@@ -767,7 +831,8 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   if (!built(await tryCall('reverse_feature_add', { feature: pattern, detail: 'none' }, { quiet: true }))) return null
   if (!built(await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: features[3], op: 'cut', body, tool: name }, detail: 'none' }, { quiet: true }))) return null
   for (const element of elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
-  return { features, elements, flip: along < 0 }
+  const past = [hole.from - ends.from, ends.to - hole.to].map((v) => r4(Math.max(PAST_END, v)))
+  return { features, elements, flip: along < 0, past: along > 0 ? past : past.reverse() }
 }
 
 /**
@@ -803,6 +868,8 @@ export async function sketchPatternItems({ tryCall, exact }) {
       skipped.push(`${p.words}: left as circles in ${p.sketch} — its sketch is not one profile extruded a set length`)
       continue
     }
+    // Circles the extrude is solid in — pegs, or holes that are drilled (holeregions.js) — are no holes of its.
+    if (p.ideal.some((c) => solidInside(users[0], sk, c, p.r))) continue
     items.push({ words: p.words, from: p.sketch, follows: users[0].name, pattern: p, frame: sk.frame, span, r: p.r, remove: async () => Boolean(await tryCall('reverse_sketch_edit', { sketch: p.sketch, remove: { pieces: p.ids }, detail: 'none' }, { quiet: true })) })
   }
   return { items, skipped }
@@ -812,7 +879,7 @@ export async function sketchPatternItems({ tryCall, exact }) {
  * The patterns among the holes drilled off the scan (scanholes.js drillScanHoles), as holePatternFeatures
  * takes them: holes, the holes read off the scan ({ dir, start, end, radius }); drilled, drillScanHoles's
  * holes made ({ index into holes, feature, elements }). A pattern is of drilled holes alone; it lies on the
- * plane through their middles square to them, each as deep as their mean and margin mm past both ends — as
+ * plane through their middles square to them, on past where they come out or to the floor the scan shows — as
  * drillScanHoles drills them — and its holes' features and their elements are taken off.
  */
 export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol = 0.2 }) {
@@ -833,9 +900,21 @@ export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol
     const L = hp.members.reduce((s, i) => s + len(sub(holes[i].end, holes[i].start)), 0) / hp.members.length
     const r = hp.members.reduce((s, i) => s + holes[i].radius, 0) / hp.members.length
     const words = patternWords(hp)
+    // Each one's own ends along the pattern's direction, from its place on the plane.
+    const ends = hp.members.map((i, k) => {
+      const h = holes[i]
+      const along = floorsAlong(h, len(sub(h.end, h.start)))
+      const from = dot(sub(h.start, o), da)
+      const back = dot(sub(h.end, h.start), da) < 0
+      const on = (t) => (t === null ? null : from + (back ? -t : t))
+      const [a, b] = [from, dot(sub(h.end, o), da)]
+      return { at: onFrame(frame, p.ideal[k]), from: Math.min(a, b), to: Math.max(a, b), floors: back ? [on(along[1]), on(along[0])] : along.map(on) }
+    })
     items.push({
       words,
       from: 'the holes drilled',
+      ends,
+      guess: margin,
       pattern: { ...p, words },
       frame,
       span: [-(L / 2 + margin), L / 2 + margin],
@@ -856,10 +935,10 @@ export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol
  * Patterns of holes, each built as one hole and a pattern feature (buildHolePattern) in place of its holes —
  * items as sketchPatternItems and drilledPatternItems give them: { words, from, pattern (pattern2d's answer),
  * frame (the plane the layout is on: origin, basisU, basisV, normal), span ([from, to] mm along the normal),
- * r, remove(), follows (the extrude its holes went through, where they were its sketch's) }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
+ * r, ends and guess (each hole's own, off the scan: buildHolePattern), remove(), follows (the extrude its holes went through, where they were its sketch's) }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
  * fits before), taken back to a checkpoint otherwise; its count and spacing given parameters
  * (patternParameters). Returns { made: [{ name, from, words, count, withinT, depth }], parameters: [names] }, depth
- * { tool, feature, flip } where it follows an extrude: for dimensions.js depthUpdates, once that has its parameters.
+ * { tool, feature, flip, past } where it follows an extrude: for dimensions.js depthUpdates, once that has its parameters.
  */
 /** How many hollows the visible bodies have sealed inside them (reverse_body_check), 0 where it does not answer. */
 async function hollows(tryCall) {
@@ -881,19 +960,20 @@ export async function holePatternFeatures({ tryCall, body, items, T, withinT, sc
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
     if (!mark) break
     const sealedBefore = await hollows(tryCall)
-    const b = (await it.remove()) ? await buildHolePattern({ tryCall, body, name, hole: { at: world(layout.first), dir: it.frame.normal, from: it.span[0], to: it.span[1], r: it.r }, layout: placed }) : null
-    const after = b ? await score() : -1
+    const b = (await it.remove()) ? await buildHolePattern({ tryCall, body, name, hole: { at: world(layout.first), dir: it.frame.normal, from: it.span[0], to: it.span[1], r: it.r, places: it.pattern.ideal.map(world), ends: it.ends, guess: it.guess }, layout: placed }) : null
+    const unlike = b?.apart !== undefined
+    const after = b && !unlike ? await score() : -1
     // A pattern that seals a hollow inside the part is taken back, whatever its score (AUDIT-2026-11-30 V1).
-    const sealed = b ? (await hollows(tryCall)) > sealedBefore : false
-    if (b && !sealed && after >= withinT - 0.1) {
+    const sealed = b && !unlike ? (await hollows(tryCall)) > sealedBefore : false
+    if (b && !unlike && !sealed && after >= withinT - 0.1) {
       withinT = Math.max(withinT, after)
-      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after, ...(it.follows ? { depth: { tool: b.features[1], feature: it.follows, flip: b.flip } } : {}) })
+      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after, ...(it.follows ? { depth: { tool: b.features[1], feature: it.follows, flip: b.flip, past: b.past } } : {}) })
       const params = await patternParameters({ tryCall, plan: holePatternPlan({ name, tag, layout }), log })
       parameters.push(...params)
       log(`${name}: ${it.words} — one hole and a pattern feature${params.length ? `, its numbers the parameters ${params.join(', ')}` : ''} (${after}% within ±${T} mm)`)
     } else {
       await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
-      log(`${it.words}: left as ${it.from === 'the holes drilled' ? 'holes of their own' : `circles in ${it.from}`} — ${sealed ? 'as a pattern feature its holes came out sealed inside the part' : b ? `as a pattern feature the part came out further from the scan (${after}% against ${withinT}%)` : 'the engine would not build it as a pattern feature'}`)
+      log(`${it.words}: left as ${it.from === 'the holes drilled' ? 'holes of their own' : `circles in ${it.from}`} — ${unlike ? 'its holes do not all end alike, and one tool cuts them all to one depth' : sealed ? 'as a pattern feature its holes came out sealed inside the part' : b ? `as a pattern feature the part came out further from the scan (${after}% against ${withinT}%)` : 'the engine would not build it as a pattern feature'}`)
     }
   }
   return { made, parameters }

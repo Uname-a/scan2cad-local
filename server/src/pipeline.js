@@ -10,14 +10,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs, ext } from './meshprep.js'
+import { skinsOf } from '../public/places.js'
+import { leftByCut, mendSkins } from './finmend.js'
 import { ENGINE_UNREAD, meshAsPly } from './cloud/meshread.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
-import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
+import { ROUTE_REACH, SNAP_DEG, TURNED_PERHAPS, closeOpenChains, compareScore, levelParameterPlan, missedFeatures, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
 import { closeTurned, closingWords } from './turnedclose.js'
 import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
-import { drillScanHoles } from './scanholes.js'
+import { drillScanHoles, fitWithHoles } from './scanholes.js'
+import { drilledAfter } from './holeregions.js'
 import { exportClosed } from './meshout.js'
 import { LOOSER_FACTOR, looserCap, looserTolerance } from './looser.js'
 import { ownRegions, partBetter, partScore, regionsShort } from './ownregions.js'
@@ -28,16 +31,17 @@ import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth, teethApart, teethWords } from './gears.js'
 import { SPLINE_FITS, splinesOnto } from './splines.js'
 import { draftSlabs, draftWalls, pickDrafted } from './walldraft.js'
+import { buildLeaning, fitsOver, isTurned, LEANING_LEAST, leaningParameters, standOnRoof, standsAlone, standsBefore } from './leaningsolid.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
 import { askAgain } from './scanagain.js'
-import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
+import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, surfacesTry, worthFinishing } from './details.js'
 import { bringBodies } from './bringbodies.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, stepFacesApart, strayPiecesApart } from './scanwork.js'
-import { FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
+import { FIN_HAIR_MM, FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords, ownWall } from './fins.js'
 import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
@@ -418,7 +422,10 @@ async function runJob(job, ctx, run = {}) {
   const outDir = path.join(job.dir, 'out')
   fs.mkdirSync(outDir, { recursive: true })
   // Picked up where the app's stopping cut it short: from the checkpoint that run left (checkpoint.json).
-  const resume = job.resume ? readCheckpoint(job.dir) : null
+  const stopped = job.resume ? readCheckpoint(job.dir) : null
+  const again = preparesAgain(stopped, { job, useLlm: s.pipeline?.useLlm })
+  const resume = again ? null : stopped
+  if (again) log('Nothing of the part was built yet: its scan is prepared again, so that the part comes out as in a run that was not cut short')
   // The second half of a part modelled by hand (byhand.js): never begun afresh, which would clear what the person drew on.
   if (job.handed && !resume) throw new Error('The prepared scan is gone: prepare it again.')
   // A run starts clean: nothing the last run made may pass for this one's.
@@ -1199,6 +1206,16 @@ export function readCheckpoint(dir) {
   }
 }
 
+/**
+ * Whether a run picked up from its checkpoint (cp, readCheckpoint) prepares its scan again instead: one of the built-in
+ * route that had built nothing yet. The engine puts the middle of a scan aligned in its session elsewhere than that of
+ * the same scan opened from a project; a cut's axes start there, and outlines fitted from another start come out
+ * otherwise. So a part came out one way or the other by whether the engine's page had frozen: one capture's levels
+ * fitted 0.3 % of it or 22.2, another's revolve 45.9 or 39 (CLEANUP.md K80). The preparing takes half a minute. Not
+ * with an AI model, whose turns are paid for and never the same, nor where what the run began with has changed since.
+ */
+export const preparesAgain = (cp, { job = {}, useLlm = false } = {}) => Boolean(cp) && !useLlm && !job.handed && !cp.modelled && !cp.turns && !cp.usage && !job.changedSince?.length
+
 /** The checkpoint written: the state as JSON, and the project — copied from a saved one, when given. */
 export function writeCheckpoint(dir, state, fromProject = null) {
   // Each written whole or not at all: a crash mid-write leaves the last one, never half a file.
@@ -1468,6 +1485,21 @@ ${resumeNote(resume)}` : opening}`
       result.anglesMended = md
       check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json ?? check
     }
+  }
+  // Holes a cut left closed by a skin, a hair short of the face: the cut carried on (finmend.js). By hand, only told of.
+  if (route !== 'hand' && hasBody() && !signal?.aborted && !stallsIn(froze, COMPARE)) {
+    const wanted = new Set(partBodies(check, result.leftovers, hidden).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
+    const read = () => partFins({ stl: path.join(job.dir, 'fins-mend.stl'), T: tol.T, wanted, tryCall, hairs: true })
+    // Its own failure is no run's: the part is as it was, and what is thin is told of by the check of the finished part.
+    const ms = wanted.size
+      ? await mendSkins({ tryCall, read, log }).catch((err) => {
+          if (isGone(err) || signal?.aborted) throw err
+          log(`Skins: not looked for (${err.message})`)
+          return null
+        })
+      : null
+    if (ms) result.skinsMended = ms
+    if (ms?.mended.length) check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json ?? check
   }
   result.route = route
   if (route.includes('profile') && result.photos?.seen.length) result.warnings.push("The part is the built-in route's, which does not look at photos: what only they show is not in it.")
@@ -2199,7 +2231,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   result.angles = await checkAngles({ dir, T, result, tryCall, log })
   // Walls of the part a hair thick that the scan does not have (fins.js): a cut that stops just short of an edge.
   result.fins = await checkFins({ dir, T, result, tryCall, log })
-  if (result.fins?.list.length) result.warnings.push(finsWarning(result.fins))
+  result.warnings.push(...finsWarnings(result.fins))
   // Each hole and boss beside the nearest standard size (standards.js); a replacement piece still hidden.
   result.standards = await standardSizes({ tryCall, T, inspect: Boolean(result.inspect), log })
   // Sections across X, Y and Z (sections.js): the outline over the scan, for the results page, the report and CAD.
@@ -2260,7 +2292,8 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   }
   const reached = Boolean(target && Number(target.got) >= Number(target.target))
   const anglesOff = result.angles?.off > 0
-  result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
+  // Nor is a part with a hole closed by a skin: its files are not the part.
+  result.status = isMet(target) && !anglesOff && !skinsOf(result.fins).length ? 'done' : reached ? 'target_reached' : 'not_done'
   // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done. The scanner's
   // last check and its error said with it; a verdict its error, or the ± of a part brought back to 20 °C (Y88), could
   // turn either way, "cannot be told" (Y89).
@@ -2486,6 +2519,9 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
   return { ...a, elements: a.elements.slice(0, 40), pairList: a.pairList.slice(0, 40) }
 }
 
+/** Rays the engine reads in one call (reverse_body_probe), at most. */
+const PROBE_RAYS = 200
+
 /**
  * The part's fins (fins.js): the bodies named meshed by the engine beside
  * the part (stl, taken away after), read in a worker for patches thinner
@@ -2494,31 +2530,48 @@ export async function checkAngles({ dir, T, result, tryCall, log = () => {} }) {
  * wall, no fin). Each found is then read exactly by the engine's own rays
  * through it (reverse_body_probe) — its thickness, and the two faces it
  * stands between with the features that made them — and one the engine does
- * not find thin is the mesh's doing and dropped. Returns { T, limitMm,
+ * not find thin is the mesh's doing and dropped. hairs: only those too thin
+ * to be any wall (fins.js FIN_HAIR_MM) and no part's own (ownWall). Returns { T, limitMm,
  * list: [fin, with cause { cut, short } where the later feature of the two
  * is known] }, or null where the part could not be meshed or read.
  */
-export async function partFins({ stl, file, T, wanted, tryCall, known = [] }) {
+export async function partFins({ stl, file, T, wanted, tryCall, known = [], hairs = false }) {
   fs.mkdirSync(path.dirname(stl), { recursive: true })
   try {
     const bodies = [...(wanted ?? [])]
     const made = await tryCall('reverse_export_stl', { path: stl, resolution: 'normal', wait: true, ...(bodies.length ? { bodies } : {}) }, { quiet: true })
     if (!made || !fs.existsSync(stl)) return null
-    const found = await finsApart(stl, file && fs.existsSync(file) ? file : null, { T })
+    const found = (await finsApart(stl, file && fs.existsSync(file) ? file : null, { T, ...(hairs ? { limit: FIN_HAIR_MM } : {}) }))?.filter((f) => !hairs || f.hair)
     if (!found) return null
+    // One known from a reading before (the snaps' check): as it was read then, not measured again.
+    const knownAs = found.map((fin) => known.find((k) => finSame(k, fin)))
+    // The rest read in as few calls as their rays allow: a plate has a skin over each of its holes.
+    const answers = new Map()
+    const unread = found.filter((_, i) => !knownAs[i])
+    while (unread.length) {
+      const now = []
+      while (unread.length && now.reduce((n, f) => n + f.rays.length, 0) + unread[0].rays.length <= PROBE_RAYS) now.push(unread.shift())
+      const answer = wholeAnswer((await tryCall('reverse_body_probe', { rays: now.flatMap((f) => f.rays), ...(bodies.length ? { bodies } : {}) }, { quiet: true }))?.json)?.rays ?? []
+      for (const f of now) answers.set(f, answer.splice(0, f.rays.length))
+    }
     const list = []
     let features = null
-    for (const { rays, ...fin } of found) {
-      // One known from a reading before (the snaps' check): as it was read then, not measured again.
-      const was = known.find((k) => finSame(k, fin))
-      if (was) {
-        list.push(was)
+    let tree = null
+    for (const [i, whole] of found.entries()) {
+      if (knownAs[i]) {
+        list.push(knownAs[i])
         continue
       }
-      const answer = wholeAnswer((await tryCall('reverse_body_probe', { rays, ...(bodies.length ? { bodies } : {}) }, { quiet: true }))?.json)?.rays
+      const { rays: _, ...fin } = whole
+      const answer = answers.get(whole)
       const f = finProbed(fin, answer)
       // The engine read the rays and found no thin wall on any: the mesh's own doing.
       if (answer?.length && !f.probed) continue
+      // A part as thin itself, a foil: its own wall, asked of the tree only where it may be.
+      if (ownWall(f, { cut: false })) {
+        tree ??= wholeAnswer((await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json)?.features ?? []
+        if (ownWall(f, { cut: leftByCut(tree, f.faces) })) continue
+      }
       if (f.faces?.length === 2) {
         features ??= ((await tryCall('reverse_feature_list', { detail: 'brief' }, { quiet: true }))?.json?.features ?? []).map((x) => x.name)
         const cause = finCause(f, features)
@@ -2526,7 +2579,7 @@ export async function partFins({ stl, file, T, wanted, tryCall, known = [] }) {
       }
       list.push(f)
     }
-    return { T, limitMm: FIN_MM, list }
+    return { T, limitMm: hairs ? FIN_HAIR_MM : FIN_MM, list }
   } finally {
     fs.rmSync(stl, { force: true })
   }
@@ -2540,12 +2593,28 @@ export function finsWords(fins) {
 }
 
 /** What the check and the export of a finished part warn of, by how each begins; the angles by how it ends. */
-const OF_THE_EXPORT = [/^The STL/, /^The engine could not compare the scan with this part/, /^The part has (a fin|\d+ fins): /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
+const OF_THE_EXPORT = [/^The STL/, /^The engine could not compare the scan with this part/, /^The part has (a fin|\d+ fins): /, /^The part has (a skin|\d+ skins) /, /^The bend lines are not parallel/, /^\d+ bends? (is|are) not on the skin laid out/, /^The part's outline changes through its /, /^No outline to cut could be read/, /^Judged at the run's ±/, /off by more than ±[\d.]+°: the part is not met/]
 
 /** A finished part's warnings as a change to it begins: the run's own stay; those of the check and the export go, for they are made again. */
 export const runWarnings = (list) => (list ?? []).filter((w) => !OF_THE_EXPORT.some((is) => is.test(w)))
 
-/** The warning a finished part's fins leave in its result, and so in its report: each, with the cut that left it. */
+/**
+ * The warnings a finished part's fins leave in its result: those too thin to be any wall (fins.js hair) apart, for a hole
+ * under one is closed in the files whatever the scan says; the rest by finsWarning.
+ */
+export function finsWarnings(fins) {
+  const list = fins?.list ?? []
+  const skins = list.filter((f) => f.hair)
+  const rest = list.filter((f) => !f.hair)
+  const n = skins.length
+  const said = skins.slice(0, 4).map((f) => `${finWords(f, { T: fins.T, bare: true })}${f.cause ? ` — ${finCauseWords(f)}` : ''}`)
+  return [
+    ...(n ? [`The part has ${n === 1 ? 'a skin' : `${n} skins`} under ${FIN_HAIR_MM} mm thick, too thin to be made: ${said.join('; ')}${n > said.length ? `; and ${n - said.length} more` : ''}. A cut that stops a hair short of a face leaves one: a hole there is closed in the STEP and the STL, and a slicer or a CAD program takes it so. Carry the cut on past the face before using them.`] : []),
+    ...(rest.length ? [finsWarning({ ...fins, list: rest })] : []),
+  ]
+}
+
+/** The warning of fins the scan does not have: each, with the cut that left it. */
 export function finsWarning(fins) {
   const n = fins.list.length
   const said = fins.list.slice(0, 4).map((f) => `${finWords(f, { T: fins.T })}${f.cause ? ` — ${finCauseWords(f)}` : ''}`)
@@ -2564,7 +2633,7 @@ export async function checkFins({ dir, T, result, tryCall, log = () => {} }) {
   try {
     const fins = await partFins({ stl: path.join(dir, 'fins-part.stl'), file: path.join(dir, 'deviation-reference.ply'), T, wanted, tryCall })
     if (!fins) return null
-    log(`Fin check: ${fins.list.length ? `${finsWords(fins)} — under ${FIN_MM} mm thick, and the scan has no such wall` : `no wall of the part under ${FIN_MM} mm thick that the scan does not have`} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
+    log(`Fin check: ${fins.list.length ? `${finsWords(fins)} — under ${FIN_MM} mm thick, and the scan has no such wall${fins.list.some((f) => f.hair) ? ` (or under ${FIN_HAIR_MM} mm: a skin, no part's own)` : ''}` : `no wall of the part under ${FIN_MM} mm thick that the scan does not have`} (${((Date.now() - t0) / 1000).toFixed(1)} s)`)
     return fins
   } catch (err) {
     if (err.code === 'cancelled' || err.code === 'page_lost') throw err
@@ -3343,7 +3412,7 @@ export async function seedFromRoute({ tryCall, log, result, T, signal, ...rest }
   const scratch = { warnings: [] }
   let profile = null
   try {
-    profile = await profileRoute({ ...rest, tryCall, log, T, signal, result: scratch })
+    profile = await profileRoute({ ...rest, tryCall, log, T, signal, result: scratch, seed: true })
   } catch (err) {
     if (isGone(err)) throw err
     log(`The built-in route made no part to start the model from: ${err.message}`)
@@ -3539,17 +3608,18 @@ export function solidsInRefusal(message) {
  * solids (a profile the holes cut in two), which the comparison refuses by its name, is read with its pieces together.
  * A refusal is the candidate's, not the part's: logged, kept out of the part's warnings (AUDIT-2026-11-30 V10).
  */
-export async function scoreBody(tryCall, body, T) {
+export async function scoreBody(tryCall, body, T, { sharp = 0 } = {}) {
   let pieces = null
   const ask = (bodies) => tryCall('reverse_body_compare', { tolerance: T, bodies, detail: 'score' }, { quiet: true, refused: (e) => (pieces = solidsInRefusal(e?.message)) })
   let got = await ask([body])
   const several = !got && pieces ? pieces.length : 0
   if (several) got = await ask(pieces)
   const score = compareScore(got?.json)
-  return score ? { ...score, ...(several ? { several } : {}) } : { withinT: -1, rms: Infinity }
+  const missed = missedFeatures(got?.json, T, { sharp })
+  return score ? { ...score, ...(missed ? { missed } : {}), ...(several ? { several } : {}) } : { withinT: -1, rms: Infinity }
 }
 
-async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir, broken = null, cadExport = false }) {
+async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, signal, dir, broken = null, cadExport = false, seed = false }) {
   // How long one outline's fit may take, on an engine that keeps the time (outlinefit.js).
   const limitS = await fitLimitOf(tryCall)
   // How far the part runs along each axis: from the end faces the scanner saw (profile.js), not the extremes of its noise.
@@ -3591,8 +3661,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // several solids read with its pieces together; a refusal kept out of the part's warnings (scoreBody). Such a body is
   // noted: kept alone, it would be a part of several solids, so it comes after every candidate of one.
   const severalSolids = new Set()
-  const scoreOf = async (body) => {
-    const r = await scoreBody(tryCall, body, T)
+  const scoreOf = async (body, opts) => {
+    const r = await scoreBody(tryCall, body, T, opts)
     if (r.several) severalSolids.add(body)
     else severalSolids.delete(body)
     return r
@@ -3619,7 +3689,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A sketch fitted to every chain of a section, closed where a side was not scanned, snapped; its listing after.
   const fitProfile = async (name, secId, opts = {}) => {
     // A fit whose chain crosses itself is refused accept: fitted again without it, as fitted, unless the caller tries another cut first.
-    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: opts.chains ? { chains: opts.chains, accept: FIT.accept, ...(FIT.tolerance && !opts.plain ? { tolerance: FIT.tolerance } : {}) } : opts.plain ? FIT_PLAIN : FIT, limitS, strict: opts.strict, quiet: opts.quiet })
+    const { made, late } = await fitOutline({ tryCall, feature: { kind: 'sketch', name, plane: { kind: 'section', id: secId } }, fit: opts.chains ? { chains: opts.chains, accept: FIT.accept, ...(FIT.tolerance && !opts.plain ? { tolerance: FIT.tolerance } : {}) } : opts.plain ? FIT_PLAIN : FIT, limitS: limitS && opts.limitS ? Math.min(limitS, opts.limitS) : limitS, strict: opts.strict, quiet: opts.quiet })
     if (late) opts.late?.()
     if (!made) return null
     await closeSketch(name, extentOn)
@@ -3642,10 +3712,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // A turned part — its sides' normals all running through one axis — is a
   // revolve: half its profile, on the side of the axis that shows it best
   // (a cross hole or a flat on the other), closed along the axis, turned.
-  const buildTurned = async () => {
+  const buildTurned = async (perhaps = undefined) => {
     const toothed = gearsRead?.gears.length ? gearsRead : splineRead
-    const turn = signal?.aborted ? null : toothed ? gearTurn({ axis: toothed.axis, gears: toothed.splines ?? toothed.gears }) : await scan.turnedAxis()
-    if (!turn) return
+    const turn = signal?.aborted ? null : toothed ? gearTurn({ axis: toothed.axis, gears: toothed.splines ?? toothed.gears }) : await scan.turnedAxis(perhaps)
+    if (!turn) return 'none'
     const { lo, hi } = ends[turn.axis]
     const at = (h) => {
       const p = [0, 0, 0]
@@ -3685,7 +3755,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       if (body || late) break
     }
     if (body) {
-      let { withinT: score, rms } = await scoreOf('Body turned')
+      let { withinT: score, rms, missed } = await scoreOf('Body turned')
       // A turned profile's grooves and small rounds: the profile fitted again in finer pieces, kept where the part fits the scan better.
       // The engine's default cut takes a groove with its rounds for one wide arc (the Artec gear's hub, 0.66 mm off its section at most).
       for (const finer of signal?.aborted || late || !fitUsed ? [] : TURNED_FINER(T)) {
@@ -3706,13 +3776,14 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
           log(`Turned: its profile fitted in finer pieces (${finerWords(finer)}): ${now.withinT}% within ±${T} mm, against ${score}%`)
           score = now.withinT
           rms = now.rms
+          missed = now.missed
         } else {
           await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
           snapsBy.set(sketch, snapsWere)
         }
       }
       log(`Turned about ${AXES[turn.axis].axis.toUpperCase()} (${turn.share === null ? `its ${splineRead ? "splines'" : "gear's"} axis` : `its sides' normals${turn.over ? `, averaged over ${Number(turn.over.toFixed(2))} mm,` : ''} ${Math.round(100 * turn.share)} % through one axis`}), half its profile revolved: ${score}% of the scan within ±${T} mm`)
-      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms })
+      tried.push({ axis: 'turned', withinT: score, span: hi - lo, revolve: true, rms, ...(missed ? { missed } : {}) })
       for (const element of [p0, p1, axisId]) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
     } else {
       if (made) await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
@@ -3752,6 +3823,11 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     }
   }
   const splineFits = () => Boolean(gearsMade) && tried.some((t) => t.axis === 'turned' && t.withinT >= SPLINE_FITS)
+  // The scan's round holes, read once: their walls are no level, and a slab is cut clear of them where it can be; those
+  // no outline can make — leaning, or shut inside the slab — are left solid in it (holeregions.js). They are drilled
+  // after (scanholes.js).
+  let holesRead = null
+  const scanHolesOnce = async () => (holesRead ??= await scan.scanHoles())
   // One profile: the part's section halfway from lo to hi across an axis, extruded between them, under a key of its own.
   const buildSingle = async (a, lo, hi, key = a.axis) => {
     const mid = (lo + hi) / 2
@@ -3768,6 +3844,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!listed) return
     // The solid regions only: a hole's own region left unpicked stays a hole.
     const solid = solidRegions(listed?.regions)
+    solid.push(...drilledAfter({ regions: listed.regions, solid, frame: listed.frame, i: a.i, lo, hi, holes: scan.read ? await scanHolesOnce() : null }))
     const holes = (listed?.regions ?? []).length - solid.length
     const ex = await tryCall('reverse_feature_add', {
       feature: { kind: 'extrude', name: `Body ${key}`, sketchId: `Sketch ${key}`, regions: solid.length ? solid : 'all', extent: { kind: 'symmetric', total: span }, op: 'new' },
@@ -3784,6 +3861,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     log(`Profile across ${a.axis.toUpperCase()}${key === a.axis ? '' : ' of the base'}: ${score}% of the scan within ±${T} mm`)
     tried.push({ axis: key, withinT: score, span, rms })
   }
+  // The names of the makings' rounds, one set for all: the engine refuses a feature under a name the tree has.
+  const roundNames = new Set()
   // A moulded cover: its outside as a solid, hollowed to its wall, its ribs put in (moulded.js); one more candidate, and
   // the only one where it fits this well: no profile makes an inside.
   let moulded = null
@@ -3810,9 +3889,18 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (shell?.ribs.length || shell?.bosses?.length) shell = await settleRibs(shell, scan.sketchSamples)
     const made = shell ? await buildShell({ shell, ends, faces, tryCall, fitProfile, log, name: 'Body shell' }) : null
     if (made) {
-      const { withinT: score, rms } = await scoreOf(made.body)
+      let { withinT: score, rms } = await scoreOf(made.body)
       log(`Moulded: ${shellWords(shell)}${made.roof === 'freeform' ? ', a freeform roof' : ''}: ${score}% of the scan within ±${T} mm`)
-      moulded = { ...made, shell, key: 'shell', gain: MOULDED_GAIN, words: shellWords(shell) }
+      // What stands on its roof, joined to it (leaningsolid.js).
+      const standing = made.roofAt === undefined || signal?.aborted ? null : await standOnRoof({ tryCall, scan, i: shell.i, roofAt: made.roofAt, endAt: shell.open < 0 ? ends[shell.i].hi : ends[shell.i].lo, holes: await scanHolesOnce(), fitProfile, body: made.body, taken: new Set(made.features), withinT: score, score: async () => (await scoreOf(made.body)).withinT, log })
+      if (standing) {
+        log(`Moulded: with ${standing.items.length} outline${standing.items.length === 1 ? '' : 's'} standing on its roof: ${standing.withinT}% of the scan within ±${T} mm`)
+        made.features.push(...standing.features)
+        made.rounds.push(...standing.rounds)
+        ;({ withinT: score, rms } = await scoreOf(made.body))
+      }
+      for (const n of made.features) roundNames.add(n)
+      moulded = { ...made, standing, shell, key: 'shell', gain: MOULDED_GAIN, words: shellWords(shell) }
       madeOf.set('shell', made.features)
       tried.push({ axis: 'shell', withinT: score, rms, rounds: made.rounds })
     }
@@ -3828,7 +3916,36 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       tried.push({ axis: 'boxes', withinT: score, rms, rounds: hollow.rounds })
     }
   }
-  const shellFits = () => tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS)
+  // A solid moulded or cast part, its walls leaning: its outlines cut clear of its rounds, drafted, its edges rounded last
+  // (leaningsolid.js). One more candidate, and the only one where it fits this well: its wall, draft and rounds are
+  // numbers of their own, which a profile through it draws into one outline. A turned part is left to its revolve, where that fits.
+  let leaning = null
+  // Its holes are drilled after the choice: what it fits with them, and its rival too, is what is weighed.
+  const withHoles = async (body, fit) => (signal?.aborted ? fit : fitWithHoles({ holes: await scanHolesOnce(), body, T, ...fit, tryCall }))
+  const outlined = scan.read && dir && !gearsRead?.gears.length && !splineFits() && !tried.some((t) => t.axis === 'shell' && t.withinT >= MOULDED_FITS) && !signal?.aborted
+  // Its revolve first, then: its diameters and lengths are what a turned part is drawn by.
+  let turnedRead
+  if (outlined && !turnedBuilt) {
+    turnedBuilt = true
+    turnedRead = await buildTurned()
+  }
+  if (outlined && !isTurned(tried)) {
+    leaning = await buildLeaning({ tryCall, scan, ends, bounds, holes: await scanHolesOnce(), fitProfile, body: 'Body moulded', taken: roundNames, score: async () => (await scoreOf('Body moulded')).withinT, best: Math.max(0, ...tried.map((t) => t.withinT)), log })
+    if (leaning) {
+      const { withinT: score, rms, missed } = await scoreOf(leaning.body, { sharp: leaning.sharp })
+      const whole = await withHoles(leaning.body, { withinT: score, rms, missed, sharp: leaning.sharp })
+      leaning.whole = whole
+      log(`${leaning.items.some((o) => o.drafts.length) ? 'Moulded solid' : 'Solid by its outlines'}, ${leaning.words}: ${score}% of the scan within ±${T} mm${whole.withinT > score ? `, ${whole.withinT}% with its holes drilled` : ''}`)
+      if (whole.withinT >= LEANING_LEAST) {
+        madeOf.set('moulded', leaning.features)
+        tried.push({ axis: 'moulded', withinT: score, rms, rounds: leaning.rounds })
+      } else {
+        await takeOff(leaning.features)
+        leaning = null
+      }
+    }
+  }
+  const shellFits = () => tried.some((t) => (t.axis === 'shell' && t.withinT >= MOULDED_FITS) || (t.axis === 'moulded' && leaning && standsAlone(leaning.whole)))
   for (const a of AXES) {
     if (shellFits() || splineFits()) break
     if (gearTurned() && a.axis === gearsRead.axis) continue
@@ -3842,10 +3959,6 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // axis (profile.js axisLevels), each slab's outline fitted at its middle
   // and extruded between its levels, the slabs joined (AUDIT Q5).
   // stand: pieces left out of every slab, made freeform after (freeform.js).
-  // The scan's round holes, read once: their walls are no level, and a slab is cut clear of them where it can be; they
-  // are drilled after (scanholes.js).
-  let holesRead = null
-  const scanHolesOnce = async () => (holesRead ??= await scan.scanHoles())
   const buildLevels = async (a, lo, hi, key = `${a.axis} levels`, stand = null) => {
     const holes = await scanHolesOnce()
     const { levels, slabs } = await scan.axisLevels(a.i, lo, hi, { holes, tol: cadExport ? T : null }, stand)
@@ -3888,6 +4001,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const extrudeSlab = async () => {
         const of = listed.frame
         const solid = solidRegions(inside && of ? (listed.regions ?? []).filter((r) => !inside([0, 1, 2].map((k) => (k === a.i ? slab.mid : of.origin[k] + r.inside[0] * of.basisU[k] + r.inside[1] * of.basisV[k])))) : listed.regions, { minArea: 2, minShare: 0 })
+        solid.push(...drilledAfter({ regions: listed.regions, solid, frame: of, i: a.i, lo: slab.lo, hi: slab.hi, holes }))
         if (inside && !solid.length) {
           await takeOff([sketch])
           return { left: true }
@@ -3967,7 +4081,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       await takeOff([sketch, body])
       continue
     }
-    const rounds = await buildRounds({ tryCall, body, ...read })
+    const rounds = await buildRounds({ tryCall, body, ...read, taken: roundNames })
     const made = [sketch, body, ...rounds.map((r) => r.feature)]
     if (!rounds.some((r) => r.variable)) {
       await takeOff(made)
@@ -3979,7 +4093,11 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     tried.push({ axis: key, withinT: score, span: t.span, rms, rounds })
   }
 
-  if (!turnedBuilt && !shellFits()) await buildTurned()
+  if (!shellFits()) {
+    if (!turnedBuilt) turnedRead = await buildTurned()
+    // Where nothing fits well, a part that fewer of its sides say is turned is tried so too: one more candidate.
+    if (turnedRead === 'none' && tried.every((t) => surfacesTry(t.withinT))) await buildTurned(TURNED_PERHAPS)
+  }
   if (!tried.length) throw new Error('The profile route found no closed profile on any axis.')
   tried.sort((p, q) => q.withinT - p.withinT)
 
@@ -4066,15 +4184,10 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!one) return { withinT: -1, rms: Infinity, one }
     return { ...(await scoreOf(body)), one }
   }
-  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : x === 'boxes' ? 'Moulded boxes' : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
+  const labelOf = (x) => (x === 'turned' ? 'Revolved' : x === 'shell' ? 'Moulded shell' : x === 'boxes' ? 'Moulded boxes' : x === 'moulded' ? (leaning?.items.some((o) => o.drafts.length) === false ? 'Solid by its outlines' : 'Moulded solid') : / (levels|rounds|base)$/.test(x) ? `${x[0].toUpperCase()}${x.slice(1)}` : x.toUpperCase())
   const options = tried.map((t) => ({ kind: 'single', axes: [t.axis], withinT: t.withinT, rms: t.rms, label: labelOf(t.axis), ...(severalSolids.has(`Body ${t.axis}`) ? { several: true } : {}) }))
-  // A part whose best profile fits little of the scan is beyond this route: no combination will save it (profile.js).
-  const { combos, beyond: short } = profileCombos(tried)
-  let beyond = short
-  if (beyond) {
-    log(`The best profile fits ${tried[0].withinT}% of the scan within ±${T} mm: this part is beyond the built-in route; its combinations and holes are not tried`)
-    result.warnings?.push(`This part is beyond the built-in route (no AI model): its best profile fits ${tried[0].withinT} % of the scan within ±${T} mm. The built-in route suits extruded and turned parts — profiles, their rounds and holes; teeth, ribs and cast or moulded shapes need an AI model: set one up in Settings and run it again.`)
-  }
+  // Where the best profile fits little of the scan, only the combinations that could bring it over (profile.js).
+  const { combos } = profileCombos(tried)
   for (const c of combos) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
     const [first, ...rest] = c.axes
@@ -4087,9 +4200,80 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (r.one) options.push({ kind: c.op, axes: c.axes, withinT: r.withinT, rms: r.rms, label })
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
   }
+  // A part none of them fits is beyond this route.
+  const best = Math.max(...options.map((x) => x.withinT))
+  let beyond = best < ROUTE_REACH
+  if (beyond) {
+    log(`The best profile fits ${best}% of the scan within ±${T} mm: this part is beyond the built-in route; its holes are not tried`)
+    result.warnings?.push(`This part is beyond the built-in route (no AI model): its best profile fits ${best} % of the scan within ±${T} mm. The built-in route suits extruded and turned parts — profiles, their rounds and holes; teeth, ribs and cast or moulded shapes need an AI model: set one up in Settings and run it again.`)
+  }
   // Ties go to the simpler body (fewer profiles), then to the one nearer the scan. A profile of several solids after
   // every one of one solid: its score is read with its pieces together, but kept alone it is no one part (V10).
   options.sort((p, q) => Number(Boolean(p.several)) - Number(Boolean(q.several)) || q.withinT - p.withinT || p.axes.length - q.axes.length || p.rms - q.rms)
+  const combine = (o, name) => {
+    const [first, ...rest] = o.axes
+    return { feature: { kind: 'boolean', name, op: o.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }
+  }
+  // A part made in slabs along one axis has its walls drafted slab by slab, where the scan leans them (walldraft.js draftSlabs).
+  const slabsDrafted = async ({ axes, ...opts }) => {
+    const stacks = axes.map((x) => [x, tried.find((t) => t.axis === x)?.slabs]).filter(([, s]) => s?.length)
+    if (stacks.length !== 1) return null
+    const [[key, slabs]] = stacks
+    return draftSlabs({ tryCall, i: 'xyz'.indexOf(key[0]), slabs, T, ...opts })
+  }
+  // Drafted to see, between checkpoints (walldraft.js pickDrafted); with its edges rounded too where rounded is asked.
+  const drafted = async (o, rounded = false) => {
+    if (signal?.aborted) return -1
+    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+    if (!mark) return -1
+    const body = o.kind === 'single' ? `Body ${o.axes[0]}` : 'Profiles drafted'
+    const there = o.kind === 'single' || (await tryCall('reverse_feature_add', combine(o, body), { quiet: true }))
+    const score = async () => (await scoreOf(body)).withinT
+    const d = there ? ((await slabsDrafted({ axes: o.axes, withinT: o.withinT, score })) ?? (await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }))) : null
+    const at = d?.withinT ?? o.withinT
+    // Not looked at, it is not said to lack nothing.
+    let whole = { withinT: at, missed: 1 }
+    if (there && rounded) {
+      await buildRounds({ tryCall, body, ...(await readRounds({ tryCall, body })), taken: new Set(roundNames) })
+      const now = await scoreOf(body)
+      whole = await withHoles(body, { ...now, withinT: Math.max(at, now.withinT) })
+    }
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    return rounded ? whole : at
+  }
+  // A solid with its walls leaned and its edges rounded is weighed against the best of the others with that done to them
+  // too: kept where it fits the scan as well. Beside a moulded shell, whose wall is a number, or a revolve it is wanted only
+  // where it fits clearly better than that.
+  const dropMade = async (key) => {
+    await takeOff(madeOf.get(key))
+    for (const list of [tried, options]) list.splice(list.findIndex((x) => x.axis === key || x.axes?.[0] === key), 1)
+  }
+  const dropLeaning = async () => {
+    await dropMade('moulded')
+    leaning = null
+  }
+  if (leaning && moulded) {
+    const of = (key) => tried.find((t) => t.axis === key).withinT
+    if (!fitsOver(of('moulded'), of(moulded.key))) await dropLeaning()
+    else {
+      log(`${labelOf(moulded.key)} not kept: it fits ${of(moulded.key)}% of the scan, the moulded solid ${of('moulded')}%`)
+      await dropMade(moulded.key)
+      moulded = null
+    }
+  }
+  if (leaning && options.length > 1) {
+    const mine = options.find((o) => o.axes[0] === 'moulded')
+    const others = options.filter((o) => o !== mine)
+    // The best of the others, and the revolve where that is not it: a turned part's own.
+    for (const rival of new Set([others[0], others.find((o) => o.axes[0] === 'turned')])) {
+      if (!rival || !leaning) continue
+      const other = leaning.whole.withinT < rival.withinT ? { withinT: rival.withinT } : await drafted(rival, true)
+      if (!standsBefore(leaning.whole, other, { turned: rival.axes.includes('turned') })) continue
+      log(`Moulded solid not kept: ${rival.label} fits ${other.withinT}% of the scan, its walls drafted and its edges rounded, against ${leaning.whole.withinT}%${leaning.whole.missed && !other.missed ? ', and has what that lacks' : ''}`)
+      await dropLeaning()
+    }
+    if (leaning) options.sort((p, q) => Number(q === mine) - Number(p === mine))
+  }
   // Profiles where they fit, a freeform body over each piece of the scan standing on one of their flat faces that none of
   // them makes (freeform.js, ROADMAP A6): the base below that face built as a part of its own, the pieces joined to it.
   // The moulded shell, where it fits the scan clearly better than every profile; else taken off.
@@ -4166,11 +4350,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       } else if (base) await takeOff([...madeOf.get(base.axis), ...made.flatMap((m) => m.features), ...threads.map((t) => t.feature)])
     }
   }
-  // A part beyond the profiles — cast, moulded, freeform — laid out in surfaces over the whole scan (details.js): kept
-  // where the cells close into a solid that fits the scan better than every profile; else taken off.
-  if (beyond && !signal?.aborted) {
-    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log })
-    if (surf.body && surf.withinT > options[0].withinT) {
+  // A part the profiles make little of — cast, moulded, freeform — laid out in surfaces over the whole scan (details.js):
+  // kept where the cells close into a solid that fits the scan better than every profile (surfacesTry); else taken off.
+  // Not for a part an AI model starts from: a skin is no start for it (seedFromRoute).
+  const surfaces = seed || (!beyond && (freeform || moulded || leaning || gearsMade)) ? null : surfacesTry(beyond ? 0 : options[0].withinT)
+  if (surfaces && !signal?.aborted) {
+    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log, budgetMs: surfaces.budgetMs, against: options[0].withinT + surfaces.gain })
+    if (surf.body && surf.withinT > options[0].withinT + surfaces.gain) {
       for (const t of tried) {
         if (madeOf.has(t.axis)) await takeOff(madeOf.get(t.axis))
         else {
@@ -4180,6 +4366,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
         if (t.axis === 'turned') for (const element of ['Turned axis start', 'Turned axis end']) await tryCall('element_remove', { element }, { quiet: true })
       }
       log(`Kept the surfaces: ${surf.withinT}% within ±${T} mm, against ${options[0].withinT}% for the best profile`)
+      if (!beyond) result.warnings?.push(`The built-in route made this part of surfaces laid over the scan, ${surf.withinT} % of it within ±${T} mm, as its best profile fits ${options[0].withinT} %: it has no sizes to change. An AI model can make it of features: set one up in Settings and run it again.`)
       result.profile = {
         tried: tried.map(({ slabs, ...t }) => t),
         options: [{ label: 'Surfaces', withinT: surf.withinT, kind: 'surface' }, ...options.map(({ label, withinT, kind }) => ({ label, withinT, kind }))],
@@ -4190,33 +4377,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       }
       return result.profile
     }
+    if (surf.body && surfaces.gain) log(`The profiles are kept: the surfaces' ${surf.withinT}% is not ${Math.round(10 * surfaces.gain) / 10} points over their ${options[0].withinT}%`)
     if (surf.body) for (const feature of surf.features ?? [surf.feature]) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
     result.surfacesTried = surf.body ? { withinT: surf.withinT, cells: surf.cells, ...(surf.slabs ? { slabs: surf.slabs } : {}) } : { why: surf.why }
   }
-  const combine = (o, name) => {
-    const [first, ...rest] = o.axes
-    return { feature: { kind: 'boolean', name, op: o.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }
-  }
-  // A part made in slabs along one axis has its walls drafted slab by slab, where the scan leans them (walldraft.js draftSlabs).
-  const slabsDrafted = async ({ axes, ...opts }) => {
-    const stacks = axes.map((x) => [x, tried.find((t) => t.axis === x)?.slabs]).filter(([, s]) => s?.length)
-    if (stacks.length !== 1) return null
-    const [[key, slabs]] = stacks
-    return draftSlabs({ tryCall, i: 'xyz'.indexOf(key[0]), slabs, T, ...opts })
-  }
-  // Drafted to see, between checkpoints (walldraft.js pickDrafted).
-  const drafted = async (o) => {
-    if (signal?.aborted) return -1
-    const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
-    if (!mark) return -1
-    const body = o.kind === 'single' ? `Body ${o.axes[0]}` : 'Profiles drafted'
-    const there = o.kind === 'single' || (await tryCall('reverse_feature_add', combine(o, body), { quiet: true }))
-    const score = async () => (await scoreOf(body)).withinT
-    const d = there ? ((await slabsDrafted({ axes: o.axes, withinT: o.withinT, score })) ?? (await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }))) : null
-    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
-    return d?.withinT ?? o.withinT
-  }
-  const pick = beyond || freeform || moulded || gearsMade || options[0].axes.includes('turned') ? options[0] : await pickDrafted({ options, drafted, log })
+  const pick = beyond || freeform || moulded || leaning || gearsMade || options[0].axes.includes('turned') ? options[0] : await pickDrafted({ options, drafted, log })
+  // One that a freeform piece on another body fitted better than is not the part.
+  if (leaning && !pick.axes.includes('moulded')) leaning = null
   let bodyName = `Body ${pick.axes[0]}`
   if (pick.kind !== 'single') {
     bodyName = 'Profiles combined'
@@ -4262,7 +4429,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     kept: pick.label,
     combined: pick.kind === 'single' ? null : { axes: pick.axes, op: pick.kind, withinT: pick.withinT },
     ...(beyond ? { beyond: true } : {}),
-    ...(moulded?.boxes ? { moulded: { boxes: moulded.boxes.map((b) => ({ wall: b.wall, axis: 'xyz'[b.i], open: -b.up })), words: moulded.words } } : moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, bosses: moulded.bosses ?? 0, words: shellWords(moulded.shell) } } : {}),
+    ...(moulded?.boxes ? { moulded: { boxes: moulded.boxes.map((b) => ({ wall: b.wall, axis: 'xyz'[b.i], open: -b.up })), words: moulded.words } } : moulded ? { moulded: { wall: moulded.wall, axis: 'xyz'[moulded.shell.i], open: moulded.shell.open, draftDeg: Math.abs(moulded.shell.leanDeg), roof: moulded.roof, ribs: moulded.ribs, bosses: moulded.bosses ?? 0, ...(moulded.standing ? { standing: moulded.standing.items.length } : {}), words: shellWords(moulded.shell) } } : {}),
+    ...(leaning ? { leaning: { axis: 'xyz'[leaning.i], words: leaning.words, draftDeg: [...new Set(leaning.items.flatMap((x) => x.drafts.flatMap((d) => d.deg.map(Math.abs))))].sort((p, q) => p - q), hollows: leaning.items.filter((x) => x.hollow).length, bosses: leaning.items.filter((x) => !x.hollow && !x.step).length - 1 } } : {}),
     ...(freeform ? { freeform: { axis: 'xyz'[freeform.stand.axis], at: Math.round(freeform.stand.at * 100) / 100, ...(freeform.stand.slanted ? { slanted: { point: freeform.stand.point.map((v) => Math.round(v * 100) / 100), normal: freeform.stand.normal } } : {}), pieces: freeform.made.filter((m) => !m.bar).map(({ name, faces, withinT, turned }) => ({ name, ...(turned ? { turned } : { faces, withinT }) })) } } : {}),
     ...(freeform?.made.some((m) => m.bar) ? { bars: freeform.made.filter((m) => m.bar).map(({ bar }) => ({ diameter: bar.diameter, bends: bar.turns, bendRadius: bar.bendRadius, points: bar.points })) } : {}),
   }
@@ -4276,7 +4444,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   let finish = worthFinishing(pick.withinT)
   // Its short sides, squared where the part still fits and its mesh still closes (snap.js squareShort).
   const squareSides = async () => {
-    if (!keptSketches.length || !dir || beyond || gearsMade || freeform || moulded || signal?.aborted) return
+    if (!keptSketches.length || !dir || beyond || gearsMade || freeform || moulded || leaning || signal?.aborted) return
     const closed = async () => {
       const probe = path.join(dir, 'short-probe.stl')
       try {
@@ -4338,7 +4506,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   }
 
   // Walls drafted where the scan shows them leaned — a moulded or cast part's — before their edges are rounded (walldraft.js); not a turned part, nor a gear (a draft on a body with its teeth held the kernel for 300 s), nor a moulded shell, drafted as it was made.
-  if (finish && !beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
+  if (finish && !beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded && !leaning) {
     const was = (await scoreOf(bodyName)).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
     const d = (await slabsDrafted({ axes: pick.axes, withinT: was, score, log })) ?? (await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log }))
@@ -4397,8 +4565,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (broken?.mode === 'whole') {
       const m = await wholeByMirror({ tryCall, body: bodyName, scan: bounds, T, withinT: was, score, log })
       if (m) result.profile.whole = { axis: m.axis, keep: m.keep, at: m.at, gain: m.gain, matched: m.matched, withinT: m.withinT, was }
-    } else {
-      const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+    } else if (!leaning) {
+      // (A moulded solid stays as it was drawn: its outlines, drafts and rounds, not half of them.)
+      const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, holes: scan.read ? await scanHolesOnce() : [], log })
       if (m) {
         result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
         // The half from the start: the sketches the mirror plane stands square to drawn as halves, closed along it.
@@ -4419,7 +4588,9 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     // The revolved half profile is left as fitted: closed along the axis and the scan's bounds, dimensions on it moved it off the scan (the bench's flange, 0.9 mm).
     // A level's sketch is dimensioned like any other: its slab picks its regions by a point inside each, and takes the same ones again.
     sketches: keptSketches.filter((n) => n !== 'Sketch turned'),
-    extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes').flatMap((a) => {
+    // Two of a moulded part's outlines that share a wall keep it one.
+    laid: leaning?.shared ?? moulded?.standing?.shared ?? [],
+    extrudes: pick.axes.filter((a) => a !== 'turned' && a !== 'shell' && a !== 'boxes' && a !== 'moulded').flatMap((a) => {
       const t = tried.find((x) => x.axis === a)
       // A stacked part's slabs follow its levels (below), not thicknesses of their own.
       if (t?.slabs) return []
@@ -4428,7 +4599,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     fillets,
     // A stacked part's levels as parameters, each slab between two of them: rounded to 0.01 mm, two slabs meeting at a level still meet (profile.js).
     also: pick.axes.flatMap((a) => {
-      if (a === 'shell') return [shellParameters(moulded)]
+      if (a === 'shell') return [shellParameters(moulded, moulded.shell.i, moulded.standing)]
+      if (a === 'moulded') return [leaningParameters(leaning)]
       if (a === 'boxes') return []
       const t = tried.find((x) => x.axis === a)
       return t?.slabs ? [levelParameterPlan({ axis: a[0], levels: t.levels, slabs: t.slabs })] : []

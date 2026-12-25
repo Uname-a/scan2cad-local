@@ -4,7 +4,7 @@
 // already has left alone; the holes kept only where the part fits better.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closedRound, fitCircle, hasBore, scanHoles, drillScanHoles } from '../src/scanholes.js'
+import { closedRound, fitCircle, hasBore, holeFloors, holesAlong, onItsAxis, scanHoles, drillScanHoles, fitWithHoles } from '../src/scanholes.js'
 
 const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
 
@@ -160,6 +160,19 @@ test('holes that leave the part further from the scan are taken off again', asyn
   assert.equal(none.calls.length, 0)
 })
 
+test('what a body fits with its holes drilled, the part left as it was', async () => {
+  const e = fakeEngine({ after: 99 })
+  const holes = scanHoles(partCloud())
+  const tryCall = async (tool, args) => (tool.startsWith('history_') ? (e.calls.push([tool, args]), { json: { checkpoint: 7 } }) : e.tryCall(tool, args))
+  assert.deepEqual(await fitWithHoles({ holes, body: 'B', T: 0.1, withinT: 85, rms: 0.3, tryCall }), { withinT: 99, rms: 0.05, missed: 0 })
+  assert.deepEqual([e.calls[0][0], e.calls.at(-1)], ['history_checkpoint', ['history_restore', { checkpoint: 7 }]])
+  const worse = fakeEngine({ after: 80 })
+  assert.deepEqual(await fitWithHoles({ holes, body: 'B', T: 0.1, withinT: 85, rms: 0.3, tryCall: async (t, a) => (t.startsWith('history_') ? { json: { checkpoint: 7 } } : worse.tryCall(t, a)) }), { withinT: 85, rms: 0.3, missed: 0 })
+  const none = fakeEngine({ after: 99 })
+  assert.deepEqual(await fitWithHoles({ holes: [], body: 'B', T: 0.1, withinT: 85, rms: 0.3, tryCall: none.tryCall }), { withinT: 85, rms: 0.3, missed: 0 })
+  assert.equal(none.calls.length, 0)
+})
+
 test('the report names the holes drilled, or why they were left off', async () => {
   const { renderReport } = await import('../src/report.js')
   const base = { name: 'p', status: 'not_done', route: 'profile', prep: [], warnings: [], tolerance: { T: 0.1 }, review: {} }
@@ -167,4 +180,111 @@ test('the report names the holes drilled, or why they were left off', async () =
   assert.match(kept, /Holes read off the scan and drilled as deep as it shows them: Ø5\.5, Ø5\.48 — 99\.9 % within ±T after\./)
   const off = renderReport({ ...base, profile: { options: [], kept: 'X', holes: { found: 1, drilled: 1, kept: false, withinT: 90, holes: [{ diameter: 4 }] } } })
   assert.match(off, /Holes read off the scan \(Ø4\) left off: the part fitted the scan less well with them\./)
+})
+
+test('a blind hole is drilled to the floor the scan shows, a through one on past the part: neither short of its mouth nor through its floor', async () => {
+  // Two Ø6 holes in a plate 10 thick, down from its top: one 6 deep on a floor, one through.
+  const disc = (n, x, z) => Array.from({ length: n }, (_, k) => {
+    const [r, a] = [3 * Math.sqrt((k + 0.5) / n), k * 2.399963]
+    return [x + r * Math.cos(a), r * Math.sin(a), z, 0, 0, 1]
+  })
+  const wall = (x, from, to) => Array.from({ length: 1500 }, (_, k) => {
+    const a = k * 2.399963
+    return [x + 3 * Math.cos(a), 3 * Math.sin(a), from + ((to - from) * (k + 0.5)) / 1500, -Math.cos(a), -Math.sin(a), 0]
+  })
+  const cloud = cloudOf([...disc(300, 0, 4), ...wall(0, 4.2, 9.8), ...wall(20, 0.2, 9.8)])
+  const at = (x, start, end) => ({ dir: [0, 0, 1], start: [x, 0, start], end: [x, 0, end], radius: 3 })
+  const [blind, through] = [at(0, 4.2, 9.8), at(20, 0.2, 9.8)]
+  const { floors, shut } = holeFloors(cloud, blind)
+  assert.ok(Math.abs(floors[0] - 0.2) < 0.02 && floors[1] === null, JSON.stringify(floors))
+  assert.deepEqual(shut, [true, false])
+  assert.equal(holeFloors(cloud, through), null)
+  const e = fakeEngine({ after: 99 })
+  // The holes run up, and so do the rays: into the plate at 0 and out of it at 10.
+  const tryCall = (tool, args) => (tool === 'reverse_body_probe' ? { json: { rays: args.rays.map((r) => ({ hits: [{ t: -r.from[2], way: 'enter' }, { t: 10 - r.from[2], way: 'leave' }] })) } } : e.tryCall(tool, args))
+  await drillScanHoles({ cloud, holes: [{ ...blind, floors }, through], body: 'B', T: 0.1, withinT: 90, tryCall })
+  const depths = e.calls.filter(([t, a]) => t === 'reverse_feature_add' && a.feature.kind === 'hole').map(([, a]) => 2 * a.feature.depth)
+  // From its floor at 4 to half a millimetre past the top at 10; and half a millimetre past both faces.
+  assert.deepEqual(depths.map((d) => Number(d.toFixed(1))), [6.5, 11])
+})
+
+test('each hole is read along its own axis, not the mean of those near it: two leaning 20° and 25°, and a hole under its counterbore', () => {
+  const deg = Math.PI / 180
+  const along = (a) => [Math.sin(a * deg), 0, Math.cos(a * deg)]
+  const pts = []
+  wall(pts, [-22, 0, 7], along(20), 3, -8, 8, { da: 6 })
+  wall(pts, [2, 0, 7], along(25), 4, -1, 8, { da: 6 })
+  wall(pts, [24, 0, 0], [0, 0, 1], 5.5, 5, 9, { da: 4 })
+  wall(pts, [24, 0, 0], [0, 0, 1], 3.3, 0, 5, { da: 4 })
+  const holes = scanHoles(cloudOf(pts))
+  const lean = (h) => Math.acos(Math.min(1, Math.abs(h.dir[2]))) / deg
+  const near = (x) => holes.filter((h) => Math.abs(h.start[0] - x) < 5).map((h) => [lean(h), h.radius])
+  for (const [x, a, r] of [[-24, 20, 3], [2, 25, 4]]) assert.ok(near(x).length === 1 && Math.abs(near(x)[0][0] - a) < 0.3 && Math.abs(near(x)[0][1] - r) < 0.03, JSON.stringify(near(x)))
+  assert.deepEqual(near(24).map(([a, r]) => [a, Math.round(20 * r) / 20]).sort((p, q) => p[1] - q[1]), [[0, 3.3], [0, 5.5]])
+  // Found askew, turned onto its wall; found true, left as it is.
+  const wallOf = pts.map((p) => [p.slice(0, 3), p.slice(3)])
+  const [askew] = holesAlong(wallOf, along(21.7), {}).filter((h) => Math.abs(h.radius - 3) < 0.3)
+  const true20 = onItsAxis(wallOf, askew)
+  assert.ok(Math.abs(Math.acos(true20.dir[2]) / deg - 20) < 0.3 && true20.rms < 0.3 * askew.rms, JSON.stringify(true20))
+  assert.equal(onItsAxis(wallOf, true20), true20)
+})
+
+test('the wall of a deep hole is read to within a fifth of a millimetre of its ends, as a short one’s is', () => {
+  const pts = []
+  wall(pts, [0, 0, 0], [0, 0, 1], 3, 0, 120, { step: 0.2, da: 10 })
+  const [h] = holesAlong(pts.map((p) => [p.slice(0, 3), p.slice(3)]), [0, 0, 1])
+  assert.ok(h.from <= 0.41 && h.to >= 119.59, `${h.from} to ${h.to}`)
+})
+
+test('two blind holes back to back are two, by a floor where the gap between them begins; a gap with none is what the scanner did not see', () => {
+  const seen = (floor) => {
+    const pts = []
+    wall(pts, [0, 0, 0], [0, 0, 1], 3, 0, 5, { da: 6 })
+    wall(pts, [0, 0, 0], [0, 0, 1], 3, 9, 14, { da: 6 })
+    if (floor) for (const [z, n] of [[5.1, -1], [8.9, 1]]) for (let x = -2.8; x <= 2.8; x += 0.3) for (let y = -2.8; y <= 2.8; y += 0.3) if (Math.hypot(x, y) < 2.8) pts.push([x, y, z, 0, 0, n])
+    return scanHoles(cloudOf(pts)).map((h) => [h.start[2], h.end[2]].map((z) => Math.round(z)).sort((a, b) => a - b)).sort((a, b) => a[0] - b[0])
+  }
+  assert.deepEqual(seen(true), [[0, 5], [9, 14]])
+  assert.deepEqual(seen(false), [[0, 14]])
+})
+
+test('a hole the body has a bore for, but is closed in, is drilled on that bore’s own axis; one with a pin in it, or open, is not', async () => {
+  // A Ø6.6 hole seen from 0.13 to 4.95 in a plate whose lowest 0.4 mm lost its circle; the bore above, 0.01 off the scan's.
+  const hole = { dir: [0, 0, 1], start: [12, 0, 0.13], end: [12, 0, 4.95], radius: 3.29 }
+  const faces = [{ kind: 'cylinder', side: 'bore', radius: 3.3, axis: [0, 0, 1], center: [12.01, 0, 2.7] }]
+  const run = async (solid) => {
+    const e = fakeEngine({ after: 99, faces })
+    const tryCall = (tool, args) => (tool === 'reverse_body_probe' ? { json: { rays: args.rays.map((r) => ({ hits: solid(r).flatMap(([a, b]) => [{ t: a - r.from[2], way: 'enter' }, { t: b - r.from[2], way: 'leave' }]) })) } } : e.tryCall(tool, args))
+    const r = await drillScanHoles({ cloud: null, holes: [hole], body: 'B', T: 0.1, withinT: 98, tryCall })
+    return { r, points: e.calls.filter(([t, a]) => t === 'element_construct' && a.kind === 'point').map(([, a]) => a.params), radius: e.calls.find(([t]) => t === 'reverse_feature_add')?.[1].feature.radius }
+  }
+  const lost = await run(() => [[0, 0.4]])
+  assert.deepEqual([lost.r.drilled, lost.r.holes[0].index, lost.radius], [1, 0, 3.3])
+  assert.deepEqual(lost.points.map((p) => p.slice(0, 2)), [[12.01, 0], [12.01, 0]])
+  assert.ok(Math.min(...lost.points.map((p) => p[2])) < -0.4, JSON.stringify(lost.points))
+  // Open; and a wall beside it that one side's ray runs in.
+  assert.equal((await run(() => [])).r.drilled, 0)
+  assert.equal((await run((ray) => (ray.from[0] > 14 ? [[0, 5]] : []))).r.drilled, 0)
+})
+
+test('a floor is read as a drill leaves it, and where the scan did not see it but shows the part whole under it; a counterbore’s step and a countersink are none to stop at', () => {
+  const ring = (n, from, to, z, nz, slope = 0) => Array.from({ length: n }, (_, k) => {
+    const [r, a] = [Math.sqrt(from * from + ((to * to - from * from) * (k + 0.5)) / n), k * 2.399963]
+    const out = Math.sqrt(1 - nz * nz)
+    return [r * Math.cos(a), r * Math.sin(a), z + slope * r, -out * Math.cos(a), -out * Math.sin(a), nz]
+  })
+  const at = (start, end, radius) => ({ dir: [0, 0, 1], start: [0, 0, start], end: [0, 0, end], radius })
+  // A Ø8 hole to 5, its drill's point 118° across under it: the cone's middle, 1.7 mm or so past the wall.
+  const deep = 4 / Math.tan((59 * Math.PI) / 180)
+  const point = holeFloors(cloudOf(ring(400, 0, 4, 5 - deep, Math.sin((59 * Math.PI) / 180), deep / 4)), at(5, 12, 4))
+  assert.ok(point.floors[0] > 0.3 && point.floors[0] < deep && point.floors[1] === null && point.shut[0], JSON.stringify(point))
+  // A 90° countersink at its other end is no floor.
+  assert.equal(holeFloors(cloudOf(ring(400, 2, 4, 10, Math.SQRT1_2, 1)), at(0, 10, 2)), null)
+  // A counterbore's step: where its wall ends, and not shut.
+  const step = holeFloors(cloudOf(ring(400, 2, 4, 5, 1)), at(5.1, 10, 4))
+  assert.ok(Math.abs(step.floors[0] - 0.1) < 1e-6 && !step.shut[0], JSON.stringify(step))
+  // Nothing seen down it, the part's underside whole 1 mm under where its wall was last seen: it ends there. Whole at both ends: a mesh closed over a hole.
+  const under = ring(400, 0, 6, 0, -1)
+  assert.deepEqual(holeFloors(cloudOf(under), at(1, 9.9, 3)), { floors: [0, null], shut: [true, false] })
+  assert.equal(holeFloors(cloudOf([...under, ...ring(400, 0, 6, 10, 1)]), at(0.1, 9.9, 3)), null)
 })

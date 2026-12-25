@@ -302,17 +302,20 @@ async function cylindersOnto({ tryCall, body, stand, turned, name }) {
     const at = stand.at + stand.sign * s.from
     // From inside what it stands on, where that is as wide: the base's own length, rounded to a parameter, would part them.
     const sink = i === 0 || s.r <= turned.steps[i - 1].r ? SINK : 0
+    // And on into a wider one above it, which cannot begin inside it: end on end, a rounding would part them.
+    const next = turned.steps[i + 1]
+    const long = s.to - s.from + (next && next.r > s.r ? Math.min(SINK, (next.to - next.from) / 2) : 0)
     let center = [0, 0, 0]
     center[stand.axis] = at
     center[u] = turned.center[0]
     center[v] = turned.center[1]
     let plane = { kind: 'world', axis: 'xyz'[stand.axis], offset: at }
-    let extent = { kind: 'distance', from: -stand.sign * sink || 0, to: stand.sign * (s.to - s.from) }
+    let extent = { kind: 'distance', from: -stand.sign * sink || 0, to: stand.sign * long }
     // Square to a sloping face: its circle on a plane square to the piece's axis, up it from its foot.
     if (turned.foot && turned.axis) {
       center = turned.foot.map((x, k) => Math.round(1e4 * (x + s.from * turned.axis[k])) / 1e4)
       plane = { kind: 'oriented', point: center, normal: turned.axis }
-      extent = { kind: 'distance', from: -sink, to: Math.round(1e4 * (s.to - s.from)) / 1e4 }
+      extent = { kind: 'distance', from: -sink, to: Math.round(1e4 * long) / 1e4 }
     }
     const sketch = `Sketch ${name} ${i + 1}`
     const feature = `${name} ${i + 1}`

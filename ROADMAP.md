@@ -121,12 +121,50 @@ agent tools and the command line. Nothing is taken out of Engineer.
   outline was cut at, each of its pieces apart (walldraft.js draftSlabs): a made
   plate with two towers, its walls at 2.5°, goes from 64.8 to 100 % within
   ±0.1 mm, all eight sizes. Both on made parts only, not on a real casting.
-  Still open: the made cap with outside rounds of R1 falls to the general
-  route, at 93.1 %, its outline fitted in 89 pieces that cross each other. The
-  CAD scripts lean
-  and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
-  Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
-  (heightgrid.js).
+  **Small rounds on the outside, 25 December** (leaningsolid.js). A solid part
+  whose walls lean is built outline by outline: each cut where its walls run
+  straight, clear of the rounds above and below, its corners drawn sharp, stood
+  up over its own height, drafted, and its edges rounded last. The lean is read
+  off where the scan's points lie, not off their normals, which 0.05 mm of noise
+  bends from 2° to 1.4°. A hollow whose outside rounds are smaller than its wall
+  is hollowed first and rounded after, and what stands on its roof is built the
+  same way. On 29 scans of made boxes, caps, covers and an L with a boss and a
+  hollow, rounds of 0.5, 1 and 2 mm, noise of 0.02 and 0.05 mm: every size right,
+  the outline within 0.021 mm, the draft within 0.01°, 98.4 to 100 % of the
+  model's surface on the true one. The cap with rounds of R1 goes from 93.2 to
+  100 % of the scan within ±0.1 mm. Left: at 0.05 mm of noise a round of 0.5 mm
+  is mostly not read and its edge stays sharp; one cover at that noise came out
+  as a solid with a hollow, its wall then no number of its own; no real casting
+  tried whose true sizes are known, and the scan of the real freeform cap stays
+  beyond the route (2.4 %, as before). **Tried a second time, 25 December:** on
+  some 30 more made parts (askew, pulled along X, stepped, round, ribbed,
+  lettered, with holes, walls at 0, 0.2, 0.5 and 2°, 24 to 480 mm, in inches).
+  It has two minutes of its own and is let go after, or sooner where it cannot
+  win: 0.2 to 4.3 s on the parts it is not for, 12 s on a large real scan, 22 s
+  at the most, on a real bracket of two hollow boxes, whose base comes out in
+  five pieces and is let go there. It is kept unweighed only from 97 % and with
+  nothing missed that the scan has (a bevel, a letter); else it is held against
+  the best other profile, that drafted, rounded and drilled. A part that reads
+  as turned is revolved first, and stays a revolve unless this fits 5 points
+  better or has something the revolve lacks: a plain disc, a stepped shaft, a
+  bolt and two of Revo's turned captures stay revolves, a disc with a boss off
+  its middle is moulded (99.9 against 88 %). What is cut into a side, a notch, a
+  corner or an end stepped down, is cut from the whole outline (sidenotch.js),
+  and a hollow that goes on over the ribs between smaller ones shares its walls
+  with them exactly, so that no two faces stand a hair apart; those outlines are
+  left without sizes of their own. A solid the engine still finds unsound is let
+  go. A notched block goes from 99.3 to 99.9 %, a ribbed tray from 99.1 to
+  99.9 %, every round built. Walls at 0° come out upright, and the part is
+  then not called moulded. Limits seen: a parting line in the middle, drafted
+  both ways, is not built (the profiles' 87.6 %); a part with walls at several
+  drafts is aligned 0.3° askew, and so are its drafts (91.5 %); at 0.1 mm of
+  noise the base would not lean and the profiles are kept (96.6 %); of two
+  bosses that touch one stays upright; a cut in a side with a round in it is
+  not drawn as one; a hole drilled through a wall that leans can end 0.005 mm
+  short of it on one side, a skin over it (A9); in FreeCAD a round's size is right but not tied to its
+  parameter. The CAD scripts lean and hollow the part since 25 November (exact
+  in FreeCAD, within 0.013 % in Fusion; not yet run in SOLIDWORKS), and cut it
+  to a fitted roof (heightgrid.js).
 - **A4 · Sheet metal, flat pattern · Both · Engine + M · P1.** The 0.10.0
   attempt showed flatten needs one whole skin of the sheet. Engine: a
   "flatten the skin of a sheet" that grows the region from a seed across bends
@@ -297,6 +335,55 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the bench's plate, built from its points closed all round, had one over
   each of its four holes, and has none since. The two parts on one table
   were not run again.
+  Mended for good 25 December. The tool had kept the depth it was built with
+  (`b37bf377`) while the plate's level went on to be a parameter to 0.01 mm:
+  8.0489 under 8.05, till `a32733be` had it follow; it still passed the face
+  by 1 µm alone. Now the engine's rays along each hole say where it comes out,
+  and the cut runs 0.5 mm on, or half way to what stands behind
+  (`through.js`); the scan's floor in a hole keeps a blind one its depth.
+  `fins.js` tells a wall under 0.05 mm whatever the scan says of it: a scan
+  whose hole was closed in its repair lies on such a skin on both sides, and
+  it was passed over as the part's own. `finmend.js` carries the cut on at the
+  end of the built-in route's and the AI model's runs, and puts it back where a
+  solid, a hollow or more than the skin would change. Tried on the engine on
+  four parts made with the fault (a tool behind a boolean, a cut by a
+  parameter, a pocket over a hole, a drilled hole), all opened, and on two
+  without it, a cut ended on the face itself and a 0.2 mm floor, both left
+  alone. The 13
+  bench parts by the built-in route, before and after: the sizes and the fit as
+  they were, no skin, and the same holes through. The bench now counts those
+  (`server/bench/README.md`). `linklug` and `hexplate` lack a shape the route does not make. In
+  `hexes` the base's outline, read at half its height, crossed the floor of the
+  leaning socket, and that piece was cut right through (below). The page was looked at in a browser with two skins
+  written into a flange's result. Of the closed STLs saved, six bench exports
+  had holes closed so, four flanges of 24 December and two plates of
+  29 November. Not looked
+  for: a gap of a hair between a boss and its base, or a step of one between
+  two faces that should be one.
+  Reviewed the same day on eleven made parts. An outline
+  read at one height says nothing of a floor below it: a circle of the base's
+  outline is left solid where the scan's own blind or leaning hole stands
+  there, and that hole is drilled along its axis, as deep as its floor
+  (`holeregions.js`). `hexes` has no hole now, and a blind hole over a 0.4 mm
+  floor, which went right through, has it. Each hole's axis is read from its
+  own wall: two holes leaning 20° and 25° side by side were read at their mean,
+  and a counterbore 10° off upright, so that its hole was lost. Two blind holes
+  back to back are two. A rib or a second wall 0.3, 0.6 and 2 mm behind a hole,
+  one ear of a clevis, a hole beside a wall and a pattern with something behind
+  one place alone were cut as made; a pattern whose places do not end alike is
+  left as holes of their own. Half and its mirror no longer stand in for a part
+  with a hole on one side alone, and a sketch the engine was given whole does
+  not end the run. The end's mend was run on the engine with a part modelled by
+  an agent's calls, its cuts 1 to 40 µm short: five skins opened, the parameter
+  still moves the cut that follows it, the STEP read back has five holes; also
+  stopped and picked up, and paused. The same part in Studio is told, not
+  changed. A sheet of 0.03 mm made as such is not called a skin: a wall a cut
+  did not leave, a tenth of the part's surface or more, is the part's own.
+  Not run after these last changes: the 13 bench parts but `hexes`, the made
+  parts with a slot and with a rib behind a hole, the one in inches, and on the
+  engine the rule for a hole on one side of the mirror.
+  Not mended: a slope is stepped by the built-in route; an outline that grazes
+  a floor can keep the engine busy for minutes.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.

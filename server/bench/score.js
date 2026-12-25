@@ -8,7 +8,8 @@
 import { toRun, toFile } from '../src/hints.js'
 import { PARTS, truthOf, truthDistance } from './parts.js'
 import { rng } from './shapes.js'
-import { thickness, gap, extent, diameter, spacing, distanceTo, sampleMesh, meshVolume } from './measure.js'
+import { FIN_HAIR_MM, finsOf } from '../src/fins.js'
+import { thickness, gap, extent, diameter, spacing, distanceTo, sampleMesh, meshVolume, holesThrough } from './measure.js'
 
 const FRAME0 = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0], mmPerUnit: 1 }
 
@@ -54,6 +55,19 @@ export function scoreDims(M, ref, { frame = FRAME0, T = 0.1 } = {}) {
     const error = measured !== null && d.value != null ? measured - d.value : null
     return { name: d.name, kind: d.kind, value: d.value ?? null, measured: measured === null ? null : round(measured), error: error === null ? null : round(error), tol, pass: d.value == null ? null : measured !== null && Math.abs(error) <= tol }
   })
+}
+
+/**
+ * The model's holes against the part's: how many go through each (measure.js holesThrough; wanted from the part's own
+ * `through`, or its true mesh), and how many walls of the model are too thin to be any (src/fins.js) — a skin over a hole
+ * a cut stopped short of opening. No size shows one: the bench flange of 24 Dec had six and every size right.
+ * { through, wanted, skins, pass }: pass null where nothing says how many there should be, or the mesh is open.
+ */
+export function scoreHoles(M, ref, { truthMesh = null } = {}) {
+  const through = holesThrough(M)
+  const wanted = PARTS[ref.synthetic]?.through ?? ref.through ?? (truthMesh ? holesThrough(truthMesh) : null)
+  const skins = finsOf(M, null, { limit: FIN_HAIR_MM })?.filter((f) => f.hair).length ?? null
+  return { through, wanted, skins, pass: skins ? false : through === null || wanted === null ? null : through === wanted }
 }
 
 /**

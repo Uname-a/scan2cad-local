@@ -637,6 +637,25 @@ test('a Stop the page does not hear: the engine is started afresh, and it is sai
   await studio.close()
 })
 
+test('what holds the engine’s page for minutes is begun with the part saved, not again where it is saved already', async () => {
+  const { studio, names } = rig({ limits: { later: () => null } })
+  studio.engine.tools = new Map([...TOOLS, tool('reverse_network_auto', false)])
+  await studio.open('j1')
+  await studio.shape('j1')
+  const lay = () => studio.call('j1', 'reverse_network_auto', { mode: 'organic' })
+  await lay()
+  assert.ok(!names().includes('project_save'), 'as opened, there is nothing to save')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await lay()
+  const all = names()
+  assert.ok(all.indexOf('project_save') > all.indexOf('reverse_feature_add') && all.indexOf('project_save') < all.lastIndexOf('reverse_network_auto'), all.join(' '))
+  await studio.save('j1')
+  const saved = names().filter((n) => n === 'project_save').length
+  await studio.call('j1', 'reverse_network_auto', { mode: 'organic' })
+  assert.equal(names().filter((n) => n === 'project_save').length, saved)
+  await studio.close()
+})
+
 test('the engine stopped with its page frozen: the session ends as it was last saved, without the wait', async () => {
   let ice = false
   const { studio, freed, saves } = rig({ answer: () => (ice ? new Promise(() => {}) : undefined) })

@@ -11,7 +11,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { broughtWords } from './broughtin.js'
-import { FUSION_DIR, fusionSteps, wholePlan } from './cadscript.js'
+import { FUSION_DIR, fusionParameter, fusionSteps, wholePlan } from './cadscript.js'
 import { zipFiles } from './zip.js'
 
 /**
@@ -34,7 +34,7 @@ export function readPlan(dir, name) {
     if (!plan.steps.length) return null
     const built = {
       steps: fusionSteps(plan.steps),
-      parameters: plan.parameters.map((p) => [p.name, p.expression, Number.isFinite(p.value) ? p.value : null]),
+      parameters: plan.parameters.map(fusionParameter),
     }
     // The version: what is built, so a part exported again unchanged, or renamed, is not called changed.
     const rev = crypto.createHash('sha256').update(JSON.stringify(built)).digest('hex').slice(0, 16)

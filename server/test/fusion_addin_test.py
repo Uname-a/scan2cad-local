@@ -310,6 +310,15 @@ class Units(unittest.TestCase):
         self.assertEqual(design.userParameters.given, [('w', 'string', '10 mm'), ('h', 'string', '(w + 1 mm)'), ('k', 'real', 0.4)])
         self.assertEqual([m.split(':')[0] for m in missed], ['parameter in', 'parameter q'])
 
+    def test_an_angle_is_an_angle_and_no_length(self):
+        design = types.SimpleNamespace(userParameters=Params())
+        made, missed = runner.add_parameters(design, [['draft', '2 deg', 2], ['h', '10', 10]])
+        self.assertEqual((made, missed), (['h'], []))
+        self.assertEqual(design.userParameters.given, [('draft', 'string', '2 deg'), ('h', 'string', '10 mm')])
+        there = {'draft': types.SimpleNamespace(unit='deg'), 'h': types.SimpleNamespace(unit='mm')}
+        root = types.SimpleNamespace(parentDesign=types.SimpleNamespace(userParameters=types.SimpleNamespace(itemByName=there.get)))
+        self.assertEqual([runner.turned_by(root, e) for e in ('draft', '-draft', 'h', 'gone', None)], ['draft', '-draft', None, None, None])
+
 
 class Runner(unittest.TestCase):
     def build(self, comp, steps=None):

@@ -117,6 +117,12 @@ export function turnedAxis(cloud, { maxPoints = 40000, side = 0.3, minShare = 0.
   return turned(read.map((s, a) => (s.L.length < 50 ? null : { ...meetingOf(sidesOf({ ...all, normals: evened(all, s.thr) }, a, side), a), over: s.thr })))
 }
 
+/**
+ * What turnedAxis asks where no profile fits well (pipeline.js): a revolve costs seconds there and is kept only where it
+ * fits better, and a share just missed would else decide it, as 3aed2317's 53 % did: its part 2 % then, 48 % turned.
+ */
+export const TURNED_PERHAPS = { minShare: 0.45 }
+
 /** Each step-th point of a cloud, with its normal. */
 function every({ positions: P, normals: N, count }, step) {
   const n = Math.ceil(count / step)
@@ -607,6 +613,20 @@ export function compareScore(json) {
   return { withinT: all > 0 ? Math.round((1000 * hits) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
 }
 
+/** Five times ±T off the scan over a patch is no noise, nor a small edge left sharp: at a round of R a right corner stands 0.41 R out. */
+const MISSED_T = 5
+const CORNER_R = 0.45
+/**
+ * How many places a compare (detail 'score') shows where the part has nothing the scan does, or something it does not: a
+ * notch, a letter, a boss, a hole. The patches the engine calls a feature and that lie deep, within its reach or past it.
+ * sharp: the largest round, R, that an edge of it is known to lack (an edge the kernel would not round is nothing missed).
+ */
+export function missedFeatures(json, T, { sharp = 0 } = {}) {
+  const least = Math.max(MISSED_T * T, CORNER_R * sharp)
+  const all = [...(json?.patches ?? []), ...['inside', 'outside'].flatMap((side) => json?.far?.[side]?.largest ?? [])]
+  return all.filter((p) => p.kind === 'feature' && Math.abs(p.depth) >= least).length
+}
+
 /** The holes drilled across an axis: no wall of a steeper one faces along it. */
 const holesAcross = (holes, axis) => (holes ?? []).filter((h) => h?.radius > 0 && Math.abs(h.dir?.[axis]) < 0.35)
 
@@ -735,6 +755,9 @@ function offSlope(lean, first, [from, to]) {
   return (best + 0.5) / n
 }
 
+/** How far off the part's end a face looking away from it is a floor of its own, mm (axisLevels). */
+const THIN_FLOOR = 0.3
+
 /**
  * The levels of a part along an axis: the heights of its flat faces square
  * to the axis (a step, a boss's top, the floor of a pocket), read from the
@@ -754,7 +777,9 @@ function offSlope(lean, first, [from, to]) {
  * off by more than T) — a tab's underside 0.24 mm below a step, a
  * counterbore's floor 0.14 mm below a face beside it. On a scan, nearby
  * levels are as often one face's scatter, a thread's flanks or a gear's
- * teeth: there they stay one. The ends' margin stays minSlab either way.
+ * teeth: there they stay one. The ends' margin stays minSlab either way,
+ * but for a face the other way round from the end it is near: no scatter of that end's, but the floor of a pocket 0.4 mm
+ * above the part's underside, which is cut right through where it is no level (THIN_FLOOR from the end at least).
  * cloud: { positions, normals, count } in the run's axes. Returns
  * { levels: [lo, …, hi], slabs: [{ lo, hi, mid }] }.
  */
@@ -765,6 +790,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   const minGap = tol > 0 ? Math.min(minSlab, Math.max(tol, 2 * bin)) : minSlab
   if (tol > 0) join = Math.min(join, Math.max(tol, bin))
   const heights = []
+  const ups = []
   const across = holesAcross(holes, axis)
   if (cloud?.count && span > 0) {
     const P = cloud.positions
@@ -773,6 +799,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
       if (Math.abs(N[3 * k + axis]) < facing) continue
       if (across.some((h) => onHoleWall(h, [P[3 * k], P[3 * k + 1], P[3 * k + 2]], [N[3 * k], N[3 * k + 1], N[3 * k + 2]]))) continue
       heights.push(P[3 * k + axis])
+      if (N[3 * k + axis] > 0) ups.push(P[3 * k + axis])
     }
   }
   heights.sort((a, b) => a - b)
@@ -781,7 +808,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   const faces = []
   let run = []
   const flush = () => {
-    if (run.length) faces.push({ at: median(run), n: run.length })
+    if (run.length) faces.push({ at: median(run), n: run.length, from: run[0], to: run[run.length - 1] })
     run = []
   }
   for (const h of heights) {
@@ -792,7 +819,14 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   // Facing points counted over the whole part, the ends' too, for the share.
   let total = 0
   if (cloud?.count) for (let k = 0; k < cloud.count; k++) if (Math.abs(cloud.normals[3 * k + axis]) >= facing) total++
-  let kept = faces.filter((f) => f.at > lo + minSlab && f.at < hi - minSlab && f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
+  // Looking up near the low end, or down near the high one: a thin floor, not the end's own face.
+  const thin = (f) => {
+    const [low, high] = [f.at - lo, hi - f.at]
+    if (Math.min(low, high) < Math.max(THIN_FLOOR, join)) return false
+    const up = ups.reduce((n, h) => n + (h >= f.from && h <= f.to ? 1 : 0), 0)
+    return (low <= minSlab && up > 0.9 * f.n) || (high <= minSlab && up < 0.1 * f.n)
+  }
+  let kept = faces.filter((f) => ((f.at > lo + minSlab && f.at < hi - minSlab) || thin(f)) && f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
   const levels = []
   for (const f of kept) if (levels.every((l) => Math.abs(l.at - f.at) >= minGap)) levels.push(f)
   kept = levels.slice(0, Math.max(0, maxSlabs - 1)).sort((a, b) => a.at - b.at)
@@ -1085,20 +1119,25 @@ export function snapSummary(snaps) {
   return `${snaps.length} face${snaps.length === 1 ? '' : 's'} snapped (${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}), by ${Math.round(most * 1000) / 1000}° at most, moving the outline ${Math.round(moved * 1000) / 1000} mm at most`
 }
 
-/** Under this share of the scan within ±T, the best single profile says the part is beyond the built-in route. */
+/** Under this share of the scan within ±T, the best of the profiles, or of them combined, says the part is beyond the built-in route. */
 export const ROUTE_REACH = 20
+
+/** Combinations tried where the best single profile fits under ROUTE_REACH: each costs a minute or two on a large scan. */
+const COMBOS_POOR = 4
 
 /**
  * The combinations of the route's bodies worth reading against the scan,
  * given the single ones tried ([{ axis, withinT }], best first): each pair
  * of extruded profiles and all three, joined and intersected; the revolve,
- * when it is the best, trimmed by each extruded one. None when the best
- * single profile fits under reach % of the scan: such a part (teeth, ribs,
- * a casting) is beyond the route, and on a large scan each combination
- * costs a minute or two to read.
+ * when it is the best, trimmed by each extruded one. A combination's surface
+ * is made of its bodies' own, so it fits no more of the scan than they do
+ * together: where the best single profile fits under reach % (poor), only
+ * those that could come to reach are given, the few most likely first, and
+ * none of a part of teeth, ribs or cast shapes, whose profiles fit next to
+ * nothing (a gear's best 2.7 %).
  */
 export function profileCombos(tried, { reach = ROUTE_REACH } = {}) {
-  if (!tried.length || tried[0].withinT < reach) return { combos: [], beyond: tried.length > 0 }
+  if (!tried.length) return { combos: [], poor: false }
   const keys = tried.map((t) => t.axis)
   // The mid-section profiles ('x', 'y', 'z'); the levels (AUDIT Q5) have keys of their own: 'z levels'.
   const axes = keys.filter((x) => x.length === 1)
@@ -1109,5 +1148,8 @@ export function profileCombos(tried, { reach = ROUTE_REACH } = {}) {
   // A part's levels along one axis trimmed by the mid-section profile across
   // another: a stacked plate whose edges are chamfered seen from the side.
   for (const l of keys.filter((x) => x.endsWith(' levels'))) for (const x of axes.filter((x) => x !== l[0])) combos.push({ op: 'intersect', axes: [l, x] })
-  return { combos, beyond: false }
+  if (tried[0].withinT >= reach) return { combos, poor: false }
+  const fits = new Map(tried.map((t) => [t.axis, Math.max(0, t.withinT)]))
+  const most = (c) => c.axes.reduce((n, x) => n + fits.get(x), 0)
+  return { combos: combos.filter((c) => most(c) >= reach).sort((p, q) => most(q) - most(p)).slice(0, COMBOS_POOR), poor: true }
 }

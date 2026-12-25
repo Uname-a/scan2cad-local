@@ -23,7 +23,8 @@ function squareStl(file, z) {
 
 test('points taken away move nothing; smoothing moves them within its limit; a scan put in its axes is not moved', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2c-moved-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  // What the page is drawn from may still be on its way to the disk.
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
   for (const d of ['input', 'out']) fs.mkdirSync(path.join(dir, d), { recursive: true })
   writeCloudPly(path.join(dir, 'input', 'block.ply'), rawCloud(box([0, 0, 0], [20, 15, 6]), { spacing: 0.5, seed: 3, noise: 0.03, table: null }))
   await runClean({ dir, name: 'block' }, { log: () => {}, stage: () => {} })

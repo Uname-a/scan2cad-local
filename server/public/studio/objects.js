@@ -133,6 +133,7 @@ function draw() {
   const is = (type, id) => p?.type === type && p.id === id
   const all = (list, yes) => Object.fromEntries(list.map((x) => [x.id, yes]))
   const drawn = s.features.filter((f) => f.kind === 'sketch')
+  const curves = s.features.filter((f) => f.kind === 'curve')
   const elements = s.elements.map((e) => {
     const shown = see.elements && !see.hiddenElements.has(e.id)
     const weak = guessNote(e, s.elements)
@@ -142,6 +143,7 @@ function draw() {
     })
   })
   const sketches = drawn.map((f) => row({ key: `s${f.id}`, name: f.name, icon: 'sketch', shown: see.sketches.has(f.id), tick: (yes) => setShown({ sketch: { [f.id]: yes } }), on: is('sketch', f.id), pick: pickOr('sketch', f), menu: (at) => sketchMenu(f, at) }))
+  const lines = curves.map((f) => row({ key: `s${f.id}`, name: f.name, icon: 'curve', shown: see.sketches.has(f.id), tick: (yes) => setShown({ sketch: { [f.id]: yes } }), on: is('sketch', f.id), pick: pickOr('sketch', f), menu: (at) => sketchMenu(f, at) }))
   const bodies = s.bodies.map((b) =>
     row({
       key: `b${b.id}`, name: b.name, icon: 'body', note: b.solid ? `${volumeNum(b.volume, 0)} ${unitWord('mm³')}` : t('not closed'), shown: see.part && !see.hiddenBodies.has(b.id), on: is('body', b.id), pick: pickOr('body', b), menu: (at) => bodyMenu(b, at),
@@ -165,6 +167,7 @@ function draw() {
     ...(reference ? [reference] : []),
     ...(s.scan?.triangles ? group({ key: 'regions', name: t('Regions'), rows: own.rows, count: own.count, shown: regions.tab || regions.ticked, tick: (yes) => setTicked(yes), none: t(REGION_HINT) }) : []),
     ...group({ key: 'reference', name: t('Reference'), rows: [...elements, ...systems], shown: see.elements && (seen > 0 || (!s.elements.length && systems.length > 0)), some: see.elements && seen > 0 && seen < s.elements.length, tick: (yes) => setShown({ elements: yes, element: all(s.elements, yes) }), none: t('Fit a plane or a cylinder to the scan and it stands here.') }),
+    ...(curves.length ? group({ key: 'curves', name: t('Curves'), rows: lines, shown: curves.some((f) => see.sketches.has(f.id)), some: curves.some((f) => see.sketches.has(f.id)) && !curves.every((f) => see.sketches.has(f.id)), tick: (yes) => setShown({ sketch: all(curves, yes) }), none: '' }) : []),
     ...group({ key: 'sketches', name: t('Sketches'), rows: sketches, shown: lit > 0, some: lit > 0 && lit < drawn.length, tick: (yes) => setShown({ sketch: all(drawn, yes) }), none: t('No sketch yet.') }),
     ...group({ key: 'bodies', name: t('Bodies'), rows: bodies, shown: see.part && there > 0, some: see.part && there > 0 && there < s.bodies.length, tick: (yes) => setShown({ part: yes, body: all(s.bodies, yes) }), none: t('No body yet.') }),
     ...(readings ? group(readings) : []),

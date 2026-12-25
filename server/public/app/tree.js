@@ -86,6 +86,7 @@ const LABEL_WORDS = {
   'depth (both ways)': mark('depth (both ways)'),
   angle: mark('angle'),
   'draft angle': mark('draft angle'),
+  'twist angle': mark('twist angle'),
   thickness: mark('thickness'),
   radius: mark('radius'),
   distance: mark('distance'),

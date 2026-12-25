@@ -527,7 +527,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     }
   }
 
-  /** The sketches drawn: features whole ({ id, frame, sketch }), those in on (ids) in blue. */
+  /** The sketches drawn: features whole ({ id, frame, sketch }), and the curves ({ id, ends }), in the colour a reference has, seen on the scan's own; those in on (ids) in blue. */
   function setSketches(list, on = new Set()) {
     empty(sketchGroup)
     sketchesInto(sketchGroup, list, on)
@@ -535,14 +535,14 @@ export function createStage(el, { cubeHost = null } = {}) {
   }
   function sketchesInto(g, list, on = new Set()) {
     for (const f of list) {
-      if (!f?.frame || !f.sketch?.entities) continue
-      const [o, u, v] = [f.frame.origin, f.frame.basisU, f.frame.basisV].map(V)
-      const ends = []
-      for (const e of f.sketch.entities) {
+      if (!f?.ends && (!f?.frame || !f.sketch?.entities)) continue
+      const [o, u, v] = f.ends ? [] : [f.frame.origin, f.frame.basisU, f.frame.basisV].map(V)
+      const ends = f.ends ? Array.from({ length: f.ends.length / 3 }, (_, i) => V([f.ends[3 * i], f.ends[3 * i + 1], f.ends[3 * i + 2]])) : []
+      for (const e of f.ends ? [] : f.sketch.entities) {
         const pts = piecePoints(e).map(([a, b]) => o.clone().addScaledVector(u, a).addScaledVector(v, b))
         for (let i = 1; i < pts.length; i++) ends.push(pts[i - 1], pts[i])
       }
-      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: on.has(f.id) ? css('--accent') : (f.style?.colour ?? css('--inferred')), opacity: on.has(f.id) ? 1 : (f.style?.see ?? 1), depthTest: false, transparent: true }))
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: on.has(f.id) ? css('--accent') : (f.style?.colour ?? css(f.ends ? '--hint-sym' : '--inferred')), opacity: on.has(f.id) ? 1 : (f.style?.see ?? 1), depthTest: false, transparent: true }))
       l.renderOrder = 3
       l.userData = { sketch: f.id, ends: ends.flatMap((p) => p.toArray()) }
       g.add(l)

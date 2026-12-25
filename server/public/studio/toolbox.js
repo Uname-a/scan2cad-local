@@ -40,6 +40,7 @@ import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, joinSteps, lists, on, refreshShape, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
 import { afterTool } from './another.js'
+import { badlyLed } from './ledwell.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { kindMenu } from './regionbar.js'
@@ -59,6 +60,8 @@ import { focusBy, focused } from '../windows.js'
 import { toolButton } from './ribbonfold.js'
 import { copyForm } from './copyform.js'
 import { refitForm } from './refitform.js'
+import { curveForm } from './curveform.js'
+import { runOf } from './curveline.js'
 import { repeatForm } from './repeatform.js'
 import { howOf } from './repeatmaths.js'
 import { stepBox } from './stepbox.js'
@@ -103,6 +106,7 @@ const OWN = {
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
   'refit-body': { form: refitForm, ok: mark('Keep'), wait: mark('Move it first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  curve: { form: curveForm, ok: mark('Keep'), wait: mark('There is no curve yet'), then: () => refreshShape() },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: () => refreshShape() },
   step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
@@ -179,6 +183,11 @@ export async function editFeature(id) {
   if (row.kind === 'refitBody') {
     const full = await featureFull(id).catch(() => null)
     if (full) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'refitBody', entry: { ...commandOf('refit-body'), ok: mark('OK') } }, { editing: full })
+  }
+  // A curve: its places on the scan, to be dragged.
+  if (row.kind === 'curve') {
+    const full = await featureFull(id).catch(() => null)
+    if (full?.source) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'curve', entry: { ...commandOf('curve'), ok: mark('OK') } }, { editing: full })
   }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)
@@ -677,14 +686,18 @@ async function run(how) {
   if (now.made?.failed) {
     const message = plainly(now.made.failed)
     const path = fieldSpokenOf(message, now.form.value())
-    return complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
+    // Sections out of order come out as "not a closed solid" as well: why, where it can be told.
+    const led = await badlyLed(now.kind, now.form.value(), { featureFull, runOf })
+    if (box !== now) return
+    return complain([{ text: message }, ...led.map((text) => ({ text })), ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
   }
   if (now.entry?.draws) {
     const { made, mark: before } = now
     shut()
     return editSketch(made.id, { before })
   }
-  const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
+  const warnings = [...warningsOf(r.json), ...(await badlyLed(now.kind, now.form.value(), { featureFull, runOf })), ...othersFailed(now, r.json)]
+  if (box !== now) return
   // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
   if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), now.entry?.told?.(r.json), ...warnings].filter(Boolean).join(' '), { warn: warnings.length > 0 })

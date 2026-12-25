@@ -266,7 +266,9 @@ test('surfaces are tried well past the route’s reach: a best profile of 22 % d
   const { ROUTE_REACH } = await import('../src/profile.js')
   assert.deepEqual(surfacesTry(ROUTE_REACH - 0.1), { gain: 0, budgetMs: Infinity })
   // The Revo capture: 22.2 % by its best profile, 83 by its surfaces.
-  for (const fits of [ROUTE_REACH, 22.2, 59.9]) assert.deepEqual(surfacesTry(fits), { gain: 10, budgetMs: 1080000 }, String(fits))
+  assert.deepEqual(surfacesTry(ROUTE_REACH), { gain: 0, budgetMs: 1080000 })
+  assert.ok(Math.abs(surfacesTry(22.2).gain - 2.2) < 1e-9)
+  for (const fits of [40, 48.7, 59.9]) assert.equal(surfacesTry(fits).gain, 20, String(fits))
   assert.equal(surfacesTry(60), null)
 })
 
@@ -396,9 +398,9 @@ test('a whole body that follows the scan loosely is held against the same scan i
   }
   // Close enough: no slabs made at all.
   assert.equal((await run({ whole: 90, slabs: 99 })).got.withinT, 90)
-  // Nor where the whole fits no better than the profiles do; where it does, they are.
-  assert.equal((await run({ whole: 35.8, slabs: 45, against: 39.6 })).got.withinT, 35.8)
-  assert.equal((await run({ whole: 74.7, slabs: 83.4, against: 22.2 })).got.withinT, 83.4)
+  // Nor where the whole is not to be kept over the profiles; where it is, they are.
+  assert.equal((await run({ whole: 59.4, slabs: 70, against: 68.7 })).got.withinT, 59.4)
+  assert.equal((await run({ whole: 74.7, slabs: 83.4, against: 42.2 })).got.withinT, 83.4)
 })
 
 test('cuts only where every chain of the section closes; no axis with one, no slabs', async () => {

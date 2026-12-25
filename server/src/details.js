@@ -239,27 +239,33 @@ export async function cutThreads({ tryCall, body, had = [], log = () => {}, max 
   return made
 }
 
-/** Surfaces are tried beside profiles that fit less of the scan than this, %. */
+/**
+ * Surfaces are tried beside profiles that fit less of the scan than this, %, and kept where they fit up to this many
+ * points more of it. At 10 a part of surfaces, 59.4 % against 48.7, took the place of 72f3b78a's profiles: it covered 9 points
+ * more of the scan at 0.1 mm, lay 5 points less near it at 0.25, and had no sizes left.
+ */
 const SURFACES_BELOW = 60
+const SURFACES_GAIN = 20
 
 /**
  * Whether surfaces over the whole scan are worth trying on a part whose profiles fit this much of it, %: { gain, budgetMs },
  * by how many points they have to fit more of it to be kept, and how long they may take in all; or null. Beyond the
  * route (profile.js ROUTE_REACH) any more will do and each call's own limit is enough. It was tried there alone, and a
  * capture whose surfaces fit 83 % was left at a profile's 22.2 % (CLEANUP.md K80). A part of profiles has sizes to
- * change, and its holes, walls and rounds still to come: there the surfaces have to win by more, and they get the time of
+ * change, and its holes, walls and rounds still to come: there the surfaces have to win by more, the more it fits, so that
+ * no point more or less at an edge decides it (none at 20 %, SURFACES_GAIN from 40), and they get the time of
  * one body (its layouts, then its build) and of the slabs together, 18 min: that capture's take 13 on a loaded machine.
  */
 export function surfacesTry(withinT) {
   if (withinT < ROUTE_REACH) return { gain: 0, budgetMs: Infinity }
-  return withinT < SURFACES_BELOW ? { gain: 10, budgetMs: 2 * SURFACE_LIMIT_S * 1000 + SLAB_TIME_MS } : null
+  return withinT < SURFACES_BELOW ? { gain: Math.min(SURFACES_GAIN, withinT - ROUTE_REACH), budgetMs: 2 * SURFACE_LIMIT_S * 1000 + SLAB_TIME_MS } : null
 }
 
 /**
  * One body over the whole scan that fits less of it than this, %, has the scan tried in slabs beside it, and what fits
  * better kept: slabs were made only where the whole did not close, and of one capture, which closes or not by how it
- * lies, the whole fits 74.7 % and its slabs 81.9 % (CLEANUP.md K80). Not where the whole fits no better than the part's
- * profiles: e529f51d's, 35.8 % against 39.6 %, had 14 minutes of slabs come to nothing.
+ * lies, the whole fits 74.7 % and its slabs 81.9 % (CLEANUP.md K80). Not where the whole is not to be kept over the
+ * part's profiles: e529f51d's, 35.8 % against 39.6 %, had 14 minutes of slabs come to nothing.
  */
 const SLABS_BELOW = 90
 
@@ -271,7 +277,7 @@ const SLABS_BELOW = 90
  * body, feature, withinT, rms, cells } or { closed: false, why }. Each call
  * is given SURFACE_LIMIT_S, and all of them together budgetMs where the part
  * has profiles to fall back on: past it the engine stops the build and the
- * body is taken off, as one refused. against: what the best profile fits, %.
+ * body is taken off, as one refused. against: what it has to fit more than, %.
  */
 export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds = null, log = () => {}, name = 'Surfaces', now = Date.now, budgetMs = Infinity, against = -1 }) {
   const until = now() + budgetMs

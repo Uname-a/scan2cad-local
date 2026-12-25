@@ -1604,8 +1604,8 @@ on the strip or in the stage it belongs to.
   middle elsewhere, so the same levels fitted 22.2 % of the scan and not 0.3, just
   over the 20 % under which surfaces were tried. A run of the built-in route cut
   short before its part is built prepares its scan again now, and comes out as one
-  that was not. Surfaces are tried under 60 % and kept where they win by 10 points; the
-  scan in slabs beside one body over the whole where that fits under 90 %; a part
+  that was not. Surfaces are tried under 60 % and kept where they win by enough, 20 points from 40 % on; the
+  scan in slabs too where one body over the whole wins but fits under 90 %; a part
   that 45 % of its sides say is turned, and not 60, as one more candidate where
   nothing else fits. **Before a merge that can reach the built-in route, the
   cleanup or the engine's pin, run `node bench/captures.mjs`** (from `server/`): it

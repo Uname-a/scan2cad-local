@@ -4172,7 +4172,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // Not for a part an AI model starts from: a skin is no start for it (seedFromRoute).
   const surfaces = seed || (!beyond && (freeform || moulded || gearsMade)) ? null : surfacesTry(beyond ? 0 : options[0].withinT)
   if (surfaces && !signal?.aborted) {
-    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log, budgetMs: surfaces.budgetMs, against: options[0].withinT })
+    const surf = await surfaceBody({ tryCall, scoreOf, T, at: bounds.min.map((v, k) => (v + bounds.max[k]) / 2), bounds, log, budgetMs: surfaces.budgetMs, against: options[0].withinT + surfaces.gain })
     if (surf.body && surf.withinT > options[0].withinT + surfaces.gain) {
       for (const t of tried) {
         if (madeOf.has(t.axis)) await takeOff(madeOf.get(t.axis))
@@ -4194,7 +4194,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       }
       return result.profile
     }
-    if (surf.body && surfaces.gain) log(`The profiles are kept: the surfaces' ${surf.withinT}% is not ${surfaces.gain} points over their ${options[0].withinT}%`)
+    if (surf.body && surfaces.gain) log(`The profiles are kept: the surfaces' ${surf.withinT}% is not ${Math.round(10 * surfaces.gain) / 10} points over their ${options[0].withinT}%`)
     if (surf.body) for (const feature of surf.features ?? [surf.feature]) await tryCall('reverse_feature_remove', { feature, detail: 'none' }, { quiet: true })
     result.surfacesTried = surf.body ? { withinT: surf.withinT, cells: surf.cells, ...(surf.slabs ? { slabs: surf.slabs } : {}) } : { why: surf.why }
   }

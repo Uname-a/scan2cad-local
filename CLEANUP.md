@@ -1625,8 +1625,12 @@ on the strip or in the stage it belongs to.
   were tried and none kept. **"Done when" is still not met and the setting stays off.**
   *Beside "Done when":* on 44a8ac6f it asks the raw arm to meet, within 0.25 mm,
   16 % of a mesh that its scanner's program made up. A part true to the scan
-  cannot. The measure is not changed; whether made-up surface is to count is
-  yours to say.
+  cannot. **Decided by the owner, 25 December: don't count them.** Areas that
+  were never scanned don't count against a capture's score, on 44a8ac6f or any
+  other. The decision alone is recorded here: the measure (`bench/captures.mjs`,
+  the figures in `bench/captures.json`) still counts them, and is to be changed
+  and the captures scored again when K80 is next taken up. Until then "Done when"
+  is not judged anew and the setting stays off.
   **f3759c9c no longer by chance (25 December).** Its 83 % had become 22 %: a run
   whose engine froze went on from its save, and there the engine puts the scan's
   middle elsewhere, so the same levels fitted 22.2 % of the scan and not 0.3, just

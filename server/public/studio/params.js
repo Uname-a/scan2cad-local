@@ -7,6 +7,7 @@ import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { inches, len, saySizes, unitWord } from '../lengths.js'
 import { ask } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { plainly } from './plaintext.js'
 import { on, session } from './session.js'
 import { run } from './shell-act.js'
@@ -109,7 +110,7 @@ function adding() {
 
 function draw() {
   if (!box) return
-  const held = document.activeElement
+  const held = focusBy(box)
   const key = box.contains(held) ? held.dataset.key : null
   const list = session.state?.parameters ?? []
   // One being typed in, while something else brought the state up to date: left as it is until it is done with.

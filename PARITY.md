@@ -1187,10 +1187,27 @@ the last tool again), **W49** (a right-click menu), **W51** (a flat view),
   table in Settings where any tool is given a key, kept with the settings,
   shown in the tooltips and in Help › Keyboard. *Done when:* you turn, pan
   and zoom a part in Studio without thinking about it on the first try.
-- **X43 · app · S · P3 · Panels moved, and a second screen.** Studio's left
+- **X43 · app · S · P3 · Panels moved, and a second screen: built 24 December.** Studio's left
   column, the tool's box and the dock (X29) dragged to either side or off
   into a window of their own (a second screen holds the tree and the dock),
   the arrangement kept (`STUDIO.md` W55 keeps the windows' own places).
+  Built (`studio/arrange.js`): a panel is dragged by its head, the places it
+  can take shown over the window, or sent by the small menu in its head;
+  several on one side stand under one another; *Usual arrangement* at the
+  window's foot, and in the other window's, puts all back in one press. The
+  window of their own (`studio-panels.html`) holds the very same panels, run
+  by Studio's own scripts on its one session, so nothing has to follow
+  anything: menus, questions, Ctrl+K, F1, undo and the rest answer in the
+  window they were asked in, while the other waits. Closed, its panels go
+  home; Studio closed or loaded afresh, it goes or is taken up again. In the
+  desktop app its place is kept beside the windows' of W55, and one whose
+  screen is gone comes on a screen there is. Seen in a browser in both themes
+  and at 1000 px, and in the desktop app from the sources. Not tried: a
+  monitor really unplugged, screens scaled differently, an installed build, a
+  screen reader. Left: a tool opened from the other window leaves the
+  keyboard there until Studio's window is clicked; a browser (not the
+  desktop app) opens the window on its own screen only, to be moved from
+  there, and may hold it back until *Open it* is pressed.
 
 ### Phase 10 · Proof
 

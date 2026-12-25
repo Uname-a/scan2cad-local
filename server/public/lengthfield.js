@@ -13,6 +13,7 @@
 // length with its unit written behind it.
 
 import { MM_PER_INCH, inches, sizes } from './lengths.js'
+import { everyDoc } from './windows.js'
 
 const MARK = '[data-mm]'
 const native = (el, key) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), key)
@@ -136,8 +137,11 @@ export function lengthFields(root) {
 
 /** The page's: those it has, and those drawn later, before they are seen. After the page is in its language. */
 export function watchLengths() {
-  lengthFields(document.body)
-  new MutationObserver((list) => {
+  const seen = new MutationObserver((list) => {
     for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) lengthFields(n)
-  }).observe(document.body, { childList: true, subtree: true })
+  })
+  everyDoc((d) => {
+    lengthFields(d.body)
+    seen.observe(d.body, { childList: true, subtree: true })
+  })
 }

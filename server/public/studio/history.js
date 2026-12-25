@@ -10,6 +10,7 @@
 import { t, tn } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { ask, fail } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { wholeFeatures } from './copyform.js'
 import { familyOf } from './featurecopy.js'
 import { afterMove, dropAfter, grouped, tidied } from './groups.js'
@@ -295,7 +296,8 @@ function foldRow(g) {
 function drawHold() {
   const el = $('#st-hold')
   if (!features().length && !holding()) return el.replaceChildren()
-  const held = document.activeElement?.closest?.('#st-hold') ? document.activeElement.dataset.hold : null
+  const at = focusBy(el)
+  const held = el.contains(at) ? at.dataset.hold : null
   const tick = make('input', { type: 'checkbox', id: 'st-hold-on', 'data-hold': 'on', disabled: session.busy })
   tick.checked = holding()
   tick.onchange = () => holdRebuild(tick.checked)
@@ -310,7 +312,7 @@ function drawHold() {
 
 function draw() {
   drawHold()
-  const at = document.activeElement?.closest?.('#st-history li')?.dataset.id
+  const at = focusBy(list)?.closest?.('#st-history li')?.dataset.id
   const top = list.scrollTop
   const rows = features()
   const shown = tidied(groups, rows.map((f) => f.id))

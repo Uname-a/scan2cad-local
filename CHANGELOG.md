@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Studio's panels where you want them.** Objects and History, the tool's box,
+  and Accuracy and Shape are dragged by their heads to the left or the right,
+  or into a window of their own for a second screen. The small button in each
+  head does the same from a menu. The arrangement is kept; *Usual arrangement*
+  at the window's foot puts everything back.
+
 - **The part's own shape.** *Shape* on Studio's Inspect tab opens a panel down
   the right, beside the accuracy one: how the part bends, stripes and a room
   mirrored in it, how its faces meet at each edge (touching, tangent, bending

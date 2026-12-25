@@ -10,6 +10,7 @@
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { len, lenAsIs, tnu, tu, unitWord } from '../lengths.js'
+import { focusBy } from '../windows.js'
 import { boxOf, cornersAt, oddBox } from './boxmaths.js'
 import { CLOSE_GAPS } from './cutmaths.js'
 import { showHandle } from './handle.js'
@@ -526,7 +527,7 @@ export const wizardForm = (which) => (el, host) => {
     now.laid = { ok: true, json: null, steps: now.steps }
     // At once, not first with OK: Undo may be pressed before that is done.
     joinSteps(now.steps, session.state.steps)
-    for (const [k, v] of Object.entries(got.values)) if (inputs[k] && document.activeElement !== inputs[k]) inputs[k].value = String(r3(v))
+    for (const [k, v] of Object.entries(got.values)) if (inputs[k] && focusBy(inputs[k]) !== inputs[k]) inputs[k].value = String(r3(v))
     if (along) along.value = got.values.along
     op.options[0].textContent = got.values.op === 'cut' ? t('As the scan says: cut') : t('As the scan says: add')
     said.textContent = got.said.filter(Boolean).join(' ')

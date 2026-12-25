@@ -11,6 +11,7 @@ import { mark, t, tn } from '../i18n.js'
 import { areaNum, len, tu } from '../lengths.js'
 import { sightOf } from '../places.js'
 import { fail } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { api } from './api.js'
 import { COLOURS, UPRIGHT_DEG, strongest, usualRadius } from './bodymaths.js'
 import { dockHead, dockPanel, onlyDock } from './dockhead.js'
@@ -306,7 +307,7 @@ function draw() {
   if (!shownNow) return
   for (const b of parts.looks.children) b.setAttribute('aria-pressed', String(b.dataset.shape === look))
   // What is being typed or dragged stays as it is: the rest is said when it is done.
-  const held = parts.box.contains(document.activeElement) ? document.activeElement.id : ''
+  const held = parts.box.contains(focusBy(parts.box)) ? focusBy(parts.box).id : ''
   if (held === 'sh-stripes') return
   parts.here.textContent = ''
   parts.box.replaceChildren()
@@ -314,7 +315,7 @@ function draw() {
   if (told.why) return parts.box.append(say(told.why, 'small'))
   if (look !== 'edges' && look !== 'draft' && look !== 'walls') viewer().setMarks([])
   SAYS[look](parts.box)
-  if (held) document.getElementById(held)?.focus()
+  if (held) parts.box.querySelector(`#${held}`)?.focus()
 }
 
 // ---- what is under the pointer

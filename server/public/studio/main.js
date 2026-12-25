@@ -13,7 +13,9 @@ import { styleOf } from '../navstyles.js'
 import '../toolbarkeys.js'
 import { ask, notify } from '../ui.js'
 import { showWhereIs } from '../whereis.js'
+import { everyDoc, find, findAll, openOver } from '../windows.js'
 import { api, jobId } from './api.js'
+import { initArrange, listsAtRight } from './arrange.js'
 import { askOpened, initAsk } from './ask.js'
 import { commandOf } from './commands.js'
 import { initContext, lastTool, openFor } from './context.js'
@@ -52,7 +54,7 @@ const byHand = () => session.state?.byHand ?? job?.status === 'byhand'
 
 // ---- the page over the window
 
-const COVERED = () => document.querySelectorAll('.st-head, .st-ribbon, .st-work, .st-foot')
+const COVERED = () => findAll('.st-head, .st-ribbon, .st-work, .st-foot, .sp-panels')
 /** Say it over the window: text a sentence, or several; acts [{ label, run, primary? }]; wait: something is under way; see: the window behind shows through. */
 function cover(title, text = '', acts = [], { wait = false, see = false } = {}) {
   $('#st-cover-title').textContent = title
@@ -250,7 +252,7 @@ function initHead(style) {
   $('#st-more').onclick = () =>
     popMenu($('#st-more'), [
       { label: t('Guide'), icon: 'help', run: () => showGuide({ topic: 'studio' }) },
-      { label: t('Keys'), icon: 'info', run: () => $('#st-keys').showModal() },
+      { label: t('Keys'), icon: 'info', run: () => openOver($('#st-keys')) },
       { label: t('Where is it here?'), icon: 'search', run: () => showWhereIs({ go: openFor }) },
       ...(desktop ? [] : [{ label: t('Open the main window'), icon: 'window', run: () => window.open(mainAddress) }]),
     ])
@@ -265,16 +267,16 @@ const DO = {
   // As Ctrl+K, which the sketch editor holds back.
   palette: () => sketching() || !$('#st-cover').hidden || openPalette(),
   guide: guideHere,
-  keys: () => $('#st-keys').showModal(),
+  keys: () => openOver($('#st-keys')),
   keep: () => $('#st-keep').inert || !$('#st-cover').hidden || $('#st-keep').click(),
 }
-window.scan2cadDo = (what) => (document.querySelector('dialog[open]') ? null : void DO[what]?.())
+window.scan2cadDo = (what) => (find('dialog[open]') ? null : void DO[what]?.())
 // Before the sketch editor's keys, which keep every other one to themselves.
-addEventListener('keydown', (e) => {
+everyDoc((d) => d.defaultView.addEventListener('keydown', (e) => {
   if (e.key !== 'F1') return
   e.preventDefault()
-  if (!document.querySelector('dialog[open]')) guideHere()
-}, true)
+  if (!find('dialog[open]')) guideHere()
+}, true))
 
 // ---- the keys
 
@@ -314,7 +316,9 @@ function toolKey(e, free) {
 }
 
 function key(e) {
-  if (e.defaultPrevented || document.querySelector('dialog[open]') || !$('#st-cover').hidden || !session.state) return
+  // The sketch editor keeps the keys of its own window; those of the panels' beside it are no other's either.
+  if (sketching() && e.view !== window) return
+  if (e.defaultPrevented || find('dialog[open]') || !$('#st-cover').hidden || !session.state) return
   if (e.key === 'Tab') clicked = null
   if (e.key === 'Escape') {
     if (picking()) endPick(null)
@@ -350,8 +354,10 @@ function key(e) {
 function initEdges() {
   const work = $('#st-work')
   const side = $('#st-side')
-  dragEdge($('#st-grip'), { key: 'side', across: true, usual: () => 290, size: () => side.offsetWidth, range: () => [220, Math.max(220, Math.min(560, innerWidth - 620))], set: (px) => work.style.setProperty('--st-side', `${px}px`) })
-  dragEdge($('#st-split'), { key: 'top', across: false, usual: () => Math.round(side.clientHeight / 2), size: () => $('#st-pane-objects').offsetHeight, range: () => [90, Math.max(90, side.clientHeight - 120)], set: (px) => side.style.setProperty('--st-top', `${px}px`) })
+  dragEdge($('#st-grip'), { key: 'side', across: true, usual: () => 290, against: listsAtRight, size: () => side.offsetWidth, range: () => [220, Math.max(220, Math.min(560, innerWidth - 620))], set: (px) => work.style.setProperty('--st-side', `${px}px`) })
+  const share = dragEdge($('#st-split'), { key: 'top', across: false, usual: () => Math.round(side.clientHeight / 2), size: () => $('#st-pane-objects').offsetHeight, range: () => [90, Math.max(90, side.clientHeight - 120)], set: (px) => side.style.setProperty('--st-top', `${px}px`) })
+  // Under another panel, or in the other window, the two have another height to share.
+  new ResizeObserver(share).observe(side)
 }
 
 async function main() {
@@ -385,9 +391,12 @@ async function main() {
   initShapePanel()
   initRibbon()
   initEdges()
+  initArrange()
   on('ended', over)
-  document.addEventListener('keydown', key)
-  document.addEventListener('pointerdown', (e) => (clicked = e.target.closest?.('button, a, summary') ?? null), true)
+  everyDoc((d) => {
+    d.addEventListener('keydown', key)
+    d.addEventListener('pointerdown', (e) => (clicked = e.target.closest?.('button, a, summary') ?? null), true)
+  })
   // Another part in the same window: opened afresh. The session left behind is saved by the service.
   addEventListener('hashchange', () => location.reload())
   let ready = false

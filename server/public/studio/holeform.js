@@ -8,6 +8,7 @@
 import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu, unitWord } from '../lengths.js'
+import { focusBy } from '../windows.js'
 import { line, quietly } from './closeform.js'
 import { groupThese } from './history.js'
 import { FITS, FORMS, featuresOf, holesOf, kindsOf, onAxis, screwsFor, sinkVolume, sizesFor, wrongIn } from './holemaths.js'
@@ -140,7 +141,7 @@ export function holeForm(el, host) {
     fitLine.hidden = !spec.screw || spec.form === 'tapped'
     for (const [k, i] of Object.entries(inputs)) {
       lines[k].hidden = k === 'd' ? false : k === 'depth' ? spec.depth === null : spec[k] === undefined
-      if (document.activeElement !== i) i.value = spec[k] === undefined || spec[k] === null ? '' : String(spec[k])
+      if (focusBy(i) !== i) i.value = spec[k] === undefined || spec[k] === null ? '' : String(spec[k])
     }
     through.checked = spec.depth === null
     threadLine.hidden = spec.form !== 'tapped'

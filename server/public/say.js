@@ -3,6 +3,8 @@
 // else than where the keyboard is, once, when it is done. What the page writes
 // down for everyone is marked role="status" where it stands instead.
 
+import { hostNow } from './windows.js'
+
 let el = null
 let timer = 0
 
@@ -15,7 +17,7 @@ export function tell(text) {
     el.setAttribute('role', 'status')
   }
   // Over a dialog the page under it is silent: it is said from inside.
-  const host = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1) ?? document.body
+  const host = hostNow()
   if (el.parentElement !== host) host.append(el)
   el.textContent = ''
   clearTimeout(timer)

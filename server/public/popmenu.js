@@ -4,6 +4,7 @@
 // menus of the views and of the list of parts (viewmenu.js).
 
 import { hasIcon, iconEl } from './icons.js'
+import { usedDoc } from './windows.js'
 
 let closeMenu = () => {}
 
@@ -16,7 +17,10 @@ let closeMenu = () => {}
  */
 export function popMenu(at, items, { label = '', over = null, back: backTo = null, closed = null } = {}) {
   closeMenu()
-  const back = document.activeElement
+  // In the window it was asked for in.
+  const doc = at instanceof Element ? at.ownerDocument : usedDoc()
+  const view = doc.defaultView
+  const back = doc.activeElement
   const box = document.createElement('div')
   box.className = 'menu-list st-pop'
   box.setAttribute('role', 'menu')
@@ -52,13 +56,13 @@ export function popMenu(at, items, { label = '', over = null, back: backTo = nul
   }
   function close() {
     if (!box.isConnected) return
-    const held = box.contains(document.activeElement)
+    const held = box.contains(doc.activeElement)
     box.remove()
-    document.removeEventListener('pointerdown', away, true)
-    document.removeEventListener('wheel', away, true)
-    document.removeEventListener('scroll', scrolled, true)
-    removeEventListener('blur', close)
-    removeEventListener('resize', close)
+    doc.removeEventListener('pointerdown', away, true)
+    doc.removeEventListener('wheel', away, true)
+    doc.removeEventListener('scroll', scrolled, true)
+    view.removeEventListener('blur', close)
+    view.removeEventListener('resize', close)
     const to = backTo?.() ?? back
     if (held && to?.isConnected) to.focus({ preventScroll: true })
     closed?.()
@@ -66,17 +70,17 @@ export function popMenu(at, items, { label = '', over = null, back: backTo = nul
   const away = (e) => box.contains(e.target) || close()
   const scrolled = (e) => box.contains(e.target) || (over && !e.target.contains(over)) || close()
   closeMenu = close
-  document.body.append(box)
+  doc.body.append(box)
   const r = at instanceof Element ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y }
   const [w, h] = [box.offsetWidth, box.offsetHeight]
-  const under = r.bottom + 4 + h <= innerHeight - 8
-  box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`
-  box.style.top = `${under ? r.bottom + 4 : Math.max(8, Math.min(r.top - 4 - h, innerHeight - h - 8))}px`
-  document.addEventListener('pointerdown', away, true)
-  document.addEventListener('wheel', away, { capture: true, passive: true })
-  document.addEventListener('scroll', scrolled, true)
-  addEventListener('blur', close)
-  addEventListener('resize', close)
+  const under = r.bottom + 4 + h <= view.innerHeight - 8
+  box.style.left = `${Math.max(8, Math.min(r.left, view.innerWidth - w - 8))}px`
+  box.style.top = `${under ? r.bottom + 4 : Math.max(8, Math.min(r.top - 4 - h, view.innerHeight - h - 8))}px`
+  doc.addEventListener('pointerdown', away, true)
+  doc.addEventListener('wheel', away, { capture: true, passive: true })
+  doc.addEventListener('scroll', scrolled, true)
+  view.addEventListener('blur', close)
+  view.addEventListener('resize', close)
   const choices = [...box.querySelectorAll('button:not(:disabled)')]
   choices[0]?.focus()
   // Let go of, the menu key asks for the browser's own menu, of what has the focus by then.
@@ -85,7 +89,7 @@ export function popMenu(at, items, { label = '', over = null, back: backTo = nul
     // The page's keys (the view's, Delete) are not for what lies under an open menu.
     e.stopPropagation()
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-    if (step) choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length]?.focus()
+    if (step) choices[(choices.indexOf(doc.activeElement) + step + choices.length) % choices.length]?.focus()
     else if (e.key === 'Home') choices[0]?.focus()
     else if (e.key === 'End') choices.at(-1)?.focus()
     else if (e.key === 'Escape' || e.key === 'Tab') close()

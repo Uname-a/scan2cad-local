@@ -7,6 +7,7 @@ import { openSheet } from './guidebox.js'
 import { t } from './i18n.js'
 import { STUDIO_TOOLS } from './studiotools.js'
 import { THEIRS } from './theirnames.js'
+import { find as inPage } from './windows.js'
 
 function make(tag, props = {}, ...inside) {
   const el = Object.assign(document.createElement(tag), props)
@@ -40,7 +41,7 @@ export function showWhereIs({ typed = '', go = null } = {}) {
     const said = make('p', { className: 'dim small', role: 'status' })
     const draw = () => {
       const list = theirsFor(find.value)
-      table.replaceChildren(...list.map((x) => make('tr', {}, make('th', {}, make('b', { textContent: x.names.join(' · ') }), ' ', make('span', { className: 'dim', textContent: x.whose })), make('td', {}, go && x.command ? make('button', { type: 'button', className: 'small', textContent: placeOf(x), onclick: () => (document.querySelector('#guide-dlg').close(), go(x.command)) }) : placeOf(x)))))
+      table.replaceChildren(...list.map((x) => make('tr', {}, make('th', {}, make('b', { textContent: x.names.join(' · ') }), ' ', make('span', { className: 'dim', textContent: x.whose })), make('td', {}, go && x.command ? make('button', { type: 'button', className: 'small', textContent: placeOf(x), onclick: () => (inPage('#guide-dlg').close(), go(x.command)) }) : placeOf(x)))))
       said.textContent = list.length ? '' : t('No command of theirs is known here by these words.')
     }
     find.oninput = draw

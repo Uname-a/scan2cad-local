@@ -4,6 +4,7 @@
 // own shape (shapepanel.js).
 
 import { t } from '../i18n.js'
+import { dragPanel, standsButton } from './arrange.js'
 import { make, picture } from './shell-ui.js'
 
 const panels = []
@@ -14,10 +15,13 @@ export const onlyDock = (id) => panels.filter((p) => p.id !== id).forEach((p) =>
 /** A panel's head: which it is, the others, and away with it. */
 export function dockHead(id) {
   const mine = panels.find((p) => p.id === id)
-  return make(
+  const head = make(
     'header',
     {},
     make('div', { class: 'seg', role: 'group', 'aria-label': t('Panels') }, ...panels.map((p) => make('button', { text: t(p.label), title: t(p.title), 'aria-pressed': String(p === mine), click: () => p.show(true) }))),
+    standsButton('dock'),
     make('button', { class: 'ghost', 'aria-label': t('Close'), title: t('Close this panel'), click: () => mine.show(false) }, picture('close', 16)),
   )
+  dragPanel(head, 'dock')
+  return head
 }

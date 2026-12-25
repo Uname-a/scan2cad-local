@@ -7,6 +7,7 @@
 // part until "Make the pattern", one step of undo.
 
 import { t, tn } from '../i18n.js'
+import { focused } from '../windows.js'
 import { line, quietly } from './closeform.js'
 import { alongList, askedFeatures, call, wholeFeatures } from './copyform.js'
 import { familyOf } from './featurecopy.js'
@@ -121,7 +122,7 @@ export function repeatForm(el, host) {
       return { ends, colour: colour[state(c)] }
     }))
     viewer()?.setMarks(!seen || copies.length > 60 ? [] : at.filter(({ c }) => c.k).map(({ c, m }) => ({ at: m.at(seen.middle), text: String(c.k + 1), colour: colour[state(c)] })))
-    const held = document.activeElement?.dataset?.copy
+    const held = focused()?.dataset?.copy
     numbers.replaceChildren(...copies.slice(0, 200).map((c) => {
       const f = fits.get(c.k)
       const share = f ? t('{share} % of it is within the tolerance of the scan', { share: Math.round(100 * f.within) }) : ''

@@ -11,6 +11,7 @@ import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { fail } from '../ui.js'
+import { focusBy } from '../windows.js'
 import { barsEl, drawBars } from './bars.js'
 import { severalOf } from './context.js'
 import { dockHead, dockPanel, onlyDock } from './dockhead.js'
@@ -203,7 +204,7 @@ function draw() {
     s.style.left = `${100 * at}%`
     return s
   }))
-  for (const [el, v] of [[parts.T, T], [parts.R, R]]) if (document.activeElement !== el) el.value = String(+v.toFixed(3))
+  for (const [el, v] of [[parts.T, T], [parts.R, R]]) if (focusBy(el) !== el) el.value = String(+v.toFixed(3))
   const other = session.T && Math.abs(T - session.T) > 1e-9
   parts.back.hidden = !other
   parts.back.textContent = other ? tu('The part’s own: ±{T} mm', { T: len(session.T) }) : ''

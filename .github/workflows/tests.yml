@@ -45,7 +45,7 @@ jobs:
       # The installers workflow installs these with this npm: a list it refuses is found here, not at a release.
       - name: The desktop shell's package list is whole
         shell: bash
-        run: npm --prefix desktop ci --dry-run --no-audit --no-fund
+        run: cd desktop && npm ci --dry-run --no-audit --no-fund && npm sbom --package-lock-only --sbom-format cyclonedx > /dev/null
   # The same tests with Banana Scan built (AUDIT R15): engine/ checked out at the
   # commit engine.json pins and built as scripts/setup.sh does, so the engine
   # smoke test (server/test/engine.test.js) runs instead of being skipped — the

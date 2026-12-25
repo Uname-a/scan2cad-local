@@ -4,7 +4,7 @@
 // already has left alone; the holes kept only where the part fits better.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closedRound, fitCircle, hasBore, scanHoles, drillScanHoles } from '../src/scanholes.js'
+import { closedRound, fitCircle, hasBore, scanHoles, drillScanHoles, fitWithHoles } from '../src/scanholes.js'
 
 const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
 
@@ -157,6 +157,19 @@ test('holes that leave the part further from the scan are taken off again', asyn
   // No holes in the scan: nothing asked of the engine.
   const none = fakeEngine({ after: 0 })
   assert.equal(await drillScanHoles({ cloud: cloudOf([[0, 0, 0, 0, 0, 1]]), body: 'B', T: 0.1, withinT: 50, tryCall: none.tryCall }), null)
+  assert.equal(none.calls.length, 0)
+})
+
+test('what a body fits with its holes drilled, the part left as it was', async () => {
+  const e = fakeEngine({ after: 99 })
+  const holes = scanHoles(partCloud())
+  const tryCall = async (tool, args) => (tool.startsWith('history_') ? (e.calls.push([tool, args]), { json: { checkpoint: 7 } }) : e.tryCall(tool, args))
+  assert.equal(await fitWithHoles({ holes, body: 'B', T: 0.1, withinT: 85, tryCall }), 99)
+  assert.deepEqual([e.calls[0][0], e.calls.at(-1)], ['history_checkpoint', ['history_restore', { checkpoint: 7 }]])
+  const worse = fakeEngine({ after: 80 })
+  assert.equal(await fitWithHoles({ holes, body: 'B', T: 0.1, withinT: 85, tryCall: async (t, a) => (t.startsWith('history_') ? { json: { checkpoint: 7 } } : worse.tryCall(t, a)) }), 85)
+  const none = fakeEngine({ after: 99 })
+  assert.equal(await fitWithHoles({ holes: [], body: 'B', T: 0.1, withinT: 85, tryCall: none.tryCall }), 85)
   assert.equal(none.calls.length, 0)
 })
 

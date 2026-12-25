@@ -397,3 +397,15 @@ export async function drillScanHoles({ cloud, holes: found = null, body, T, with
   // Each hole's place among those read, its feature and its elements: for a pattern of them to stand in their place (details.js drilledPatternItems).
   return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4), index: holes.indexOf(m.hole), feature: `Hole ${m.n}`, elements: m.elements })) }
 }
+
+/**
+ * What a body fits with the scan's holes drilled in it, undone again: a part full of them fits poorly without, however well
+ * the rest of it does. Its fit as it is where they are none, or do it no good.
+ */
+export async function fitWithHoles({ holes, body, T, withinT, tryCall }) {
+  const mark = holes?.length ? (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint : null
+  if (!mark) return withinT
+  const drilled = await drillScanHoles({ holes, body, T, withinT, tryCall })
+  await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+  return Math.max(withinT, drilled?.withinT ?? -1)
+}

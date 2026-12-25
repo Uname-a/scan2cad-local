@@ -36,6 +36,24 @@ const median = (xs) => {
 /** Fitting this much of the scan, %, no profile is tried beside it; under it, it is weighed against the best of them; under this much it is none. */
 export const LEANING_FITS = 97
 export const LEANING_LEAST = 60
+/** Points it must fit better by than a moulded shell or a revolve, to be kept over that. */
+const OVER = 5
+export const fitsOver = (leaning, other) => leaning >= other + OVER
+/** Whether a part that reads as turned is one: its revolve fits so much of the scan, %. A moulded disc with a boss off its middle reads so too. */
+const TURNED_FITS = 90
+export const isTurned = (tried) => tried.some((t) => t.axis === 'turned' && t.withinT >= TURNED_FITS)
+/**
+ * The time all of it may take, ms, and one outline's fit, s. A part it was made for is built in ten to forty seconds; one
+ * of hundreds of pieces is not, and is let go: past its time before its body stands it is taken off again, and past it
+ * after, its edges yet sharp are left to the route's own rounds.
+ */
+export const BUDGET_MS = 120_000
+const FIT_S = 30
+/** The clock of one making: over() once its time is up. */
+export const clockOf = (budgetMs = BUDGET_MS, now = () => performance.now()) => {
+  const until = now() + budgetMs
+  return { over: () => now() > until }
+}
 /** The walls that lean are this share of the area of all those along the pull, on so many patches at least. */
 const LEANING_SHARE = 0.5
 const LEANING_PATCHES = 3
@@ -52,8 +70,13 @@ const SAME_MM = 0.12
 const SAME_DEG = 0.5
 /** A wall leans as its outline's others do within this, degrees, or as the scatter of its reading allows: one draft, as it was drawn. */
 const ALIKE_DEG = 0.4
-/** A flat wall this large, mm², says its own lean, and a round one that goes further round than a corner does (half its angle); any other takes the others'. */
+/** Two outlines' drafts within this of one another, degrees, are one: drawn at 2°, one reads 2° and the next 2.1°. */
+const ONE_DRAFT = 0.15
+/** A lean read no surer than this, degrees, says nothing of where an outline goes on. */
+const UNSURE_DEG = 0.3
+/** A flat wall this large, mm², says its own lean, or a smaller one read this surely, degrees (a part of a few millimetres has no larger), and a round one that goes further round than a corner does (half its angle); any other takes the others'. */
 const OWN_AREA = 20
+const OWN_DEG = 0.1
 const QUARTER = 0.3 * Math.PI
 /** Walls meeting at less than some 30° (a sine) are a corner's facets; an outline of more pieces than this is fitted once. */
 const BENDS = 0.5
@@ -64,6 +87,9 @@ const OTHER_CUTS = [0.25, 0.75]
 const ROUND_MM = 0.15
 /** A hollow is cut from this far past its mouth, mm. */
 const PAST_MOUTH = 1
+/** A ledge at a hollow's end is looked for this far in from its outline, mm, and is one along more than this share of it. */
+const LEDGE_MM = 0.5
+const LEDGE_SHARE = 0.05
 /** Less than this past a cover's roof, mm, is its scatter or its dome, nothing standing on it. */
 const STANDS = 0.5
 
@@ -120,6 +146,26 @@ function off(p, poly) {
   return { d: inside ? -d : d, edge }
 }
 const outside = (p, poly) => off(p, poly).d
+
+/**
+ * Whether there is material past the end of a hollow: closed there, it is no mouth to be cut out past. Asked just inside its
+ * own outline all round, not at its middle: under a wide pocket a narrower one goes on, and the ledge round it is solid.
+ * What stands in its mouth closes it too: cut out past it, the foot of that would go with it.
+ * outlines: the next slab's.
+ */
+export function closedBy(hollow, outlines) {
+  const ps = hollow.points
+  if (outlines.some((o) => o.depth % 2 === 0 && outside(o.points[0], ps) < 0)) return true
+  const turn = twice(ps) > 0 ? 1 : -1
+  const at = thinned(ps.map((p, k) => [p, ps[(k + 1) % ps.length]]), 80).flatMap(([a, b]) => {
+    const [ex, ey] = [b[0] - a[0], b[1] - a[1]]
+    const len = Math.hypot(ex, ey)
+    const p = [(a[0] + b[0]) / 2 - (ey / (len || 1)) * turn * LEDGE_MM, (a[1] + b[1]) / 2 + (ex / (len || 1)) * turn * LEDGE_MM]
+    return len > 0 && outside(p, ps) < 0 ? [p] : []
+  })
+  if (!at.length) return outlines.filter((o) => outside(hollow.middle, o.points) < 0).length % 2 === 1
+  return at.filter((p) => outlines.filter((o) => outside(p, o.points) < 0).length % 2 === 1).length > LEDGE_SHARE * at.length
+}
 
 /** At most so many of a chain's points, evenly. */
 const thinned = (points, most = 120) => (points.length <= most ? points : Array.from({ length: most }, (_, k) => points[Math.floor((k * points.length) / most)]))
@@ -238,7 +284,8 @@ export function outlineLeans(cloud, axis, outlines) {
  * other as far off it as the lean puts them.
  */
 export function goesOn(a, b, dz, deg) {
-  if (a.depth !== b.depth) return false
+  // Solid goes on as solid, a hollow as a hollow: a boss taller than the pocket it stands in is one boss.
+  if (a.depth % 2 !== b.depth % 2) return false
   const by = -dz * tan(deg)
   const at = thinned(b.points).map((p) => outside(p, a.points) - by)
   const within = SAME_MM + Math.abs(dz) * tan(SAME_DEG)
@@ -247,29 +294,41 @@ export function goesOn(a, b, dz, deg) {
 
 /**
  * The outlines of a part's slabs followed up it: slabs [{ lo, hi, cut, band, outlines }], lowest first; leanAt(outline):
- * its walls' lean. Returns [{ depth, lo, hi, cut, slab, outline }], each cut where its walls run straight the furthest.
+ * its walls' lean, null where its slab is too thin to say: then as they leaned below. Returns [{ depth, lo, hi, cut, slab, outline }], each cut where its walls run straight the furthest; depth: the deepest it lies in
+ * any of its slabs, what lies in it deeper yet, so that built in that order nothing is cut or filled again.
  */
 export function followed(slabs, leanAt = () => 0) {
   const out = []
   let open = []
   for (const [k, s] of slabs.entries()) {
     const now = []
-    for (const o of s.outlines) {
-      const had = open.find((c) => !now.includes(c) && goesOn(c.last, o, s.cut - c.lastCut, leanAt(o, s)))
+    // The widest first: what lies round an outline is known before it.
+    for (const o of [...s.outlines].sort((a, b) => b.area - a.area)) {
+      const own = leanAt(o, s)
+      const had = open.find((c) => !now.includes(c) && goesOn(c.last, o, s.cut - c.lastCut, own ?? c.lean ?? 0))
       const long = s.band[1] - s.band[0]
       if (had) {
-        Object.assign(had, { hi: s.hi, last: o, lastCut: s.cut })
+        Object.assign(had, { hi: s.hi, last: o, lastCut: s.cut, lean: own ?? had.lean })
         if (long > had.long) Object.assign(had, { long, cut: s.cut, band: s.band, slab: k, outline: o })
         now.push(had)
       } else {
-        const c = { depth: o.depth, lo: s.lo, hi: s.hi, cut: s.cut, band: s.band, slab: k, outline: o, long, last: o, lastCut: s.cut }
+        const c = { depth: o.depth, lo: s.lo, hi: s.hi, cut: s.cut, band: s.band, slab: k, outline: o, long, last: o, lastCut: s.cut, lean: own, within: [] }
         out.push(c)
         now.push(c)
       }
     }
+    for (const c of now) c.within.push(...now.filter((w) => w.last.depth === c.last.depth - 1 && outside(c.last.points[0], w.last.points) < 0))
     open = now
   }
-  return out.map(({ long, last, lastCut, ...c }) => c)
+  // Each as deep as what lies round it anywhere, and one more.
+  for (let again = true, k = 0; again && k <= out.length; k++) {
+    again = false
+    for (const c of out) {
+      const depth = Math.max(c.depth, ...c.within.map((w) => w.depth + 1))
+      if (depth > c.depth) [c.depth, again] = [depth, true]
+    }
+  }
+  return out.map(({ long, last, lastCut, lean, within, ...c }) => c)
 }
 
 /**
@@ -317,7 +376,7 @@ export function wallsOf(faces, i, height) {
  * deg }] }, upright walls left out, or null where none leans.
  */
 export function leansOf(walls, leans) {
-  const read = walls.map(({ face }, k) => ({ face, own: (face.kind === 'plane' ? face.area >= OWN_AREA : walls[k].wall.round.half > QUARTER) && Math.abs(leans?.[k]?.deg) <= MAX_DEG ? leans[k] : null }))
+  const read = walls.map(({ face }, k) => ({ face, own: (face.kind === 'plane' ? face.area >= OWN_AREA || leans?.[k]?.sigmaDeg <= OWN_DEG : walls[k].wall.round.half > QUARTER) && Math.abs(leans?.[k]?.deg) <= MAX_DEG ? leans[k] : null }))
   const said = read.filter((w) => w.own)
   if (!said.length) return null
   // The lean of the most of the walls, by their area: of those within the reach of one another, not a mean over all.
@@ -340,10 +399,10 @@ const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
 /**
  * The outlines of the scan between two levels along axis i: each slab between the part's flat faces there cut where its
  * walls run straight, its outlines followed from slab to slab (followed). holes: the scan's round holes, drilled after
- * and so left out. Returns [{ depth, lo, hi, cut, band, cuts (drawOutline's), round (circleOf's), middle, area, slabs }] or
+ * and so left out. clock: clockOf's. Returns [{ depth, lo, hi, cut, band, cuts (drawOutline's), round (circleOf's), middle, area, slabs }] or
  * null with nothing closed.
  */
-async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
+async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, clock }) {
   const { slabs } = await scan.axisLevels(i, lo, hi, { holes })
   const [m, n] = [0, 1, 2].filter((q) => q !== i)
   const cutAt = async (at, called) => {
@@ -357,6 +416,7 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   for (const [k, s] of (slabs.length ? slabs : [{ lo, hi }]).entries()) {
     const band = straightBand((await scan.leanBins(i, s.lo, s.hi, { bins: BINS }))?.counts, s.lo, s.hi)
     const cut = r3((band[0] + band[1]) / 2)
+    if (clock.over()) return null
     const got = await cutAt(cut, `${name} ${k + 1}`)
     if (!got) return null
     const drilled = (o) => o.depth % 2 === 1 && holes.some((h) => Math.abs(h.dir?.[i] ?? 0) > 0.99 && Math.hypot(o.middle[0] - h.start[m], o.middle[1] - h.start[n]) < 0.3 && Math.abs(Math.sqrt(o.area / Math.PI) - h.radius) < 0.3)
@@ -364,7 +424,8 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   }
   const flat = cuts.flatMap((s) => s.outlines.map((o) => ({ o, s })))
   const leans = await scan.outlineLeans(i, flat.map(({ o, s }) => ({ points: thinned(o.points, 400), cut: s.cut, lo: s.band[0], hi: s.band[1], hollow: o.depth % 2 === 1 })))
-  const out = followed(cuts, (o) => leans[flat.findIndex((x) => x.o === o)]?.deg ?? 0)
+  const said = (o) => leans[flat.findIndex((x) => x.o === o)]
+  const out = followed(cuts, (o) => (said(o)?.sigmaDeg > UNSURE_DEG ? null : (said(o)?.deg ?? null)))
   // The same outline cut a little higher or lower in its straight band, each such cut made once.
   const others = new Map()
   const again = async (c, share) => {
@@ -377,7 +438,8 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   }
   if (!out.length) return null
   return out.map((c) => {
-    const { outline, slab, ...rest } = c
+    const { slab, ...rest } = c
+    const { outline } = c
     const first = { section: cuts[slab].section, chains: [outline.index] }
     return { ...rest, cuts: [async () => first, ...OTHER_CUTS.map((share) => () => again(c, share))], round: circleOf(outline.points, ROUND_MM), middle: outline.middle, area: outline.area, slabs: cuts }
   })
@@ -402,18 +464,21 @@ export function piecesLeft(listed) {
  * fewest pieces is kept. cuts: [async () => ({ section, chains }) or null]. Returns the sketch as listed, its corners
  * still as fitted, or null.
  */
-export async function drawOutline({ tryCall, fitProfile, sketch, cuts }) {
+export async function drawOutline({ tryCall, fitProfile, sketch, cuts, clock = clockOf() }) {
   let best = null
   for (const [k, cut] of cuts.entries()) {
     const c = await cut()
-    const listed = c && (await fitProfile(sketch, c.section, { chains: c.chains, quiet: true }))
-    if (!listed) continue
+    const listed = c && (await fitProfile(sketch, c.section, { chains: c.chains, quiet: true, limitS: FIT_S }))
+    if (!listed) {
+      if (clock.over()) return null
+      continue
+    }
     const { count, tidy } = piecesLeft(listed)
     if (!best || count < best.count) best = { c, count, k }
-    if (tidy || count > INTRICATE || (k === cuts.length - 1 && best.k === k)) return listed
+    if (tidy || count > INTRICATE || clock.over() || (k === cuts.length - 1 && best.k === k)) return listed
     await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
   }
-  return best && fitProfile(sketch, best.c.section, { chains: best.c.chains, quiet: true })
+  return best && fitProfile(sketch, best.c.section, { chains: best.c.chains, quiet: true, limitS: FIT_S })
 }
 
 /** The circle through an outline's points where it is one, by least squares: { center, r }, or null. within: the most its points may lie off it, mm. */
@@ -458,8 +523,8 @@ function names(outlines, roof) {
  * onto: the body these stand on, joined to it (a cover's, moulded.js). Returns { features, items: [{ name, sketch,
  * feature, lo, hi, o, sg, hollow, past, drafts: [{ feature, deg: [] }] }], sharpened } or null with nothing left behind.
  */
-export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitProfile, body, onto = null }) {
-  const outlines = await readOutlines({ tryCall, scan, i, lo, hi, holes, name: `Outline ${body}` })
+export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitProfile, body, onto = null, clock = clockOf() }) {
+  const outlines = await readOutlines({ tryCall, scan, i, lo, hi, holes, name: `Outline ${body}`, clock })
   if (!outlines || outlines.length > MOST || !outlines.some((o) => o.depth === 0)) return null
   const made = []
   const undo = async () => {
@@ -482,15 +547,15 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
   const called = names(outlines, Boolean(onto))
   const items = []
   let sharpened = 0
-  // Whether there is material past a hollow's end: closed there, it is no mouth.
   const solidAt = (o, h, way) => {
     const next = o.slabs.find((s) => (way > 0 ? Math.abs(s.lo - h) < 1e-6 : Math.abs(s.hi - h) < 1e-6))
-    return next ? next.outlines.filter((x) => outside(o.middle, x.points) < 0).length % 2 === 1 : false
+    return Boolean(next) && closedBy(o.outline, next.outlines)
   }
   for (const [k, o] of outlines.entries()) {
+    if (clock.over()) return undo()
     // The base is the part: it has the body's own name.
     const [sketch, name] = [`Sketch ${called[k]}`, called[k] === 'base' ? body : `${called[k][0].toUpperCase()}${called[k].slice(1)}`]
-    const listed = o.round ? await drawRound(o, sketch) : await drawOutline({ tryCall, fitProfile, sketch, cuts: o.cuts })
+    const listed = o.round ? await drawRound(o, sketch) : await drawOutline({ tryCall, fitProfile, sketch, cuts: o.cuts, clock })
     if (!listed) return undo()
     made.push(sketch)
     if (!listed.regions?.length || !listed.frame) return undo()
@@ -508,6 +573,8 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     const lean = leansOf(walls, await scan.wallLeans(i, walls.map((w) => w.wall), { lo: o.band[0] + inset, hi: o.band[1] - inset, cut: at, hollow }))
     const drafts = []
     if (lean) {
+      const had = items.flatMap((x) => x.drafts.flatMap((d) => d.deg.map(Math.abs)))
+      for (const g of lean.groups) g.deg = Math.sign(g.deg) * (had.find((d) => Math.abs(d - Math.abs(g.deg)) < ONE_DRAFT) ?? Math.abs(g.deg))
       const feature = `Draft ${called[k]}`
       if (!(await add({ ...draftFeature({ body: name, i, at, turn: 1, groups: lean.groups }), name: feature }))) return undo()
       drafts.push({ feature, deg: lean.groups.map((g) => g.deg) })
@@ -530,14 +597,17 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
  * The solid part whole: its outlines built so, its edges then rounded as the scan shows them, the larger rounds first (a
  * small one along the top runs over the corners rounded before it). Returns buildOutlines' with { rounds, words } or null.
  */
-export async function buildLeaning({ tryCall, scan, ends, holes = [], fitProfile, body, taken = new Set(), log = () => {} }) {
+export async function buildLeaning({ tryCall, scan, ends, holes = [], fitProfile, body, taken = new Set(), clock = clockOf(), log = () => {} }) {
   const read = async (pull) => (await tryCall('scan_draft', { pull, patches: 50, minArea: 5 }, { quiet: true }))?.json?.patches
   const pull = await pullOf(read)
   if (!pull) return null
   const { i } = pull
-  const made = await buildOutlines({ tryCall, scan, i, lo: ends[i].lo, hi: ends[i].hi, holes, fitProfile, body })
-  if (!made) return null
-  const rounds = await roundEdges({ tryCall, body: made.body, i, taken, log })
+  const made = await buildOutlines({ tryCall, scan, i, lo: ends[i].lo, hi: ends[i].hi, holes, fitProfile, body, clock })
+  if (!made) {
+    if (clock.over()) log('Moulded solid: not built in its time, left to the profiles')
+    return null
+  }
+  const rounds = await roundEdges({ tryCall, body: made.body, i, taken, clock, log })
   const all = { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds }
   return { ...all, words: leaningWords(all) }
 }
@@ -546,11 +616,12 @@ export async function buildLeaning({ tryCall, scan, ends, holes = [], fitProfile
  * A body's edges rounded as the scan shows them, the largest radius first. A radius the kernel will not build on all its
  * edges at once is built level by level along the pull: one edge it cannot close costs no other level its round.
  */
-async function roundEdges({ tryCall, body, i, taken, skip, log = () => {} }) {
+async function roundEdges({ tryCall, body, i, taken, skip, clock, log = () => {} }) {
   const found = await readRounds({ tryCall, body, ...(skip ? { skip } : {}) })
   const edges = [...found.one].sort((a, b) => b.radius - a.radius)
   const rounds = await buildRounds({ tryCall, body, running: found.running, one: [], taken, log })
   for (const radius of [...new Set(edges.map((e) => e.radius))]) {
+    if (clock.over()) break
     const of = edges.filter((e) => e.radius === radius)
     const at = (e) => Math.round(e.mid[i] * 2) / 2
     const levels = [...new Set(of.map(at))]
@@ -560,7 +631,7 @@ async function roundEdges({ tryCall, body, i, taken, skip, log = () => {} }) {
     if (whole.length || levels.length < 2) {
       said.forEach((m) => log(m))
       rounds.push(...whole)
-    } else for (const l of levels) rounds.push(...(await buildRounds({ tryCall, body, running: [], one: of.filter((e) => at(e) === l), taken, log })))
+    } else for (const l of levels) if (!clock.over()) rounds.push(...(await buildRounds({ tryCall, body, running: [], one: of.filter((e) => at(e) === l), taken, log })))
   }
   return rounds
 }
@@ -571,15 +642,15 @@ async function roundEdges({ tryCall, body, i, taken, skip, log = () => {} }) {
  * roofAt, endAt: the two levels along axis i; score(): the part's % within ±T; withinT: as it fits without. Returns
  * buildOutlines' with { rounds, withinT } or null with everything as it was.
  */
-export async function standOnRoof({ tryCall, scan, i, roofAt, endAt, holes = [], fitProfile, body, taken = new Set(), score, withinT, log = () => {} }) {
+export async function standOnRoof({ tryCall, scan, i, roofAt, endAt, holes = [], fitProfile, body, taken = new Set(), score, withinT, clock = clockOf(), log = () => {} }) {
   const [lo, hi] = [roofAt, endAt].sort((a, b) => a - b)
   if (hi - lo < STANDS) return null
   const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
   if (!mark) return null
-  const made = await buildOutlines({ tryCall, scan, i, lo, hi, holes, fitProfile, body, onto: body })
+  const made = await buildOutlines({ tryCall, scan, i, lo, hi, holes, fitProfile, body, onto: body, clock })
   if (!made) return null
   const past = (p) => (p[i] - roofAt) * Math.sign(endAt - roofAt) > -0.05
-  const rounds = await roundEdges({ tryCall, body, i, taken, skip: (p) => !past(p), log })
+  const rounds = await roundEdges({ tryCall, body, i, taken, skip: (p) => !past(p), clock, log })
   const now = await score()
   if (now > withinT) return { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds, withinT: now }
   await tryCall('history_restore', { checkpoint: mark }, { quiet: true })

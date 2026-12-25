@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLeaning, buildOutlines, circleOf, drawOutline, followed, goesOn, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, piecesLeft, pullOf, standOnRoof, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
+import { buildLeaning, buildOutlines, circleOf, clockOf, closedBy, drawOutline, fitsOver, followed, goesOn, isTurned, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, piecesLeft, pullOf, standOnRoof, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
 
 const square = (h, [u, v] = [0, 0]) => {
   const out = []
@@ -49,6 +49,37 @@ const slabs = () => [
 test('each outline followed over its whole height and cut where it runs straight the furthest', () => {
   const f = followed(slabs(), () => 2)
   assert.deepEqual(f.map((c) => [c.depth, c.lo, c.hi, c.cut, c.slab]), [[0, 0, 14, 10, 1], [1, 6, 14, 10, 1], [0, 14, 22, 18, 2]])
+})
+
+test('a slab too thin to say how its walls lean goes on as the one below it leaned', () => {
+  const [low] = slabs()
+  const over = (cut, h) => ({ lo: cut - 0.4, hi: cut + 0.4, cut, band: [cut - 0.2, cut + 0.2], outlines: outlinesOf([{ index: 0, closed: true, points: square(h) }]) })
+  const up = [{ ...low, hi: 14 }, over(14.4, 20 - lean(3, 11.4))]
+  assert.equal(followed(up, (o) => (o === up[0].outlines[0] ? 3 : null)).length, 1)
+  assert.equal(followed(up, () => null).length, 2, 'where nothing says so it is another outline')
+})
+
+test('a boss taller than the pocket it stands in is one boss, joined after the pocket is cut, its bore after that', () => {
+  const slab = (lo, hi, ...hs) => ({ lo, hi, cut: (lo + hi) / 2, band: [lo + 1, hi - 1], outlines: outlinesOf(hs.map((h, index) => ({ index, closed: true, points: square(h) }))) })
+  // The bore is blind: in the slab over the rim alone, where the boss stands on its own.
+  const f = followed([slab(0, 6, 30), slab(6, 12, 30, 20, 8), slab(12, 24, 8, 3)])
+  assert.deepEqual(f.map((c) => [c.depth, c.lo, c.hi]), [[0, 0, 12], [1, 6, 12], [2, 6, 24], [3, 12, 24]])
+})
+
+test('a hollow is cut out past its end only where that is open: not over the ledge round a narrower one', () => {
+  const of = (...hs) => outlinesOf(hs.map(([h, at], index) => ({ index, closed: true, points: square(h, at) })))
+  const [wide, narrow] = [of([20], [12])[1], of([20], [6])[1]]
+  assert.equal(closedBy(wide, of([20], [6])), true, 'the ledge under a wide pocket')
+  assert.equal(closedBy(narrow, of([20], [12])), false, 'into the wide one over it')
+  assert.equal(closedBy(wide, of([20])), true, 'its floor')
+  assert.equal(closedBy(wide, of([5])), true, 'its mouth, a boss standing in the middle of it whose foot would go too')
+  assert.equal(closedBy(wide, of([40])), true)
+  assert.equal(closedBy(wide, []), false)
+})
+
+test('a moulded shell gives way only to a solid that fits clearly better, and a part is turned where its revolve fits', () => {
+  assert.deepEqual([[], [{ axis: 'turned', withinT: 80.5 }], [{ axis: 'x', withinT: 95 }, { axis: 'turned', withinT: 94 }]].map(isTurned), [false, false, true])
+  assert.deepEqual([[96, 60], [96, 91], [94, 91], [80, 90]].map(([l, s]) => fitsOver(l, s)), [true, true, false, false])
 })
 
 test('the pull: the axis most of whose walls lean, none where they stand upright', async () => {
@@ -120,6 +151,10 @@ test('the walls’ lean: one number for those alike, another for those that are 
   assert.deepEqual(two.groups.map((g) => [g.deg, g.faces.map((f) => f.index)]), [[2, [0, 1]], [5, [2]]], 'the upright one is left upright')
   assert.equal(leansOf(wallsOf(sides, 2, 10), say(0.05, 0.05, 0.05, 0.05)), null)
   assert.equal(leansOf(wallsOf(sides, 2, 10), [null, null, null, null]), null)
+  // A small part's walls, all under what a wall takes to say its own: they say it where the scan is sure of it.
+  const small = wallsOf(sides.map((f) => ({ ...f, area: 12 })), 2, 10)
+  assert.deepEqual(leansOf(small, say(2, 2.02, 1.98, 2).map((l) => ({ ...l, sigmaDeg: 0.05 }))).groups.map((g) => [g.deg, g.faces.length]), [[2, 4]])
+  assert.equal(leansOf(small, say(2, 2.02, 1.98, 2).map((l) => ({ ...l, sigmaDeg: 0.4 }))), null)
 })
 
 test('an outline’s sketch: the first cut where it is walls and corners, else the one that comes out with the fewest pieces', async () => {
@@ -199,6 +234,14 @@ test('a solid moulded part: each outline over its whole height, drafted, the bos
   assert.deepEqual(s.removed, [])
 })
 
+test('drafts a tenth of a degree apart are the one they were drawn at', async () => {
+  const s = stand()
+  const wallLeans = async (i, walls, { hollow }) => walls.map(() => ({ deg: hollow ? -2.1 : 2, sigmaDeg: 0.01, n: 500 }))
+  const m = await buildLeaning({ ...s, scan: { ...s.scan, wallLeans }, ends, body: 'Body moulded' })
+  assert.deepEqual(m.items.map((x) => x.drafts[0].deg), [[2], [-2], [2]])
+  assert.equal(s.added.find((f) => f.name === 'Draft hollow').angleDeg, -2)
+})
+
 test('its numbers: one draft for all the walls drawn at one angle, the levels, the hollow past its mouth', async () => {
   const m = await buildLeaning({ ...stand(), ends, body: 'Body moulded' })
   const p = leaningParameters(m)
@@ -217,6 +260,23 @@ test('what will not build leaves nothing behind', async () => {
     assert.equal(await buildLeaning({ ...s, ends, body: 'Body moulded' }), null, fail)
     assert.deepEqual(s.live(), [], fail)
   }
+})
+
+test('it is let go when its time is up: nothing left behind before its body stands, its edges left sharp after', async () => {
+  // A clock that is up after so many looks at it.
+  const after = (n) => ({ over: () => --n < 0 })
+  for (const n of [0, 2, 4, 5]) {
+    const s = stand()
+    const said = []
+    assert.equal(await buildLeaning({ ...s, ends, body: 'Body moulded', clock: after(n), log: (m) => said.push(m) }), null, String(n))
+    assert.deepEqual(s.live(), [])
+    assert.equal(said.length, 1)
+  }
+  let t = 0
+  const c = clockOf(1000, () => t)
+  assert.equal(c.over(), false)
+  t = 1001
+  assert.equal(c.over(), true)
 })
 
 test('an outline the scan leaves open is none to follow', async () => {

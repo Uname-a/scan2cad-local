@@ -9,7 +9,7 @@ import { t, tn } from '../i18n.js'
 import { num } from '../format.js'
 import { areaNum, len, tu } from '../lengths.js'
 import { sightOf } from '../places.js'
-import { MOST, PLACES, WAYS, paceAfter, patchesAt, placeOf, readingOf, spanFor, suitsBy, troublesOf } from './automaths.js'
+import { digitsFor, farMore, MOST, PLACES, WAYS, paceAfter, patchesAt, placeOf, readingOf, spanFor, suitsBy, troublesOf } from './automaths.js'
 import { line, quietly } from './closeform.js'
 import { freeOf } from './places.js'
 import { cutOnce, now as cutNow } from './regions.js'
@@ -40,6 +40,11 @@ const keepPace = (v) => {
   }
 }
 const COLOURS = { missed: '#c62828', made: '#1e4fd8', folded: '#8a5a00', turned: '#8a5a00', left: '#c62828' }
+/** The name of one laid out in another's place, till that is gone. */
+const anew = (name) => {
+  const names = new Set(session.state.features.map((f) => f.name))
+  for (let n = 2; ; n++) if (!names.has(`${name} ${n}`)) return `${name} ${n}`
+}
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const span = ([lo, hi]) => {
   const [a, b] = [Math.max(1, Math.round(lo / 60)), Math.max(1, Math.ceil(hi / 60))]
@@ -47,9 +52,9 @@ const span = ([lo, hi]) => {
 }
 const words = (p) =>
   ({
-    missed: () => tu('The scan lies {mm} mm off the surface here, over {area} mm²', { mm: len(p.off, 2), area: areaNum(p.area, 1) }),
+    missed: () => tu('The scan lies {mm} mm off the surface here, over {area} mm²', { mm: len(p.off, 2), area: areaNum(p.area, digitsFor(p.area, 1)) }),
     made: () => tu('The surface runs {mm} mm from the scan here: made up, where the scan shows nothing', { mm: len(p.off, 2) }),
-    folded: () => tu('A patch is folded over here, over {area} mm²', { area: areaNum(p.area, 2) }),
+    folded: () => tu('A patch is folded over here, over {area} mm²', { area: areaNum(p.area, digitsFor(p.area, 2)) }),
     turned: () => t('Two patches lie back over each other here, by {deg}°', { deg: num(p.angle, 0) }),
     left: () => t('A region is left open here'),
   })[p.kind]()
@@ -57,7 +62,7 @@ const words = (p) =>
 /** The box's form (toolbox.js OWN). host.preset: { feature, name }: one there is, to be read again and laid out anew. */
 export function autoForm(el, host) {
   const { feature = null, name = null } = host.preset ?? {}
-  const now = { way: null, chosen: false, gone: false, began: 0, ran: false }
+  const now = { way: null, chosen: false, gone: false, began: 0, ran: false, asked: null, least: 0 }
   const ways = Object.fromEntries(WAYS.map((way) => [way, make('input', { type: 'radio', name: 'au-way', id: `au-${way}`, value: way })]))
   const suits = make('p', { class: 'dim small', role: 'status' })
   const own = make('input', { type: 'checkbox', id: 'au-own', checked: true })
@@ -83,11 +88,13 @@ export function autoForm(el, host) {
   if (!hasTriangles()) host.say(t('This takes a scan with triangles: a point cloud is meshed first.'), { bad: true })
 
   const patches = () => (own.checked ? undefined : patchesAt(Number(many.value)))
+  /** How long it takes, s: a shape that took more patches than asked for takes as many again. */
+  const spanNow = () => spanFor(own.checked ? undefined : Math.max(patches(), now.least), paceNow())
   function tell() {
     many.disabled = own.checked
     manySaid.textContent = own.checked ? '' : patches() === MOST ? String(MOST) : t('about {n}', { n: patches() })
     if (tried.now.busy) return
-    const about = spanFor(patches(), paceNow())
+    const about = spanNow()
     time.textContent = about[1] > LIMIT_S ? t('Takes {span} on this computer; not done by then, it is given up and the part stays as it was.', { span: span(about.map(most)) }) : t('Takes {span} on this computer.', { span: span(about) })
     for (const k of WAYS) ways[k].checked = now.way === k
     start.disabled = !hasTriangles()
@@ -104,7 +111,7 @@ export function autoForm(el, host) {
     await cutOnce().catch(() => {})
     if (now.gone) return
     const s = suitsBy(cutNow.list?.regions ?? [])
-    suits.textContent = !s ? '' : s.way === 'mechanical' ? t('{pct} % of this scan is flat, round and the like: by its edges suits it.', { pct: num(100 * s.made, 0) }) : t('Only {pct} % of this scan is flat, round and the like: evenly suits it.', { pct: num(100 * s.made, 0) })
+    suits.textContent = !s ? t('No faces were found on this scan to choose by.') : s.way === 'mechanical' ? t('{pct} % of this scan is flat, round and the like: by its edges suits it.', { pct: num(100 * s.made, 0) }) : t('Only {pct} % of this scan is flat, round and the like: evenly suits it.', { pct: num(100 * s.made, 0) })
     if (s && !now.chosen) now.way = s.way
     tell()
   }
@@ -120,7 +127,7 @@ export function autoForm(el, host) {
     many.disabled = yes || own.checked
     if (!yes) return tell()
     now.began = performance.now()
-    const about = span(spanFor(patches(), paceNow()).map(most))
+    const about = span(spanNow().map(most))
     const tick = () => (time.textContent = t('{clock} so far, of {span}', { clock: clock((performance.now() - now.began) / 1000), span: about }))
     tick()
     ticks = setInterval(tick, 1000)
@@ -128,7 +135,7 @@ export function autoForm(el, host) {
   function halted() {
     halt.disabled = true
     halt.textContent = t('Stopping…')
-    said.textContent = t('Stopping: the engine ends the step it is at first, which can take a minute. The part stays as it was.')
+    said.textContent = t('Stopping: the engine ends the step it is at, or is started afresh where it does not hear. The part stays as it was.')
     stop().catch((err) => host.say(err.message, { bad: true }))
   }
 
@@ -137,19 +144,31 @@ export function autoForm(el, host) {
     found.replaceChildren()
     viewer()?.setMarks([])
     const [mode, count, pace] = [now.way, patches(), paceNow()]
+    const as = name === null ? null : anew(name)
     const work = tried.run(async (ask) => {
-      // One laid out by itself is not changed curve by curve: another takes its place.
-      if (feature !== null) {
-        const r = await ask('reverse_feature_remove', { feature })
+      const sure = async (tool, args = {}) => {
+        const r = await ask(tool, args)
         if (!r.ok) throw new Error(plainly(r.error))
       }
-      const r = await ask('reverse_network_auto', { mode, limit: LIMIT_S, ...(count === undefined ? {} : { patches: count }), ...(name === null ? {} : { name }) })
+      // One laid out by itself is not changed curve by curve: another takes its place, once it stands, for stopped midway the
+      // part is as it was last saved. Whether the old one can go at all is asked before the minutes are spent.
+      if (feature !== null) {
+        await sure('reverse_feature_remove', { feature })
+        await sure('history_undo')
+      }
+      const r = await ask('reverse_network_auto', { mode, limit: LIMIT_S, ...(count === undefined ? {} : { patches: count }), ...(as === null ? {} : { name: as }) })
       if (!r.ok) {
+        if (/a count for an even net/.test(r.error)) throw new Error(t('Too much of the part is missing from this scan to lay it out by its edges in a number of patches. Tick “As many patches as it needs”, or lay it out evenly.'))
         const late = /timeout|still being laid out|limit/i.test(`${r.code ?? ''} ${r.error}`)
         throw new Error(late ? t('It was not done after {n} minutes and was given up; the part is as it was. Take fewer patches, or make the scan smaller first.', { n: LIMIT_S / 60 }) : plainly(r.error))
       }
+      if (feature !== null) {
+        await sure('reverse_feature_remove', { feature })
+        await sure('reverse_feature_update', { feature: as, set: { name } })
+      }
       now.json = r.json
       const got = readingOf(r.json).patches
+      now.asked = count ?? null
       if (got) keepPace(paceAfter(pace, got, (performance.now() - now.began) / 1000))
       return { stands: true, text: '' }
     })
@@ -164,12 +183,15 @@ export function autoForm(el, host) {
   /** What came of it: how closely it lies, and each place that is not right. */
   function show(json) {
     const r = readingOf(json)
+    if (farMore(now.asked, r.patches)) (now.least = r.patches), tell()
     said.textContent = [
       r.patches === null ? '' : tn(r.patches, '{n} patch.', '{n} patches.'),
+      farMore(now.asked, r.patches) ? t('That is more than the {n} asked for: this shape takes so many.', { n: now.asked }) : '',
       r.closed ? (json.complete === false ? t('It closes to a solid, but not to the whole part: something is missing from it or made up, as said below.') : t('It closes to a solid.')) : t('It does not close to a solid: it stays an open surface. Another number of patches may close it.'),
-      r.pct === undefined ? '' : tu('{pct} % of the scan lies within {mm} mm of it, {max} mm off at most.', { pct: num(r.pct, 1), mm: len(r.mm, 2), max: len(r.max, 2) }),
-      r.holes ? tn(r.holes, '{n} hole of the scan is closed over, {pct} % of the skin made up.', '{n} holes of the scan are closed over, {pct} % of the skin made up.', { pct: num(r.filledPct, 1) }) : '',
       r.leftPct ? t('{pct} % of the scan stands apart from the rest and is left out.', { pct: num(r.leftPct, 1) }) : '',
+      // Measured on what was laid out, without the pieces left.
+      r.pct === undefined ? '' : r.leftPct ? tu('{pct} % of the rest lies within {mm} mm of it, {max} mm off at most.', { pct: num(r.pct, 1), mm: len(r.mm, 2), max: len(r.max, 2) }) : tu('{pct} % of the scan lies within {mm} mm of it, {max} mm off at most.', { pct: num(r.pct, 1), mm: len(r.mm, 2), max: len(r.max, 2) }),
+      r.holes ? tn(r.holes, '{n} hole of the scan is closed over, {pct} % of the skin made up.', '{n} holes of the scan are closed over, {pct} % of the skin made up.', { pct: num(r.filledPct, 1) }) : '',
       json.layout?.instead ? t('Its edges alone did not close it, so it is laid out evenly with the edges kept.') : '',
     ].filter(Boolean).join(' ')
     const wrong = troublesOf(json)
@@ -196,7 +218,7 @@ export function autoForm(el, host) {
   else {
     now.chosen = true
     now.way = host.preset.way ?? 'mechanical'
-    if (host.preset.patches) ((own.checked = false), (many.value = placeOf(host.preset.patches)))
+    if (host.preset.patches) ((own.checked = false), (many.value = placeOf(host.preset.patches)), (now.asked = host.preset.patches))
     tell()
     quietly('reverse_network_read', { feature, detail: 'full' }).then(
       (r) => now.gone || now.ran || tried.now.busy || (r.ok && r.json.follows && show(r.json)),

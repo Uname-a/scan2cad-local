@@ -27,6 +27,10 @@ import { stoodStill } from './threadtime.js'
 export const SILENT_MS = { idle: 15 * 1000, held: 11 * 60 * 1000 }
 /** The same once a person asked for a stop, which a page that says nothing does not hear. */
 export const SILENT_STOPPED_MS = { idle: 5 * 1000, held: 20 * 1000 }
+/** Those that are known to hold the page's own thread for minutes, and what they had begun is given up with the page: laying patches out along a scan's creases. */
+export const HOLDS_PAGE = new Set(['reverse_network_auto'])
+/** The same after one of those: at work or not, it is not looked into. */
+export const SILENT_HOLDING_MS = { idle: 3 * 1000, held: 3 * 1000, sure: true }
 /** How often the page is looked at, and how long its thread is watched for work, ms. */
 const LOOK_MS = 1000
 const WORK_MS = 5000
@@ -74,7 +78,7 @@ export class PageWatch {
 
   /**
    * fn(signal) with the page watched as long as it runs. Found frozen, signal is aborted, fn's answer is nobody's, and
-   * this rejects with onFrozen's error. limits: how long the page may say nothing.
+   * this rejects with onFrozen's error. limits: how long the page may say nothing; sure: past held it is not looked into.
    */
   async over(what, fn, limits = SILENT_MS) {
     if (!this.ask) return fn(null)
@@ -124,7 +128,7 @@ export class PageWatch {
         const began = this.now()
         // Asked anew: the first question may have gone with a page that was opened again since.
         const again = this.#asked()
-        const idle = await this.#idle()
+        const idle = held && [...this.calls].some((c) => c.limits.sure) ? false : await this.#idle()
         out.silent += Math.min(this.now() - began, 2 * this.workMs)
         at = this.now()
         if (again.answered) out = again

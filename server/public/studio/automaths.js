@@ -31,6 +31,9 @@ export const spanFor = (patches, pace = 1) => [0.6, 2].map((k) => k * secondsFor
 /** This computer's pace after another surface: half the old one, half how long that took. */
 export const paceAfter = (pace, patches, seconds) => Math.min(8, Math.max(0.25, (pace + seconds / model(patches)) / 2))
 
+/** A shape can need many more patches than were asked for: then that is said, and the time told by those it took. */
+export const farMore = (asked, made) => Boolean(asked) && made > 1.5 * asked
+
 /** The slider's places: finer among the few, where one more counts. */
 const STEPS = 60
 export const patchesAt = (i) => {
@@ -40,6 +43,9 @@ export const patchesAt = (i) => {
 }
 export const placeOf = (patches) => Math.round((STEPS * Math.log(patches / FEWEST)) / Math.log(MOST / FEWEST))
 export const PLACES = STEPS
+
+/** Digits past the point for a size, usually so many, more for one that would read as nothing: a tiny part's. */
+export const digitsFor = (v, usual) => (v > 0 && v < 10 ** -usual ? Math.min(6, Math.ceil(-Math.log10(v)) + 1) : usual)
 
 const list = (v) => (Array.isArray(v) ? v : [])
 /**

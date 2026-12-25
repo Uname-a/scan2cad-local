@@ -81,6 +81,7 @@ import { refusedOf, togetherArgs } from './studiogroups.js'
 import { dropNext, HAND_FILE, keptMesh, meshEdit } from './studiomesh.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { buildVariant, checkedVariant } from './variants.js'
+import { HOLDS_PAGE } from './pagewatch.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -832,6 +833,11 @@ export class Studio {
     return [...s.earlier, ...s.steps.filter(Boolean)]
   }
 
+  /** Whether the session as it stands can be saved to go on from. */
+  #holds(s) {
+    return (s.byHand || s.shape?.answer.solid) && !s.over
+  }
+
   /** Whether the part stands otherwise than as kept. */
   #changed(s) {
     return s.saved || s.anew || s.steps.length > 0
@@ -1071,7 +1077,7 @@ export class Studio {
     }
     if (edit === 'opened') return this.#asOpened(s)
     const { calls, line, long } = meshEdit(edit, given, { preview: preview === true })
-    const holds = () => (s.byHand || s.shape?.answer.solid) && !s.over
+    const holds = () => this.#holds(s)
     const done = await this.#then(s, 'mesh', async ({ call }) => {
       if (['vertices', 'a', 'b'].some((k) => given[k]) && (of !== s.whole?.n || s.whole?.edit !== this.#meshId(s))) throw new StudioError('bad', 'The scan has changed since that was selected: select it again.')
       if ((await call('session_state')).json?.plugins?.mesh?.copy) throw new StudioError('bad', 'A tool under All tools has made an edited copy of the scan that is not in use: take it into use with “Use the edited mesh for analysis”, or throw it away with “Discard the edits”, first.')
@@ -1294,6 +1300,11 @@ export class Studio {
         let refused = null
         clock.asked = true
         try {
+          // Stopped, this one can cost the engine's page (pagewatch.js): what is not saved yet is, first.
+          if (HOLDS_PAGE.has(tool) && this.#holds(s) && this.#changed(s) && s.kept !== s.seq) {
+            await this.#autosave(s, calls.call)
+            s.kept = s.seq
+          }
           r = await call(tool, checked.args)
         } catch (err) {
           if (err.code === 'cancelled' || err.code === 'page_lost') throw err

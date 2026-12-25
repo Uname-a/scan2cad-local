@@ -2,7 +2,7 @@
 // Automatic surface (public/studio/automaths.js, PARITY.md X25): the way that suits, the time, and what the engine's answer says is wrong.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FEWEST, MOST, PLACES, paceAfter, patchesAt, placeOf, readingOf, secondsFor, spanFor, suitsBy, troublesOf } from '../public/studio/automaths.js'
+import { digitsFor, FEWEST, farMore, MOST, PLACES, paceAfter, patchesAt, placeOf, readingOf, secondsFor, spanFor, suitsBy, troublesOf } from '../public/studio/automaths.js'
 
 test('a part mostly flat and round is laid out by its edges, a freeform shape evenly', () => {
   assert.equal(suitsBy([]), null)
@@ -20,6 +20,17 @@ test('the time told holds what the engine took on real scans, and follows this c
   let pace = 1
   for (let i = 0; i < 6; i++) pace = paceAfter(pace, 400, 3 * secondsFor(400))
   assert.ok(Math.abs(pace - 3) < 0.05)
+})
+
+test('a shape that took many more patches than asked for is told, a few more are not', () => {
+  assert.equal(farMore(60, 295), true)
+  assert.equal(farMore(60, 46), false)
+  assert.equal(farMore(400, 520), false)
+  assert.equal(farMore(null, 900), false)
+})
+
+test('a size on a tiny part is not said as nothing', () => {
+  assert.deepEqual([[1.34, 2], [0.25, 2], [0.00042, 2], [0.03, 1], [0, 2]].map(([v, usual]) => digitsFor(v, usual)), [2, 2, 5, 3, 2])
 })
 
 test('the slider goes from the fewest to the most, never back', () => {

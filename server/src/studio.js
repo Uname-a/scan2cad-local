@@ -911,7 +911,6 @@ export class Studio {
       }
       const edits = this.#edits(s)
       const editAt = (steps) => s.meshed.find((m) => m.at === steps)?.line
-      const lay = JSON.stringify(s.state?.scan?.pose)
       s.state = {
         job: s.id,
         seq: s.seq,

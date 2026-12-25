@@ -4,9 +4,9 @@
 Engine: Banana Scan 7d8cde7 (ScanRuler 0.15.11). Run of 2026-12-24, late: every
 answer as on `365280f`, to the last digit shown.
 
-Seventy-seven of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-eight of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. The other 31 are not
+stand here with the reason; in this run there is none. The other 30 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
 regions, and what is made from them. They work in the page, or put several of the engine's tools together.
 
@@ -34,6 +34,7 @@ Both are made in `server/bench/toolpart.js`.
 
 | Tab | Tool | Engine tool or kind | Tried on | Answer |
 |---|---|---|---|---|
+| Scan | On a CAD part or scan | the page’s own | the plate’s own scan as the reference, turned a quarter about Z and 30 mm up: three pairs, then closely | RMS in mm 0 |
 | Scan | On reference points | `align_references` | the ball held every way, two places on the top along Z, one on a side along Y | RMS in mm 0 |
 | Scan | Zero, Z and X by hand | `align_frame` | the ball as the zero point, the plate’s top as Z | move along X in mm 44.999 |
 | Scan | Check the scan | `scan_qa` | the plate’s scan | holes, noise and thickness read |

@@ -39,7 +39,8 @@ function ask(where, body, method = body === undefined ? 'GET' : 'POST') {
   const raw = Buffer.isBuffer(body)
   const headers = { ...(token && token !== 'none' ? { 'x-scan2cad-token': token } : {}), ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }) }
   return new Promise((resolve, reject) => {
-    const req = http.request(base + where, { method, headers }, (res) => {
+    // A connection of its own: one kept open is closed by the service while a part is made here.
+    const req = http.request(base + where, { method, headers, agent: false }, (res) => {
       const parts = []
       res.on('data', (d) => parts.push(d))
       res.on('error', reject)
@@ -217,7 +218,7 @@ const TRIED = {
       } finally {
         fs.rmSync(path.dirname(file), { recursive: true, force: true })
       }
-      const pairs = [TOP, [-50, -25, 8], [50, 25, 8]].map((p) => ({ scan: p, reference: there(p) }))
+      const pairs = [TOP, [-50, -25, 8], [52, -30, 8]].map((p) => ({ scan: p, reference: there(p) }))
       const { laid } = await ask(`/api/jobs/${id}/studio/reference`, { lay: { how: 'points', pairs } })
       const { compared } = await ask(`/api/jobs/${id}/studio/reference`, { compare: 'scan' })
       return { ok: true, json: { laid, compared } }

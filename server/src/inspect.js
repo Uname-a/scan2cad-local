@@ -95,9 +95,24 @@ export function scannerCheck(calibration, sizeMm) {
 export const bandsFor = (T, e) => [T - e, T + e].map((v) => Number(v.toFixed(4))).filter((v) => v > 0)
 
 /**
+ * The error a reading is judged with: the scanner's last check (scannerCheck, or null) with the ± of bringing the part
+ * back to 20 °C (parttemp.js toTwenty; CAPTURE.md Y88) in it. Both grow with length, so that one joins the scale's.
+ * The check itself where the part was not brought back; else its like, tempMm the temperature's ± over half the part.
+ */
+export function errorWith(check, twenty, sizeMm) {
+  const pct = !twenty?.unknown && Number(twenty?.uPct) > 0 ? Number(twenty.uPct) : 0
+  if (!pct) return check
+  const half = Number(sizeMm) > 0 ? Number(sizeMm) / 2 : 0
+  const rmsMm = Number(check?.rmsMm) || 0
+  const uPct = Math.hypot(Number(check?.uPct) || 0, pct)
+  const up = (v) => Math.ceil(v * 1000) / 1000
+  return { scanner: Boolean(check), uPct, rmsMm, errorMm: up(Math.hypot(rmsMm, (uPct / 100) * half)), tempMm: up((pct / 100) * half) }
+}
+
+/**
  * The verdict of a check: pass when the share of the scan within ±T reaches the
  * pass mark, else fail with the places over tolerance named. Null without a review.
- * With the scanner's error e (check: scannerCheck) and the shares within ±(T − e)
+ * With the scanner's error e (check: scannerCheck, or errorWith the part's temperature) and the shares within ±(T − e)
  * and ±(T + e) (shares: { low, high }, %): pass only when it passes at T − e, fail
  * only when it fails at T + e; between them "cannot be told" (pass: null, untold).
  */
@@ -111,7 +126,9 @@ export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, sh
   const read = Number.isFinite(low) && Number.isFinite(high)
   const pass = read ? (low >= passPct ? true : high < passPct ? false : null) : within >= passPct
   const untold = pass === null
-  const errorWords = !e ? '' : read ? ` The scanner's error by its last check, ±${e} mm, does not change it.` : ` The scanner's error by its last check is ±${e} mm; the scan's shares about the tolerance could not be read, so it is not counted.`
+  const by = !check?.tempMm ? "the scanner's error by its last check" : check.scanner ? "the scanner's error by its last check and the part's temperature together" : "the ± of the part's temperature"
+  const By = by.replace(/^t/, 'T')
+  const errorWords = !e ? '' : read ? ` ${By}, ±${e} mm, ${check.tempMm && check.scanner ? 'do' : 'does'} not change it.` : ` ${By} ${check.tempMm && check.scanner ? 'are' : 'is'} ±${e} mm; the scan's shares about the tolerance could not be read, so that is not counted.`
   return {
     pass,
     untold,
@@ -119,9 +136,10 @@ export function inspectVerdict({ review, T, passPct = PASS_PCT, check = null, sh
     T,
     passPct,
     errorMm: e || null,
+    ...(check?.tempMm ? { tempMm: check.tempMm, scannerIn: check.scanner } : {}),
     ...(e && read ? { lowPct: +low.toFixed(1), highPct: +high.toFixed(1) } : {}),
     words: untold
-      ? `Cannot be told: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part, against the mark of ${passPct} %, but the scanner's error by its last check, ±${e} mm, could take it either way: ${low.toFixed(1)} % within ±${Math.max(0, T - e).toFixed(3)} mm, ${high.toFixed(1)} % within ±${(T + e).toFixed(3)} mm.`
+      ? `Cannot be told: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part, against the mark of ${passPct} %, but ${by}, ±${e} mm, could take it either way: ${low.toFixed(1)} % within ±${Math.max(0, T - e).toFixed(3)} mm, ${high.toFixed(1)} % within ±${(T + e).toFixed(3)} mm.`
       : pass
         ? `Pass: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part (the mark is ${passPct} %).${errorWords}`
         : `Fail: ${within.toFixed(1)} % of the scan within ±${T} mm of the CAD part, under the mark of ${passPct} %${over ? `; ${over} place${over === 1 ? '' : 's'} over tolerance, numbered on the map` : ''}.${errorWords}`,

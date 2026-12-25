@@ -25,7 +25,9 @@
 // that has flats round its axis, saying their count, their size across, their
 // corners, the axis and which way a flat faces (fitCylinderFromSeed). Six flats
 // are a hexagon face (flatsIn, hexagonFace); a refusal that cannot be read so
-// is passed over, as before, and logged.
+// is passed over, as before, and logged. On a clean scan each of its flats is a
+// flat face of its own: six that stand so are the hexagon too (hexagonsOfFlats),
+// and stay flat faces besides, for the outlines and the walls read from those.
 
 import { noisyCandidates } from './scanadvice.js'
 import { wholeAnswer } from './spilled.js'
@@ -394,6 +396,117 @@ export function hexagonFace(h, strips, noise, area) {
   return { kind: 'hexagon', axis: r3(axis), centre: r3(h.point), across: r2(2 * h.apothem), corner: r2(h.corner), flatDir: r3(unit(sub(flat, mul(axis, dot(flat, axis))))), tol, area: r2(area ?? 0), box: union(boxes) }
 }
 
+/** Six flats are one hexagon where their directions and their axis' agree within this (a sine, 1.5°), and each lies on it within this, mm. */
+const HEX_TURN = 0.026
+const HEX_OFF = 0.12
+/** A flat's middle stands off the middle of its side by this share of the side at most. */
+const HEX_ASIDE = 0.35
+/** Larger than this across, mm, six walls are a part's outline, not a nut's or a key's. */
+const HEX_MOST = 80
+
+/** A flat region's reach along a, [from, to]: its plane's within its box, which on a leaning flat stops well short of the box's corners. */
+function flatReach(f, a) {
+  const { min, max } = f.box
+  const at = []
+  const pad = 1e-6
+  for (const k of [0, 1, 2]) {
+    if (Math.abs(f.normal[k]) < 1e-6) continue
+    const [i, j] = [0, 1, 2].filter((x) => x !== k)
+    for (const p of [min[i], max[i]])
+      for (const q of [min[j], max[j]]) {
+        const x = [0, 0, 0]
+        x[i] = p
+        x[j] = q
+        x[k] = f.point[k] - (f.normal[i] * (p - f.point[i]) + f.normal[j] * (q - f.point[j])) / f.normal[k]
+        if (x[k] >= min[k] - f.tol - pad && x[k] <= max[k] + f.tol + pad) at.push(dot(x, a))
+      }
+  }
+  return at.length > 1 ? [Math.min(...at), Math.max(...at)] : reachAlong(f.box, a)
+}
+
+/**
+ * The hexagons six of the scan's flat faces are (a nut's shape standing on a part, a socket let into one), read each as
+ * its own flat: six ways round one axis, a sixth of a turn apart, all as far from it. Each as hexagonFace's, side with it,
+ * its ends along its axis from its centre ([lo, hi]: a flat face square to the axis at an end is that end), and flats,
+ * its faces' ids.
+ */
+export function hexagonsOfFlats(faces) {
+  const planes = (faces ?? []).filter((f) => f.kind === 'plane' && f.box)
+  const used = new Set()
+  const out = []
+  for (let i = 0; i < planes.length; i++) {
+    if (used.has(planes[i].id)) continue
+    const f = planes[i]
+    for (let j = 0; j < planes.length; j++) {
+      const g = planes[j]
+      // The next flat round: a sixth of a turn from this one.
+      if (j === i || used.has(g.id) || Math.abs(dot(f.normal, g.normal) - 0.5) > HEX_TURN) continue
+      const axis = unit(cross(f.normal, g.normal))
+      const side = cross(axis, f.normal)
+      const near = planes.filter((p) => !used.has(p.id) && Math.abs(dot(p.normal, axis)) <= HEX_TURN)
+      const six = [0, 1, 2, 3, 4, 5].map((k) => add(mul(f.normal, Math.cos((k * Math.PI) / 3)), mul(side, Math.sin((k * Math.PI) / 3))))
+      const sixth = (k) => near.filter((p) => dot(p.normal, six[k]) > 1 - HEX_TURN * HEX_TURN)
+      const ways = [[f], [g], sixth(2), sixth(3), sixth(4), sixth(5)]
+      if (ways.some((w) => !w.length)) continue
+      // f, g and the one across from f settle its middle and its size: the rest have to agree.
+      let best = null
+      for (const across of ways[3]) {
+        const x = solved([f, g, across].map((p) => [[dot(p.normal, f.normal), dot(p.normal, side), 1], dot(p.normal, p.point)]), 3)
+        if (!x || !(Math.abs(x[2]) * 2 >= 1.5) || Math.abs(x[2]) * 2 > HEX_MOST) continue
+        const c = add(mul(f.normal, x[0]), mul(side, x[1]))
+        const s = (2 * Math.abs(x[2])) / Math.sqrt(3)
+        const off = (p) => Math.abs(dot(p.normal, sub(p.point, c)) - x[2])
+        const aside = (p) => Math.abs(dot(cross(axis, p.normal), sub(p.point, c)))
+        const fits = ways.map((w) => w.filter((p) => off(p) <= HEX_OFF && aside(p) <= HEX_ASIDE * s).sort((p, q) => q.area - p.area)[0])
+        if (fits.every(Boolean) && (!best || fits.reduce((t, p) => t + p.area, 0) > best.reduce((t, p) => t + p.area, 0))) best = fits
+      }
+      if (!best) continue
+      // All six, least squares.
+      const x = solved(best.map((p) => [[dot(p.normal, f.normal), dot(p.normal, side), 1], dot(p.normal, p.point)]), 3)
+      const c = add(mul(f.normal, x[0]), mul(side, x[1]))
+      const boss = x[2] > 0
+      const apothem = Math.abs(x[2])
+      const corner = (2 * apothem) / Math.sqrt(3)
+      const reaches = best.map((p) => flatReach(p, axis))
+      let [lo, hi] = [Math.min(...reaches.map((r) => r[0])), Math.max(...reaches.map((r) => r[1]))]
+      let floor = false
+      // Its cap, or a socket's floor: a flat square to the axis within its corners, by one of its ends.
+      for (const p of planes) {
+        const n = dot(p.normal, axis)
+        const at = dot(p.point, axis)
+        const past = sub(sub(p.point, c), mul(axis, dot(sub(p.point, c), axis)))
+        if (Math.abs(n) < 1 - HEX_TURN * HEX_TURN || len(past) > apothem || p.area > 1.1 * 2 * Math.sqrt(3) * apothem ** 2) continue
+        if (n > 0 === boss) {
+          if (at > (lo + hi) / 2 && at < hi + 1) hi = at
+        } else if (at < (lo + hi) / 2 && at > lo - 1) {
+          lo = at
+          floor = true
+        }
+      }
+      // A socket with a floor is open at its other end: on past it, so no skin is left over its mouth.
+      if (!boss && floor) hi += 0.5
+      const mid = (lo + hi) / 2
+      for (const p of best) used.add(p.id)
+      out.push({
+        kind: 'hexagon',
+        side: boss ? 'boss' : 'bore',
+        axis: r3(axis),
+        centre: r3(add(c, mul(axis, mid))),
+        across: r2(2 * apothem),
+        corner: r2(corner),
+        flatDir: r3(f.normal),
+        ends: [r2(lo - mid), r2(hi - mid)],
+        tol: Math.max(...best.map((p) => p.tol)),
+        area: r2(best.reduce((t, p) => t + p.area, 0)),
+        box: union(best.map((p) => p.box)),
+        flats: best.map((p) => p.id),
+      })
+      break
+    }
+  }
+  return out
+}
+
 /** Whether a run read as a scattered cylinder could be a prism round its axis: every strip facing square to it. */
 export function couldBePrism(strips, cyl) {
   const a = unit(cyl?.axis ?? [])
@@ -528,7 +641,7 @@ export async function readRegions({ tryCall, log = () => {} }) {
   const found = await conesAndSpheres({ tryCall, seg, log })
   const taken = new Set(found.flatMap((f) => f.runs))
   const base = regionsOf(seg, taken)
-  const round = found.map((f, i) => ({ id: `c${i + 1}`, ...f.face }))
+  const round = [...found.map((f) => f.face), ...hexagonsOfFlats(base.faces)].map((f, i) => ({ id: `c${i + 1}`, ...f }))
   // A cone's strips read as a round of their own (a boss drafted a degree or two): the cone's, on its axis at its size.
   base.rounds = base.rounds.filter((c) => !c.strips || !round.some((k) => k.kind === 'cone' && roundOnCone(c, k)))
   // The faces that may read noisy, for the scan advice (scanadvice.js), from their scatter before it is dropped.
@@ -568,7 +681,8 @@ const FREEFORM_LEAST = 2000
 /** Whether most of the scan's surface is freeform: a moulded cover's skin, a fairing, a handle. */
 export function mostlyFreeform(r) {
   const free = (r?.freeform ?? []).reduce((s, f) => s + f.area, 0)
-  const rest = [...(r?.faces ?? []), ...(r?.rounds ?? [])].reduce((s, f) => s + f.area, 0)
+  // A hexagon of flats counted with them.
+  const rest = [...(r?.faces ?? []), ...(r?.rounds ?? []).filter((f) => !f.flats)].reduce((s, f) => s + f.area, 0)
   return free >= FREEFORM_LEAST && free >= FREEFORM_SHARE * rest
 }
 

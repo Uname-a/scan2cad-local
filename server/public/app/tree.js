@@ -68,6 +68,7 @@ const KIND_WORDS = {
   moveBody: mark('move body'),
   import: mark('import'),
   surface: mark('surface'),
+  extend: mark('extend'),
   network: mark('freeform'),
   trim: mark('trim'),
 }

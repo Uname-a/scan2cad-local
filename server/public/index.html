@@ -59,6 +59,8 @@
     <section class="scanners" id="scanners" hidden>
       <h2 class="list-h" id="scanners-h"></h2>
       <div class="scan-go" id="scanners-go"></div>
+      <p id="mf-kept" class="small mk-ask eng" hidden></p>
+      <p class="small mk-ask"><button type="button" class="link small" id="mk-open" title="Before scanning: how many marker dots the part needs, on what, and where each goes">Where do the markers go?</button> <button type="button" class="link small" id="fs-open" title="How a scan is made, a step at a time, on a recorded one: no scanner needed">Your first scan, step by step</button> <button type="button" class="link small" id="fr-open" title="One text file with what this app knows of the scanner, for you to send">A fault report…</button></p>
       <!-- The scanner's camera read live (CAPTURE.md Y108, app/scannerlive.js): nothing sent to the scanner; the laser on only while shown. -->
       <div class="scan-live" id="scanners-live" hidden></div>
       <p class="dim small" id="scanners-paid" hidden></p>
@@ -69,6 +71,7 @@
         <span id="scanners-pieces-n"></span>
         <button type="button" class="small" data-pieces="clean">Clean together</button>
         <button type="button" class="small" data-pieces="model">Model as one part</button>
+        <button type="button" class="small eng" data-pieces="each" title="Taken in one after another, each waiting its turn in the queue: to clean, or to model, as chosen under New scan">Each a part of its own</button>
         <button type="button" class="link small" data-pieces="none">Untick</button>
       </div>
       <button type="button" class="link small" id="scanners-more" hidden></button>
@@ -299,6 +302,8 @@
           <label class="lk-own eng">Customer <input id="lk-customer" maxlength="120"></label>
           <label class="lk-own eng">Inspector <input id="lk-inspector" maxlength="80"></label>
           <label class="lk-own eng">Note <input id="lk-pnote" maxlength="1000"></label>
+          <label class="lk-warm eng" title="Such as aluminium 6061. One this app does not know: its growth behind its name, “24 ppm” a degree">Material <input id="lk-material" maxlength="80"></label>
+          <label class="lk-warm eng" title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="lk-temp" min="-60" max="250" step="0.5"></label>
           <div class="look-checks look-wide">
             <label class="row check" id="lk-axes-wrap"><input type="checkbox" id="lk-axes"> <span>Stop after aligning, so I can check the axes before anything is modelled</span></label>
             <label class="row check eng" id="lk-frame-wrap"><input type="checkbox" id="lk-frame"> <span>Keep the scanner’s coordinates</span></label>
@@ -1232,6 +1237,7 @@
       <label>Customer <input id="next-customer" maxlength="120"></label>
       <label>Inspector <input id="next-inspector" maxlength="80"></label>
       <label>Note <input id="next-note" maxlength="1000"></label>
+      <label title="The part’s own, as it is scanned. A check against a CAD part brings its sizes back to 20 °C, where a drawing has them, by what its material grows">Part temperature (°C) <input type="number" id="next-temp" min="-60" max="250" step="0.5"></label>
       <p class="dim small wide">Printed on the report and found by the list’s search. The AI model is not told these.</p>
     </div>
     <details class="next" id="next-details">
@@ -1708,10 +1714,12 @@
         <p class="row"><button type="button" id="mp-run" class="primary small">Run on this folder</button><span id="mp-ended" class="dim small" hidden></span></p>
       </div>
       <p id="mp-run-on" class="row" hidden><span id="mp-run-text"></span> <button type="button" id="mp-stop" class="small">Stop</button></p>
+      <label class="row" id="mp-scan-row" hidden title="As its project is named in the scanner’s program: “Bracket”, “Bracket 2” and “Bracket_03” are all of the name Bracket. Empty: none is measured unasked">Measure each new scan the scanner’s program names <input id="mp-scan-name" maxlength="60" placeholder="Bracket"></label>
       <p id="mp-inbox" class="dim small"></p>
       <h3>Results</h3>
       <p class="row"><span id="mp-tally"></span><a id="mp-lot" class="link" download hidden title="Each dimension with its figures, then each part with its values">The lot as CSV</a><a id="mp-csv" class="link" download hidden>Every run as CSV</a></p>
       <div id="mp-charts" class="mp-charts" hidden></div>
+      <div id="mp-study" class="mp-body"></div>
       <table class="cmp" id="mp-table" hidden><thead><tr><th>When</th><th>Scan</th><th>Result</th><th class="num">Within ±T</th><th>What did not pass</th></tr></thead><tbody id="mp-list"></tbody></table>
     </div>
   </form>
@@ -1783,10 +1791,13 @@
       <label>Filament <select id="pf-filament" data-i18n-skip></select></label>
       <label id="pf-plate-wrap">Plate on the bed <select id="pf-plate" data-i18n-skip></select> <small class="dim">It sets the bed’s temperature: choose the plate that is really on the printer.</small></label>
       <label id="pf-orient-wrap" class="row check"><input type="checkbox" id="pf-orient"> <span>Turn the part onto its best side <small class="dim">(else it is printed as it lies in the app)</small></span></label>
+      <label>How many <input type="number" id="pf-copies" min="1" max="50" step="1" value="1" inputmode="numeric"></label>
+      <div id="pf-with" hidden><p class="small">Also on the plate, one of each:</p><ul id="pf-with-list"></ul></div>
     </fieldset>
     <p id="pf-msg" class="small" role="status"></p>
     <div id="pf-made" class="pf-made" hidden>
       <p><b id="pf-facts"></b></p>
+      <figure id="pf-picture" hidden><img width="920" height="380" alt="The job as it will be printed, at an angle and from above"><figcaption class="dim small"></figcaption></figure>
       <ul id="pf-warn" class="small bad-text"></ul>
       <p class="dim small">Supports, the bed and the first layer are as the slicer’s settings have them. To look the job over first, save it and open it in the slicer.</p>
       <p id="pf-bambu" class="dim small" hidden>It is put in the printer’s storage: start it on the printer’s screen.</p>
@@ -1849,9 +1860,68 @@
   <header class="row"><h2 id="ml-title"></h2><span id="ml-say" class="dim small"></span><button type="button" id="ml-fit" class="small ghost" style="margin-left: auto">Fit</button><form method="dialog"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
   <div class="ml-body">
     <div id="ml-view" class="ml-view"><div id="ml-labels" class="ml-labels"></div></div>
-    <ol id="ml-list" class="ml-list"></ol>
+    <div class="ml-side"><div id="ml-tools" class="ml-tools small" hidden></div><ol id="ml-list" class="ml-list"></ol></div>
   </div>
   <footer id="ml-key" class="ml-key small"></footer>
+</dialog>
+
+<!-- Where the markers go, before scanning (CAPTURE.md Y95; app/markerplan.js). -->
+<dialog id="mk-dlg" class="mk-dlg" aria-labelledby="mk-title">
+  <header class="row"><h2 id="mk-title">Where do the markers go?</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <form id="mk-form" class="mk-form small">
+    <label>Length <input type="number" id="mk-l" data-mm min="3" max="5000" step="1"> mm</label>
+    <label>Width <input type="number" id="mk-w" data-mm min="3" max="5000" step="1"> mm</label>
+    <label>Height <input type="number" id="mk-h" data-mm min="3" max="5000" step="1"> mm</label>
+    <label class="eng">Dots of <input type="number" id="mk-dot" data-mm min="1" max="25" step="0.5" value="6"> mm</label>
+    <button type="submit" id="mk-go" class="small">Lay them out</button>
+    <button type="button" id="mk-step" class="small ghost" title="Its STEP: the dots are put where the part is flat">From its CAD part…</button>
+    <input type="file" id="mk-file" accept=".step,.stp" hidden>
+    <span id="mk-busy" class="dim" role="status"></span>
+  </form>
+  <div id="mk-out" hidden>
+    <ul id="mk-say" class="small"></ul>
+    <div id="mk-pic" class="mk-pic"></div>
+    <div class="row"><span id="mk-key" class="ml-key small"></span><button type="button" id="mk-save" class="small ghost" style="margin-left: auto">Save the picture</button></div>
+  </div>
+</dialog>
+
+<!-- The first scan, led, on a recorded one played back (CAPTURE.md Y98; app/firstscan.js). -->
+<dialog id="fs-dlg" class="ml-dlg" aria-labelledby="fs-title">
+  <header class="row"><h2 id="fs-title">Your first scan</h2><span id="fs-busy" class="dim small" role="status"></span><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <div class="ml-body">
+    <div id="fs-view" class="ml-view"></div>
+    <div class="fp-side">
+      <p id="fs-step" class="dim small"></p>
+      <div aria-live="polite">
+        <h3 id="fs-what"></h3>
+        <div id="fs-text"></div>
+      </div>
+      <p><button type="button" id="fs-go" class="small ghost" hidden></button></p>
+      <p class="row"><button type="button" id="fs-play" class="small">Play</button><span id="fs-now"></span></p>
+      <input type="range" id="fs-slide" class="fp-slide" min="0" max="0" step="1" value="0" aria-label="Through the scan in time">
+      <dl class="fs-says small">
+        <dt>Distance</dt><dd id="fs-mm"></dd>
+        <dt>Of its view, scanned already</dt><dd id="fs-known"></dd>
+        <dt>Of the part, scanned</dt><dd id="fs-seen"></dd>
+      </dl>
+      <p id="fs-which-row" class="small" hidden><label>Played back: <select id="fs-which"></select></label></p>
+      <p class="row fp-acts"><button type="button" id="fs-prev" class="small ghost">Back</button><button type="button" id="fs-next" class="small primary">Next</button></p>
+    </div>
+  </div>
+  <footer id="fs-key" class="ml-key small"></footer>
+</dialog>
+
+<!-- A fault report to send (CAPTURE.md Y97; app/faultreport.js). -->
+<dialog id="fr-dlg" class="mk-dlg fr-dlg" aria-labelledby="fr-title">
+  <header class="row"><h2 id="fr-title">A fault report</h2><form method="dialog" style="margin-left: auto"><button value="close" class="ghost icon" aria-label="Close">✕</button></form></header>
+  <form id="fr-form" class="small">
+    <p class="dim">One text file: the versions, the scanner and its connection, frame rates and losses, the graphics card, and the last errors. No scan is in it, and nothing is sent: you read it and send it as you choose.</p>
+    <label>What went wrong <textarea id="fr-what" rows="3" maxlength="2000"></textarea></label>
+    <label>Scanner model and firmware <input id="fr-scanner" maxlength="120" placeholder="As the scanner’s own program shows them"></label>
+    <label class="row check"><input type="checkbox" id="fr-names"> <span>With the names of my scans, and this app’s log from before it was last started</span></label>
+    <label class="row check"><input type="checkbox" id="fr-serial"> <span>With the scanner’s serial number</span></label>
+    <p class="row"><button type="submit" id="fr-go">Make the file</button></p>
+  </form>
 </dialog>
 
 <!-- A scanner project's frames along the scanner's path, left out or put back by hand (CAPTURE.md Y119; app/frameview.js). -->
@@ -1869,6 +1939,10 @@
       <p id="fp-hand"></p>
       <p><button type="button" id="fp-clear" class="link small">Put every frame back as the check has it</button></p>
       <p class="dim">The choice is kept for this project. The next fusion takes it with the check’s steps ticked.</p>
+      <h3>Finer in places</h3>
+      <p class="fp-range"><label><span>Round the point</span> <span><input type="number" data-mm id="fp-fine-r" min="0.5" max="200" step="0.5" value="5"> mm</span></label><label><span>Points apart</span> <span><input type="number" data-mm id="fp-fine-mm" min="0.05" max="10" step="0.01"> mm</span></label></p>
+      <p><button type="button" id="fp-fine" class="small" aria-pressed="false" title="Then click the scan: round that point it is fused finer than the rest">Mark a place</button></p>
+      <ul id="fp-fine-list" class="scan-steps"></ul>
     </div>
   </div>
   <footer id="fp-key" class="ml-key small"></footer>

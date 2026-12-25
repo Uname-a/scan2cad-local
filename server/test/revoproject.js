@@ -59,13 +59,15 @@ export function depthBlob(pose, w, h, step = 37, surface = PLANE) {
     const x = px % w
     const y = (px - x) / w
     // The ray through the pixel, in the camera, met with the plane in the scan's frame (by halving).
-    const dir = [(x - cx) / fx, (y - cy) / fx, 1]
+    const u = (x - cx) / fx
+    const v = (y - cy) / fx
+    const [dx, dy, dz] = [pose[0] * u + pose[1] * v + pose[2], pose[4] * u + pose[5] * v + pose[6], pose[8] * u + pose[9] * v + pose[10]]
     let lo = 100
     let hi = 500
-    for (let i = 0; i < 60; i++) {
+    // To a thousandth of the 0.01 mm a depth is kept to.
+    for (let i = 0; i < 26; i++) {
       const z = (lo + hi) / 2
-      const p = apply(pose, dir.map((d) => d * z))
-      if (p[2] - surface(p[0], p[1]) > 0) hi = z
+      if (dz * z + pose[11] - surface(dx * z + pose[3], dy * z + pose[7]) > 0) hi = z
       else lo = z
     }
     const z = (lo + hi) / 2

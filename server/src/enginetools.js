@@ -214,7 +214,7 @@ export const REVIEWED = {
   none: [
     'align_auto', 'align_clear', 'align_datum', 'align_frame', 'align_references', 'align_symmetry', 'bananascan_status', 'bananascan_wait', 'deviation_align', 'deviation_hotspots',
     'deviation_measure', 'deviation_set_target', 'deviation_settings', 'deviation_volume', 'dimension_add', 'dimension_caliper', 'dimension_remove', 'dimension_set_basic',
-    'dimension_set_limit', 'dimension_set_position', 'element_construct', 'element_fit', 'element_fit_marked', 'element_remove', 'element_rename', 'element_set_visible',
+    'dimension_set_limit', 'dimension_set_position', 'element_construct', 'element_evidence', 'element_fit', 'element_fit_marked', 'element_remove', 'element_rename', 'element_set_visible',
     'element_unlink', 'flat_calibrate', 'flat_curvature', 'flat_detect_edges', 'flat_dimension_add', 'flat_edges', 'flat_edit', 'flat_fit',
     'flat_note_add', 'flat_objects', 'flat_profile', 'flat_remove', 'flat_report', 'flat_set_alignment', 'guide_read', 'history_checkpoint',
     'history_redo', 'history_restore', 'history_undo', 'mesh_apply_reduced', 'mesh_apply_wrap', 'mesh_boolean', 'mesh_bridge_hole', 'mesh_cut',

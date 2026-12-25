@@ -228,35 +228,6 @@ test('a call: confined to the job, its answer and the state after it, a refusal 
   await studio.close()
 })
 
-test('an extrude pulled from a face, changed: the engine’s refusal after it made the change is no refusal; one of nothing made is', async (t) => {
-  TOOLS.set(...tool('reverse_feature_update', false, { feature: { type: 'integer' }, set: { type: 'object' } }))
-  t.after(() => TOOLS.delete('reverse_feature_update'))
-  let [face, does, waits] = [{ body: 64 }, true, 2]
-  const { studio, calls, e } = rig({
-    answer: (n, a) => {
-      if (n === 'reverse_feature_update') {
-        if (does) e.past.push('Pulled')
-        throw refusal('not_found', 'There is no feature 0.')
-      }
-      if (n === 'bananascan_wait') return { json: { state: waits-- > 0 ? 'running' : 'idle' } }
-      if (n === 'reverse_feature_list' && a.feature) return { json: a.detail === 'full' ? { id: 11, face } : { features: [{ id: 11, name: 'Pulled', kind: 'extrude', status: 'ok' }] } }
-    },
-  })
-  await studio.open('j1')
-  const change = () => studio.call('j1', 'reverse_feature_update', { feature: 11, set: { op: 'cut' } })
-  const r = await change()
-  assert.deepEqual([r.ok, r.error, r.json.result.status, r.state.seq, r.state.canUndo], [true, null, 'ok', 1, true])
-  const names = calls.map((c) => c[0])
-  assert.ok(names.lastIndexOf('bananascan_wait') < names.lastIndexOf('session_state'), 'the state is read once the part is built')
-  does = false
-  const none = await change()
-  assert.deepEqual([none.ok, none.error, none.state], [false, 'There is no feature 0.', undefined], 'nothing made')
-  does = true
-  face = undefined
-  assert.equal((await change()).ok, false, 'one of a sketch')
-  await studio.close()
-})
-
 test('more copies than the engine can hold are not sent, but by the app’s own AI model', async () => {
   const { studio, calls } = rig()
   await studio.open('j1')

@@ -217,6 +217,10 @@ export function verdictOf(job, result) {
       const own = measuredVerdict(result)
       if (own) return own
       const ref = { ...vars, file: result.inspect.reference, mark: num(iv.passPct) }
+      if (iv.untold && iv.tempMm) {
+        const e = { ...ref, e: len(iv.errorMm) }
+        return { cls: 'close', text: iv.scannerIn ? tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error with what the part’s temperature leaves open (±{e} mm together) could take it either way.', e) : tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and what the part’s temperature leaves open (±{e} mm) could take it either way.', e) }
+      }
       if (iv.untold) return { cls: 'close', text: tu('Cannot be told: {pct} % of the scan within ±{T} mm of {file}, against the {mark} % it takes to pass, and the scanner’s own error (±{e} mm by its last check) could take it either way.', { ...ref, e: len(iv.errorMm) }) }
       return iv.pass ? { cls: 'good', text: tu('Pass: {pct} % of the scan within ±{T} mm of {file}.', ref) } : { cls: 'look', text: tu('Fail: {pct} % of the scan within ±{T} mm of {file}, under the {mark} % it takes to pass. The red and blue areas show where the part differs from it.', ref) }
     }

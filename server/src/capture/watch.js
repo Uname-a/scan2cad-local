@@ -149,7 +149,7 @@ export class ProjectWatch {
       for (const s of project.scans) {
         if (!this.known.has(s.file)) continue
         out.push({
-          project: { id: project.id, name: project.name, version: project.version, known: project.known, preview: Boolean(project.preview), frames: Boolean(project.framesBytes) },
+          project: { id: project.id, name: project.name, version: project.version, known: project.known, preview: Boolean(project.preview), frames: Boolean(project.framesBytes), markers: Boolean(project.markers) },
           kind: s.kind,
           name: s.name,
           rel: s.rel,

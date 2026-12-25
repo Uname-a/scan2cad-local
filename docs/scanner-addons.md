@@ -21,6 +21,8 @@ All of it is in `server/src/capture/`, and none of it names a brand:
 | Fusion | `fuse.js`, `compute.js` | The app's own fusion from saved frames, on the processor or the graphics card. Used only when the brand gives `openFrames`. |
 | Mending | `mend.js` | The frames checked against each other before they are fused again (CAPTURE.md Y71): frames placed wrongly, or of nothing, proposed as steps to place again or leave out. The bridge keeps each project's check (`POST /api/scanners/<brand>/check`) and fuses by the steps the take names (`fuse.mend`). Used only when the brand gives `openFrames`. |
 | Frames by hand | `byhand.js` | Frames left out or put back by hand (CAPTURE.md Y119), on top of the check's steps. The check gives the scanner's path; the window (`public/app/frameview.js`) picks frames on it or by number. The bridge keeps each project's choice in the app's data (`frames-by-hand.json`, `GET` and `POST /api/scanners/<brand>/hand`), and every fusion of the project takes it. It names frames by id, so the ids must stay the same between openings. Used only when the brand gives `openFrames`. |
+| Several in a row | `takeline.js` | Scans taken one after another (CAPTURE.md Y83): a line for each brand, each scan copied or fused once the one before it is. Fed by a wait kept for every next scan (`scan/keep`) and by scans given at once (`take` with `each`). |
+| By a measuring plan | `bridge.js`, `../plans.js` | Checked with nothing clicked (CAPTURE.md Y49, Y16). `plan` in a take's or a wait's details: the plan has the CAD part, so the scan goes straight in, whatever kind lands first. With no wait, a scan whose project has the name kept with a plan (`scanName`: "Bracket", "Bracket 2") is measured by it. While that plan takes no scan (it stopped, or its last part is still being measured) one of several is put off: `held` in the brand's status, `putOff` in the `scan-landed` message. |
 
 The window side is shared too:
 
@@ -36,8 +38,10 @@ GET  /api/scanners/compute                  what fusion runs on: { compute, card
 GET  /api/scanners/<id>/preview/<project>   the project's picture (only one the watcher has read)
 POST /api/scanners/<id>/take                { project, rel, start, ...a dropped scan's details } → the job
 POST /api/scanners/<id>/take                { pieces: [{ project, rel }], ... } → one job of two to eight scans, the pieces of one part
+POST /api/scanners/<id>/take                { each: [{ project, rel }], ... } → { inLine }: a job of its own for each, one after another
 POST /api/scanners/<id>/scan                { details, whole } → its program started (unless open) and its next scan waited for
 POST /api/scanners/<id>/scan                { addTo: <a finished part's job> } → its next scan added to that part
+POST /api/scanners/<id>/scan/keep           the wait made one for every next scan, until stopped
 POST /api/scanners/<id>/scan/stop           the waiting stopped
 ```
 

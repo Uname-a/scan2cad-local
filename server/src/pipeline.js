@@ -44,9 +44,10 @@ import { removeMarkerDots } from './markers.js'
 import { MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
+import { toTwenty, twentyStep } from './parttemp.js'
 import { trialOf } from './capture/capture.js'
 import { stretchCloud } from './scanfile.js'
-import { bandsFor, referenceOf, placeOnReference, inspectVerdict, scannerCheck } from './inspect.js'
+import { bandsFor, referenceOf, placeOnReference, errorWith, inspectVerdict, scannerCheck } from './inspect.js'
 import { mostlyFreeform, readRegions, regionsNote } from './regions.js'
 import { correctedByHand, fellByHand } from './handfaces.js'
 import { frameOf, hintFacts, hintsInRun, ignoreRegions, toRun } from './hints.js'
@@ -788,6 +789,25 @@ async function runJob(job, ctx, run = {}) {
     }
   }
   removeCalibrated(job.dir)
+  // A check of a part measured warm or cold: the scan brought back to 20 °C, what a drawing's sizes are at (parttemp.js).
+  if (job.purpose === 'inspect' && !/\.(step|stp)$/i.test(scanFile)) {
+    const twenty = toTwenty(job.fields, result.scan?.size)
+    if (twenty?.unknown) result.warnings.push(`The part was at ${twenty.c} °C, and how much "${twenty.material ?? 'no material'}" grows is not known here: its sizes are not brought back to 20 °C. Write its growth behind the material's name, such as "24 ppm".`)
+    else if (twenty) {
+      const r = await tryCall('scan_scale', { factor: twenty.factor })
+      if (r) {
+        mmPer *= twenty.factor
+        if (result.scan && r.json?.size?.after) result.scan = { ...result.scan, size: r.json.size.after }
+        const told = twentyStep(twenty)
+        result.prep.push(told)
+        log(`Temperature: ${told.step}`)
+      } else {
+        twenty.unknown = true
+        result.warnings.push('The scan could not be brought back to 20 °C: its sizes are those at the temperature it was measured at.')
+      }
+    }
+    if (twenty) result.twenty = twenty
+  }
 
   // What the person brushed away (marks.js): gone before anything is read off the scan, measured against or modelled.
   const left = await leaveOutMarked({ dir: job.dir, files: markFiles, prepare: job.prepare, mmPer, stretch, triangles: result.scan?.triangles, call, tryCall, log, signal, work: markPointsApart })
@@ -2207,23 +2227,27 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const anglesOff = result.angles?.off > 0
   result.status = isMet(target) && !anglesOff ? 'done' : reached ? 'target_reached' : 'not_done'
   // A check against a CAD part: pass or fail at the tolerance (inspect.js), said as done or not done. The scanner's
-  // last check and its error said with it; a verdict its error could turn either way, "cannot be told" (Y89).
+  // last check and its error said with it; a verdict its error, or the ± of a part brought back to 20 °C (Y88), could
+  // turn either way, "cannot be told" (Y89).
   if (inspectOnly) {
     const box = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan?.bounds
-    const check = scannerCheck(result.calibration, box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : null)
+    const across = box ? Math.max(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : null
+    const check = scannerCheck(result.calibration, across)
+    const error = errorWith(check, result.twenty, across)
     let shares = null
-    if (check?.errorMm > 0) {
-      const at = bandsFor(T, check.errorMm)
+    if (error?.errorMm > 0) {
+      const at = bandsFor(T, error.errorMm)
       const file = path.join(dir, 'deviation-scan.ply')
       const got = fs.existsSync(file) ? await bandSharesApart(file, at).catch(() => null) : null
-      if (got?.measured) shares = { low: T - check.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
+      if (got?.measured) shares = { low: T - error.errorMm > 0 ? got.within[at[0]] : 0, high: got.within[at.at(-1)] }
     }
-    result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check, shares }) }
+    result.inspect = { ...result.inspect, check, verdict: inspectVerdict({ review: result.review, T, check: error, shares }) }
     // Named points, chosen faces and sizes (measurerun.js, Y48): each read off the scan and judged by its own tolerance
     // and its own ±; one outside fails the part, one that cannot be told leaves a pass untold. CSVs beside the report.
     await measureCheck({ dir, outDir, base, result, measure: withList(job?.measure, namedPoints), plan: job?.plan ?? null, T, call, log })
     result.status = result.inspect.verdict?.pass ? 'done' : 'not_done'
     log(check ? `The scanner's last check: its calibration "${check.name}" of ${check.date}, an error of about ±${check.errorMm} mm over this part` : 'No check of the scanner on record: the verdict takes it to read true')
+    if (error?.tempMm) log(`Temperature: bringing the part back to 20 °C leaves about ±${error.tempMm} mm over it, counted in the verdict and in each value's ±`)
     if (result.inspect.verdict?.untold) log(result.inspect.verdict.words)
   }
   if (anglesOff && !inspectOnly) result.warnings.push(`${anglesWords(result.angles)}: the part is not met until they are within ±${result.angles.limitDeg}°.`)

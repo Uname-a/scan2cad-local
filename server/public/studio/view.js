@@ -14,8 +14,10 @@ import { t, tn } from '../i18n.js'
 import { inches, len, lenText, tu } from '../lengths.js'
 import { api, bytes, jobId } from './api.js'
 import { showBox } from '../scalebar.js'
+import { chainOf, edgeNet, loopOf } from './edgewalk.js'
 import { between, columns } from './rigid.js'
-import { emit, featureFull, on, session, showWith } from './session.js'
+import { rimsOf } from './rims.js'
+import { call, emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
 import { takesOf } from './takes.js'
@@ -77,6 +79,7 @@ export function setShown({ scan, part, elements, element, sketch, body } = {}) {
   layBodies()
   drawElements()
   drawSketches()
+  drawRims()
   emit('shown')
 }
 
@@ -160,6 +163,42 @@ async function drawSketches() {
     if (f) sketches.set(id, f)
   }
   stage.setSketches(want.map((id) => sketches.get(id)), new Set(now?.type === 'sketch' ? [now.id] : []))
+}
+
+// The open edges of the part's surfaces (rims.js): what the engine said of them, of which bodies, and those drawn.
+const rims = { json: null, of: '', list: [] }
+/** The step and its bodies: while the engine still builds a step, its bodies are not told yet. */
+const rimsNow = () => [session.state?.seq, ...(session.state?.bodies ?? []).map((b) => `${b.id} ${b.solid}`)].join()
+async function drawRims() {
+  if (!stage) return
+  const of = rimsNow()
+  if (rims.of !== of) {
+    Object.assign(rims, { of, json: { bodies: [] } })
+    for (const { id, solid } of session.state?.bodies ?? []) {
+      if (solid) continue
+      // All its edges: describe (365280f) does not take { open: true }.
+      const r = await call('reverse_body_describe', { body: id }, { quiet: true }).catch(() => null)
+      if (rims.of !== of) return
+      rims.json.bodies.push(...((r?.ok && r.json?.bodies) || []))
+    }
+  }
+  rims.list = shown.part ? rimsOf(rims.json, shown.hiddenBodies) : []
+  stage.setRims(rims.list)
+}
+const rimValue = (r) => ({ near: r.near, faces: null, open: r.body })
+const rimHit = (at) => at && { type: 'edge', value: rimValue(rims.list[at.id]), ends: rims.list[at.id].ends, hot: { edges: [rims.list[at.id].ends] } }
+/** An edge there, of the part or a surface's open one: the nearer to the pointer. */
+function anyEdge(e, px, hit) {
+  const edge = stage.edgeAt(e, px, hit)
+  const rim = stage.rimAt(e, px)
+  return rim && (!edge || rim.off <= edge.off) ? { off: rim.off, got: rimHit(rim) } : edge && { off: edge.off, got: edgeThere(edge, hit) }
+}
+/** The open edges one goes on into: round the surface's rim, or smoothly. */
+function rimsOn(ends, how) {
+  const i = rims.list.findIndex((r) => r.ends === ends)
+  if (i < 0) return []
+  const net = edgeNet(rims.list)
+  return (how === 'chain' ? chainOf(net, i) : loopOf(net, i, rims.list[i].faces[0])).map((k) => rims.list[k])
 }
 
 // ---- the looks
@@ -423,7 +462,7 @@ function under(e) {
   // The part's own face where there is one: the scan lies about its surface.
   if (region && (!hit || hit.cap || own.far < hit.far - besideOf())) return region
   if (kind === 'edge') {
-    const edge = edgeThere(stage.edgeAt(e, EDGE_ASKED, hit), hit)
+    const edge = anyEdge(e, EDGE_ASKED, hit)?.got
     return edge ?? (hit && !hit.cap && { type: 'edge', value: { near: hit.at, faces: null }, hot: { points: [hit.at] } })
   }
   return takes.may('face') ? faceThere(hit) : null
@@ -464,12 +503,12 @@ function nearest(e) {
   if (scan && (!hit || scan.far < hit.far + besideOf())) return scan
   const corner = may('corner') && cornerThere(e, hit)
   if (corner) return corner
-  const edge = may('edge') ? stage.edgeAt(e, EDGE_BY, hit) : null
+  const edge = may('edge') ? anyEdge(e, EDGE_BY, hit) : null
   // A sketch lies on the edges made from it, and is drawn over them.
   const sketch = may('sketch') ? stage.sketchAt(e, SKETCH_BY) : null
   const drawn = sketch && (!edge || sketch.off <= Math.max(3, edge.off + 1)) ? sketchThere(sketch) : null
   if (drawn) return drawn
-  if (edge) return edgeThere(edge, hit)
+  if (edge) return edge.got
   const face = may('face') ? faceThere(hit) : may('body') ? bodyThere(hit) : null
   // An element lying on the face it was fitted to is not in front of it.
   const el = may('element') ? stage.elementAt(e) : null
@@ -486,6 +525,7 @@ export function lying(e) {
   const got = []
   if (want.includes('edge')) {
     const seen = new Set()
+    for (const rim of stage.rimAt(e, asked ? EDGE_ASKED : EDGE_BY, true) ?? []) got.push({ far: 0, ...rimHit(rim) })
     for (const hit of faces) {
       const edge = stage.edgeAt(e, asked ? EDGE_ASKED : EDGE_BY, hit)
       if (edge && !seen.has(edge.ends)) (seen.add(edge.ends), got.push({ far: hit.far - 0.02, ...edgeThere(edge, hit) }))
@@ -632,6 +672,10 @@ export function widen(how) {
   if (how !== 'feature' && type === 'edge') {
     const are = new Set(had.map((p) => edges.get(edgeKey(p))))
     for (const p of had) {
+      if (p.open !== undefined) {
+        list.push(...rimsOn(edges.get(edgeKey(p)), how).map((r) => ({ value: rimValue(r), ends: r.ends })))
+        continue
+      }
       const round = (face) => stage.edgesOn(edges.get(edgeKey(p)), how, face)
       let got = round(p.on)
       if (how === 'loop' && p.faces && got.every((x) => are.has(x.ends))) got = round(p.faces.find((f) => f !== p.on))
@@ -813,6 +857,7 @@ export function initView(el, { mouseStyle, flatView = false } = {}) {
   }
   let seq = null
   on('state', () => {
+    if (rims.of !== rimsNow()) drawRims()
     if (session.state?.seq === seq) return
     seq = session.state?.seq
     // What was picked and is no more, with an undo or a delete.
@@ -828,6 +873,7 @@ export function initView(el, { mouseStyle, flatView = false } = {}) {
     setLook(look)
     drawElements()
     drawSketches()
+    drawRims()
     relight()
   })
   // Opened again: the shapes are numbered from one again.

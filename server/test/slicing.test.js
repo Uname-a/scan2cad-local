@@ -114,7 +114,7 @@ test('a part sliced: with the presets asked for, in a folder of its own, and wha
   const { seen, slicing } = pretendOrca()
   const dir = path.join(tmp, 'sliced')
   const r = await slicing.slice({ ...what, dir, orient: true })
-  assert.deepEqual({ ...r, files: null }, { files: null, minutes: 69.5, grams: 14, layers: 38, height: 6.12, bed: 55, warnings: ['a floating region'], pictures: [] })
+  assert.deepEqual({ ...r, files: null }, { files: null, minutes: 69.5, grams: 14, layers: 38, height: 6.12, bed: 55, warnings: ['a floating region'], pictures: [], supports: null })
   assert.deepEqual(fs.readdirSync(dir).sort(), ['part.gcode', 'part.gcode.3mf'])
   const [s] = seen
   assert.deepEqual([s.presets[0].name, s.presets[1].name, s.filament.name, s.part], ['Acme One 0.4', '0.20 Own', 'PLA @One', 'THE PART'])
@@ -148,6 +148,17 @@ test('a slice that failed says why, in the slicer’s words where it has some', 
   await assert.rejects(pretendOrca({ plates: 2 }).slicing.slice({ ...what, dir }), /more than one plate/)
 })
 
+test('several on one plate: each part’s own file is given to the slicer, and what does not fit is said', async () => {
+  const { seen, slicing } = pretendOrca()
+  const other = path.join(tmp, 'other.stl')
+  fs.writeFileSync(other, 'ANOTHER')
+  const dir = path.join(tmp, 'several')
+  await slicing.slice({ ...what, dir, others: [PART, other] })
+  assert.deepEqual(seen[0].args.slice(-3).map((f) => path.basename(f)), ['part.3mf', 'part_2.3mf', 'part_3.stl'])
+  await assert.rejects(pretendOrca({ plates: 2 }).slicing.slice({ ...what, dir, others: [PART] }), /2 parts do not fit on one plate/)
+  await assert.rejects(pretendOrca({ code: 1, result: null, text: 'All objects are outside of the print volume.' }).slicing.slice({ ...what, dir, others: [PART] }), /do not all fit/)
+})
+
 test('PrusaSlicer: asked for its printers and presets, and the part put on the middle of the bed', async () => {
   const asked = []
   const runner = async (exe, args) => {
@@ -165,6 +176,11 @@ test('PrusaSlicer: asked for its printers and presets, and the part put on the m
   assert.deepEqual([r.minutes, r.grams, r.layers, r.files.project, r.warnings], [46.2, 13.6, 2, undefined, ['print warning: Low bed adhesion']])
   const last = asked.at(-1)[1]
   assert.equal(last[last.indexOf('--center') + 1], '125,105')
+  // Several are laid out on the bed, not all put on its middle; laid over each other, no job.
+  await slicing.slice({ slicer: 'prusa', machine: 'MK4S 0.4', process: 'Fast', filament: 'My PLA', input: PART, others: [PART], dir: path.join(tmp, 'prusa') })
+  const two = asked.pop()[1]
+  assert.ok(!two.includes('--center') && two.includes('--merge') && two[two.indexOf('--duplicate') + 1] === '1')
+  assert.deepEqual(two.slice(-2).map((f) => path.basename(f)), ['part.3mf', 'part_2.3mf'])
   // Asked once each, however often it is wanted.
   assert.equal(asked.length, 3)
   assert.equal(bedCenter({ type: 'Rectangle', width: 200, height: 100, origin: '[100, 0]' }), '0,50')
@@ -274,7 +290,22 @@ test('the service: a part sliced, saved and sent; not once the part has changed,
     const other = await post(`${print}/send`, { slice, printer: id })
     assert.deepEqual([other.status, other.body.code], [400, 'again'])
     await post('/api/printers', { id, machine: 'Acme One 0.4' })
+    // Two of it and one of another part: refused where that one has no file, not sent once either has changed.
+    const mate = svc.jobs.create({ name: 'lid' })
+    assert.match((await post(print, { ...ask, with: [mate.id] })).body.error, /lid has no 3MF or STL/)
+    for (const copies of [0, 1.5, 51, 'x']) assert.equal((await post(print, { ...ask, copies })).status, 400)
+    const mateOut = path.join(svc.jobs.dirOf(mate.id), 'out')
+    fs.mkdirSync(mateOut, { recursive: true })
+    fs.writeFileSync(path.join(mateOut, 'lid.3mf'), 'L')
+    const three = await post(print, { ...ask, copies: 2, with: [mate.id, mate.id, job.id] })
+    assert.deepEqual([three.body.parts, three.body.picture, three.body.supports], [3, false, null])
+    assert.match((await call(`${print}/${three.body.slice}`)).headers.get('content-disposition'), /bracket_x3\.gcode/)
+    assert.equal((await call(`${print}/${three.body.slice}?kind=picture`)).status, 404)
+    assert.equal((await post(`${print}/send`, { slice: three.body.slice, printer: id })).status, 200)
+    fs.writeFileSync(path.join(mateOut, 'lid.3mf'), 'CHANGED')
     const before = got.length
+    assert.equal((await post(`${print}/send`, { slice: three.body.slice, printer: id })).status, 409)
+    assert.equal(got.length, before)
     fs.writeFileSync(path.join(dir, 'bracket.3mf'), 'CHANGED')
     const stale = await post(`${print}/send`, { slice, printer: id })
     assert.deepEqual([stale.status, stale.body.code], [409, 'again'])

@@ -55,6 +55,7 @@ function pickedLine() {
   }
   if (p.type === 'edge') {
     const names = (p.faces ?? []).map((i) => faceWord(viewer()?.faces()[i]?.kind))
+    if (p.open !== undefined) return t('Open edge of {name}', { name: session.state.bodies.find((x) => x.id === p.open)?.name ?? t('a surface') })
     return [t('Edge'), names.length === 2 ? t('between {a} and {b}', { a: names[0], b: names[1] }) : ''].filter(Boolean).join(' · ')
   }
   if (p.type === 'element') {

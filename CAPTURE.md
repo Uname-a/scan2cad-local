@@ -1153,6 +1153,14 @@ core.
 - **Y16 · Straight to inspection · Both · S · P2.** A STEP kept with a part
   name: each new scan of that name is inspected against it and the PDF
   written, with nothing clicked (the measuring plans of Y49 build on this).
+  - **Built 24 December**, the other way round: the STEP is a measuring
+    plan's, and the plan is kept with a name (*Measuring plans*, "Measure each
+    new scan the scanner's program names …", Engineer). A scan that lands with
+    no wait for it is measured by the plan when its project has that name, or
+    that name and a number set off from it: "Bracket", "Bracket 2",
+    "Bracket_03", not "Bracket2" or "Bracket left". One plan a name, the
+    longest that fits first. The mesh made of a cloud measured already is the
+    same scan. See Y49 for the rest and what was run.
 - **Y17 · When Revo Scan changes · Engineer · S · P2.** The reader checks
   the project's version field and the fields it needs, and says plainly
   "this Revo Scan version writes a project this app does not know yet"
@@ -1277,6 +1285,34 @@ core.
     .deb installs it, and from an AppImage the window shows the one command
     that does (docs/scanner-addons.md). The Linux half is compiled and
     answers "no scanner" in WSL, but it has not been tried on a scanner.
+  - **The part's half, built 24 December** (`server/src/parttemp.js`). The
+    part's temperature is a field of its own beside the serial number, in New
+    scan and in the look before a check, where its material is asked for too
+    (Engineer). A check against a CAD part scales the scan back to 20 °C
+    before anything is read off it; the report, the inspection PDF, its data
+    and the record say from what temperature, by what growth and with what ±.
+    The growth is a handbook's middle figure for the kind of material (23
+    kinds; the metals, ABS, PC, nylon, PMMA, ASA, PETG and PP set against
+    published tables on 24 December, PLA, POM, PEEK and zamak not); one not
+    known, or filled with fibres, is not guessed at: "24 ppm" behind its name
+    sets it. What a part is only plated with does not count.
+  - Tried on the charger, checked in the app at 20 °C and again as PLA at
+    40 °C: 121.747 mm across became 121.577, as reckoned.
+  - **The ± counts, 24 December.** What bringing a part back leaves open (the
+    material's spread and a degree of the typed temperature) is a share of a
+    length, as the scale of a calibration is. It joins the scanner's error the
+    same way (`errorWith` in `server/src/inspect.js`): by its own length in
+    the ± of each point, face, size and feature, by half the part in the whole
+    part's verdict, and by the lever from the datums where a plan sets the
+    scan by them. A verdict it could turn either way is "cannot be told", with
+    the temperature named as the reason. With no scanner check on record it
+    counts alone. Tested with made-up readings, not on a part measured warm.
+    A part typed as 20 °C, or with no temperature, has no such ±, though its
+    thermometer may be a degree out too; checks made before this keep theirs.
+  - **The ball plate check's temperatures** are read from the project file
+    (`measurement.scan_temp` and `cal_temp`) and kept with the scan where the
+    cable gave none. All 106 projects here hold 0 for both, no check having
+    been made, so no filled one has been read.
 - **Y89 · Nothing of ours costs accuracy · Both · M · P1 · done 3 December.** A "measuring"
   cleanup preset that moves no point: no smoothing, no thinning, nothing
   filled. Every step that does move points says by how much. Each
@@ -1510,6 +1546,21 @@ What is in it, and how it is laid out, is in `docs/capture-frames-file.md`.
   time; a stretch of frames dropped (the moment the part was knocked); a
   region fused again finer. Revo Scan's Key Frames Edit, with the result
   still a list of steps.
+  - The slider and a stretch dropped are Y119, built 7 December.
+  - **A region fused again finer, built 24 December** (`finerOf` and
+    `partFrame` in `fuse.js`, `public/app/finer.js`). *Finer in a place*
+    under a scan opens its frames' view; a click on the scan marks a place,
+    with how far round it and how far apart its points are to be, up to
+    twelve. Each is a step under the scan's row that can be unticked, and
+    *Fuse again* takes the ones ticked. What falls in a place goes into finer
+    cells, the rest into those asked: no point is in both. The job and its
+    report say it. The places are kept while the window is open, not after.
+  - **Tried** on a real laser scan (3,179 frames), read only: at 0.4 mm
+    494,892 points in 5.8 s; with one place of 6 mm at 0.1 mm 3,892 points
+    there in place of 680, 498,128 in all, in 5.9 s; the whole scan at 0.1 mm
+    is 2,865,159 points in 40.5 s and has 3,880 there. **Not tried:** the
+    way from there to a mesh, whose edge length goes by the cloud's usual
+    point distance, so a mesh of the whole may not keep the finer place.
 - **Y22 · The poses checked · Engineer · L · P3.** The marker positions
   solved again over all frames and compared with Revo Scan's own: how far
   the two differ is a reading of the scan's trustworthiness.
@@ -2296,6 +2347,22 @@ second half of Y78 and for Y83.
   by deviation as it grows, and the CAD faces not yet seen are shown, so
   scanning stops when the part is covered and judged. For the bridge,
   the same after each scan lands: "faces 12 to 15 have not been seen".
+  - **The bridge's half, built 24 December** (`capture/seen.js` and
+    `seenkept.js`, `public/app/scanseen.js`). Under "Scan with Revo Scan",
+    *Which faces of a CAD part are not seen yet…* takes its STEP (Engineer; in
+    Simple the STEP picked to check against is used, with nothing more
+    asked). Each scan that lands is laid on it by shape, and the faces under
+    20 % seen, or under 70 %, are named and shown on the scan. What any scan
+    since the STEP was given saw counts. A part that looks the same turned
+    round is said to, and a scan that lies on it over less than 60 % is
+    refused.
+  - **Measured** on the M12 charger's scan and its engineer's STEP (98
+    faces): whole, every face seen, 0.022 mm RMS; the half of it that faces
+    up alone laid within 0.013 mm of the same place, 93 % seen, seven faces
+    named. 7 s on a loaded computer. **Not tried:** a scan from the scanner
+    against its own CAD part (none is here). A scan with much table in it is
+    refused: take the table away in the scanner's program first. The face
+    numbers are the STEP's own order.
 - **Y79 · Keys, choices and manners · Both · M · P2.** The scanner's
   buttons set to taste, the turntable and "finish" among them; keyboard
   and macro-pad keys for exposure, start and pause; every choice
@@ -2304,6 +2371,28 @@ second half of Y78 and for Y83.
 - **Y80 · Global markers looked after · Engineer · S · P2.** A marker
   deleted, the origin set on the marker frame, a mat or a fixture's
   markers kept by name and reused in later scans.
+  - **Built 24 December** (`server/src/capture/markerframes.js`,
+    `public/app/markerframes.js`). *Keep its markers…* under a scan keeps the
+    markers it was made on, or its project's own global-marker frame, under a
+    name. In 3D a marker is picked and taken away, or made the origin, the one
+    along X, or a third in the flat. A scan taken to clean whose markers lie
+    on a kept frame, six at least, begins in that frame's coordinates, and
+    several scans of one part are placed through it. The report names the
+    frame. A frame the program measured for the project goes first.
+  - Tested on made markers, and in the app with one real scan: its 37 markers
+    kept, the origin set, one taken away, and the same scan taken to clean
+    placed by the other 36. A second scan of the same mat has not been tried.
+  - **A scan taken to model, 24 December**: the copy in its job is moved into
+    the frame's coordinates before anything reads it, its points and normals
+    where they stand in the file (`movePly`), Revo Scan's own file as it was.
+    The part is still built on its own axes; with "Keep the scanner's
+    coordinates" its STEP, STL and 3MF lie in the fixture's. A scan to check
+    is laid on its CAD part instead, and one that is no binary PLY is left as
+    it is, which the log says. Pieces to model are placed by their markers' pairs and
+    not moved as a whole: that would take the pairs in the frame's coordinates
+    too. Tested on made markers; the
+    moving itself on copies of 14 of Revo Scan's own files, right to 0.00004 mm
+    (548,000 points in a quarter of a second). Not run through to a part.
 - **Y81 · Large parts · Engineer · XL · P3.** Coded targets and a scale bar
   photographed with the scanner's own cameras, for a frame that holds over
   metres. The calibration bars of Y90 serve as the scale bars, each as good as
@@ -2314,6 +2403,20 @@ second half of Y78 and for Y83.
 - **Y83 · A queue of scans · Both · S · P2.** Several scans taken one
   after another, each processed behind the next, on the job queue the
   app has.
+  - **Built 24 December** (`server/src/capture/takeline.js`,
+    `public/app/scanners.js`). After "Scan with Revo Scan", *Keep taking
+    scans* (both levels): every next scan is taken in as it lands, for what
+    the press said, until *Stop waiting*. The window stays behind Revo Scan
+    and only says what it took. Copies, and fusions from frames, stand in a
+    line, one at a time; each job then waits in the app's queue, which can be
+    held for the night as ever. The mesh made of a cloud taken already is
+    passed over. Scans made before are ticked and taken with *Each a part of
+    its own* (Engineer).
+  - To check against a part in Simple, each scan is held to the STEP picked at
+    the press, by the window, which has to stay open. In Engineer a check of
+    several goes by a measuring plan (Y49). What is still in line when the app
+    stops is not taken; it stays in Revo Scan's projects.
+  - Tested on a made-up brand. **Not tried** with the scanner.
 
 ### Phase 4 · One flow
 
@@ -2342,6 +2445,20 @@ second half of Y78 and for Y83.
   has not been seen", "this face reads noisy: shiny? try the spray", "these
   holes are deeper than the cross lines reach: single line". B5's advice,
   moved to where it can still be acted on.
+  - **The bridge's half, built 24 December** (`capture/seen.js`). Each fused
+    cloud that lands is read in a worker and what it lacks is said, under its
+    row and as a notice; *What is still missing?* asks it of any scan listed.
+    A side not seen: the areas facing each way cancel out on a whole part, so
+    what is left over is the opening, its size and its direction. A noisy
+    face: how far points lie from a curved surface through their neighbours,
+    patch by patch. A hole whose wall was seen but neither floor nor rim at
+    its end, unless it ends on the side not seen.
+  - **Looked at** on 24 of the projects here (read only), 1 to 6 s each on a
+    free computer: 21 have a side not seen, seven a noisy face, no hole was
+    called too deep. Whether each is right was not checked against the parts.
+    Two openings facing each other cancel out and are not told; holes need a
+    wall seen most of the way round; a scan whose points do not say which way
+    they face is told nothing.
 - **Y91 · Scan again where the model asks · Both · L · P1.** The step back
   that only one program can take. When the part is modelled and reviewed
   against the scan, each place where the two disagree is sorted: the scan is
@@ -2396,6 +2513,23 @@ second half of Y78 and for Y83.
   needed, and whether the marker mat or a frame round the part serves better
   than dots on it, shown as a picture to work from. By Y66's rules, so a
   layout made this way passes Y66's check. It serves the bridge too.
+  - **Built 24 December** (`server/src/capture/planmarkers.js`,
+    `public/app/markerplan.js`, `markerpicture.js`; *Where do the markers go?*
+    under the scanner's heading, at both levels, open while a scanner add-on
+    is on). The part's three sizes typed in, or its STEP, give the carrier:
+    dots on the part itself; a mat round a small one, some dots on blocks
+    where the part stands tall; a frame with standing sides round a thin one,
+    so that both faces are scanned against the same dots. The dots go where
+    the surface is flat and off the edges, uneven, five in every view, and
+    the layout is run through Y66's own check until it finds nothing. The
+    picture has a drawing a side, at one scale, each dot numbered, and is
+    saved as an SVG.
+  - Tried on seven sizes from 40 to 500 mm: 10 to 106 dots, nothing found by
+    the check, 0.2 to 2.2 s each. A part of 700 × 500 × 400 mm takes 293 dots
+    and 11 s, and the check still finds 17 places after two tries. One wanting
+    more than about 400 is told how many and how far apart, with no picture.
+  - No layout made this way was put on a part and scanned. The sizes that part
+    a mat from a frame are this app's own choice, not Revopoint's.
 - **Y57 · The cleanup on the card · Engineer · L · P2.** *(Overtaken: `GPU.md`
   phase 3, GP15 to GP18, settled 23 December.)* The cleanup's
   slowest steps moved onto Y55's layer where measuring shows a gain:
@@ -2415,6 +2549,13 @@ second half of Y78 and for Y83.
   `scan2cad_scan` beside the other MCP tools: list what the scanner has made,
   start a turntable scan and wait for it. Forum users ask for this for robot
   arms. The laser comes on only by Y105's rule.
+  - **The list, built 24 December** (`scan2cad_scans`, `docs/api/mcp.md`):
+    the scans of each scanner add-on that is on, newest first, each with an id.
+    `scan2cad_start`, `scan2cad_build` and `scan2cad_clean` take one by that
+    id (`scan`), so it comes in with its scanner's settings and calibration as
+    from the window, and nothing is written into the scanner's project.
+  - **Left:** `scan2cad_scan`, which starts a scan. It needs the scanner
+    driven (route 3) and Y105's rule for the laser.
 - **Y44 · A phone as a second screen · Simple · M · P3 · needs decision 5.**
   What Revo Mirror does. The service listens on this computer only, on
   purpose; opening it to the network is a security decision first.
@@ -2425,11 +2566,42 @@ second half of Y78 and for Y83.
   errors. No scan data and no serial number unless ticked, never a password,
   and nothing is sent by the app itself: the client sends the file as they
   choose.
+  - **Built 24 December** (`server/src/capture/faultreport.js`, *A fault
+    report…* under the scanner's heading, at both levels). One plain text
+    file: what went wrong in the person's words, the versions (Revo Scan's by
+    its newest project), the computer, the card and its driver, whether the
+    scanner answers on a cable and how warm it is, the last live view's rate
+    and losses, the last errors, and what was noted of the scanner since the
+    app was started, the frame checks with it. Scans and CAD parts stand as
+    "scan 1" and "part 1"; keys are taken out as in the diagnostics bundle.
+    Two ticks, both off: the names with the app's older log, and the serial
+    number.
+  - The model and the firmware are typed in: this app reads neither. Wi-Fi is
+    not told from no scanner at all. The live tracking log waits for the
+    tracking of the direct route (Y22). Not tried with a scanner connected.
 - **Y98 · The first scan, led · Simple · M · P2.** A walk through a first scan
   in the window: warming up, the markers (Y95), distance and speed, when it is
   enough (Y73), what to do when tracking is lost. It can be practised with no
   scanner, on a recorded scan played back, which also shows the app to a
   client who has no scanner on the desk. In the app's nine languages.
+  - **Built 24 December** (`public/firstscan.js`, `public/app/firstscan.js`):
+    "Your first scan, step by step", under the scanner's scans. Eight steps:
+    warming up, markers (with Y95's window), distance, speed, a place lost and
+    found again, when it is enough, turning the part over, and taking it into
+    the app. The scan grows as the scanner's cone passes over it, grey, orange
+    and green for unseen, thin and enough, with the distance, how much of the
+    view was scanned before, and "too near", "too far", "too quick" or "lost".
+  - **The recording is made up in code**: a plate with two bosses, scanned
+    with each of the usual mistakes once. No real scan is in the repository.
+    A scan of the person's own can be played in its place, where Revo Scan
+    kept its frames: its points and the path Y71's check gives, only read.
+  - The figures are guidance, not measured here: 200 to 400 mm is Revopoint's
+    for the MetroY; ten minutes' warm-up, a point seen in 5 frames as enough
+    and a view under half known as too quick are this app's own. A real scanner loses
+    its place by its markers and the part's shape, which the made-up scan does not model.
+  - Tried in the app on the made-up recording and on three real scans of 93 to
+    123 frames, read in 4 to 17 seconds. Not tried by someone new to scanning,
+    which is REQ-91's test. English only for now, as all new texts are.
 
 ### Phase 5 · Measuring, against Revo Measure
 
@@ -2569,10 +2741,26 @@ requests, made under its own rules.
   - **Run** through the engine on the M12 charger case: by the inbox (stopped
     at a point it could not read), on a folder of two (the same scan passed;
     stretched 1 % in x it failed on three points and was set aside), a changed
-    STEP refused, then taken by the plan and run again. **Not tried:** a scan
-    landing from the scanner's program through the bridge (Y11), which does
-    not choose a plan yet; a folder run left for hours; a network share; real
-    scans of several parts.
+    STEP refused, then taken by the plan and run again. **Not tried:** a
+    folder run left for hours; a network share; real scans of several parts.
+  - **As each scan lands from the scanner, 24 December**
+    (`server/src/capture/bridge.js`). With a plan chosen in New scan, "Scan
+    with Revo Scan" waits for a scan to be measured by it and takes it
+    straight in, *Keep taking scans* does so with every next one, and *Inspect
+    it* and *Each a part of its own* on the scans listed ask for no STEP. A
+    plan kept with a name takes the scans of that name with no press at all
+    (Y16). A plan that stops at a part that does not pass is asked before each
+    unasked scan: those behind it are put off, said once, counted under "Scan
+    with", and taken in their order once the plan goes on. They are kept only
+    while the app runs; after that they stand in Revo Scan's projects as ever.
+    Run in the app through the engine on a made-up Revo Scan project of the
+    M12 charger case, the plan kept with the name Charger and set to stop: the
+    first scan landed and was measured, with its PDF, in 72 seconds with
+    nothing clicked (99.6 % within ±0.25 mm, a pass); a second, landed 9
+    seconds after, waited for it and then ran by itself (the CAD tessellation
+    of 2,592 triangles as a mesh, a fail); a third was taken with *Inspect it*
+    and no STEP asked. **Not tried** with the scanner: "Scan with Revo Scan"
+    was not pressed, only tested on a made-up brand.
 - **Y94 · Each dimension with its own ± · Both · L · P1 · part of it Engine.**
   A hole seen over a quarter of its circle is known worse than one seen all
   round, and Y89 knows only the scanner's error as a whole. Each fitted
@@ -2615,6 +2803,15 @@ requests, made under its own rules.
     numbers on the scan) with their normals and leftovers, and the coverage for
     planes and balls as well. With those the engine's own dimensions, on
     every kind of feature, take their ± from `spread()` as it is.
+  - **The engine's half built 24 December** (pinned at `365280f`):
+    `element_evidence` reads all of that for a fitted plane, sphere, cylinder,
+    cone, torus or slot: the covariance of its numbers for an error of one of
+    each point, the coverage, and, asked for, up to 6000 of its points with
+    their numbers on the scan, normals, leftovers and rows. It changes nothing.
+    **The app's half is left:** feed those points and rows to `spread()`.
+    Sigma times the root of the covariance is not the ±, only the least it can
+    be: neighbouring points err together, and that formula takes each point's
+    error as its own.
 - **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
   one plan on every next part and keeps a history. Added to it: each dimension
   charted across the parts with its limits, a warning when values drift
@@ -2661,6 +2858,24 @@ requests, made under its own rules.
   scatter takes, split into repeat and person, by the published method (gauge
   R&R). Under a tenth is good; over three tenths is not fit for that
   dimension, and the report says so. Works on scans from any route.
+  - **Built 24 December** (`server/src/repeatability.js`, in the plan's
+    window, Engineer): *Begin a study*, and every scan the plan measures from
+    then on counts, by its serial number and its inspector, until *End the
+    study*. For each point and size: how much of its tolerance the repeats, the
+    people and both take (six standard deviations over the tolerance, by the
+    analysis of variance), and a verdict. Beside it the range the share lies
+    in, 95 in 100, which with three people is wide. A scan without a number or
+    an inspector is not counted, nor is the same scan measured twice; people
+    and parts that do not make a whole table are left out, and the count is
+    shown. As a CSV with every run. What the last study found not fit is said
+    over the figures in the report and PDF of each part measured after it.
+  - **Held to** the worked example of the AIAG manual (ten parts, three
+    people, three times): repeat 0.19993, person 0.22684, both 0.30237, part
+    1.04233, four groups, as printed. On made-up studies the share found is the one
+    put in, and nine ranges in ten hold it.
+  - **Not tried:** real people, parts and scans. A dimension with one limit
+    has no share. The share is of the tolerance only; that of the parts' own
+    spread is in the CSV as standard deviations.
 - **Y50 · Features read off the CAD part · Both · M · P2.** *Built 24
   December.* Every plane,
   cylinder, cone, sphere, circle and slot of the STEP offered as a nominal
@@ -2873,7 +3088,7 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | Wall thickness | Have (Revo Measure has none) |
 | Report as PDF | Have |
 | Report as CSV, JSON; header fields | Have (Y52) |
-| Templates run on a folder, with live watching | Have (Y49); a scan through the bridge does not choose one yet |
+| Templates run on a folder, with live watching | Have (Y49), and as each scan lands from the scanner |
 | 12 languages | Have 9 |
 | Evaluated by PTB | Not here; see below |
 
@@ -2905,7 +3120,7 @@ means it works on a scan however it arrived.
 | Calibration reminders, a record, temperature | Creality, Shining, ZEISS | Y27, Y38 | Driven |
 | Photogrammetry for large parts | Scantech, Creality, Shining, ZEISS, Artec | Y81 | Driven |
 | Edges and holes from pictures; pipes | Scantech, Shining | Y82; pipes out | Driven |
-| Several scans before processing | Einstar users | Y83 | Any |
+| Several scans before processing | Einstar users | Have (Y83) | Any |
 | The turntable programmed: rounds of turns and tilts | Revo Scan 5 (since removed); Revopoint users since 2023, with tools of their own | Y102 | The table connected; any |
 | A set routine, then only the places that scanned badly, then turned over | Desk scanners for small parts; a Revopoint user, for jewellery | Y103, Y91 | Driven; proposed scan by scan with the bridge |
 | An API, a robot | Polyga, Matter and Form, Creaform; Revopoint and Einstar users | Y43 | Driven |
@@ -3125,7 +3340,7 @@ frames), our own calibration and the accuracy check on the board (Y38,
 Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
 on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
 against Revo Measure, shares nothing with this and is mostly built: left are
-Y46, Y53, Y93, the engine's share of Y94, and Y45 and Y47 in a check (in
+Y46, Y53, Y93, the app's use of the engine's share of Y94, and Y45 and Y47 in a check (in
 Studio they are).
 
 **The new items for the makers' programs.**

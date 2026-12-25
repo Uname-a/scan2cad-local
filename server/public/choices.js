@@ -143,7 +143,7 @@ async function deletePreset() {
   renderPresets()
 }
 
-const OWN = [['#next-project', 'project'], ['#next-number', 'partNumber'], ['#next-revision', 'revision'], ['#next-serial', 'serial'], ['#next-customer', 'customer'], ['#next-inspector', 'inspector'], ['#next-note', 'note']]
+const OWN = [['#next-project', 'project'], ['#next-number', 'partNumber'], ['#next-revision', 'revision'], ['#next-serial', 'serial'], ['#next-customer', 'customer'], ['#next-inspector', 'inspector'], ['#next-note', 'note'], ['#next-temp', 'temperature']]
 /** What the next scan's job is made with, beside the fields app.js sends: the preset, material, process and the part's own fields. */
 export function nextDetails() {
   const out = { material: $('#next-material').value.trim(), process: $('#next-process').value.trim() }

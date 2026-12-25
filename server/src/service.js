@@ -66,12 +66,14 @@ import { packReadings, readDeviationPly } from './deviation.js'
 import { withFrom } from './makers.js'
 import { planEdits } from './model.js'
 import { dropOldUnsent, keepUnsent, unsentOf } from './unsent.js'
+import { sendCopy } from './sendcopy.js'
 import { ENGINE_EDIT_FILE, improveInstruction, projectFiles, safeName } from './pipeline.js'
 import { detectHardware } from './hardware.js'
 import { RUNTIMES, PROVIDER_RUNTIME, IDLE_UNLOAD_MIN, localOverview, prepareLocalModel, runnerCheck } from './localModels.js'
 import { checkZipSize, streamZip, zipFiles } from './zip.js'
 import { exportSettings, importSettings, MAX_BYTES as SETTINGS_FILE_MAX } from './settingsio.js'
 import { OWN_FIELDS } from './partfields.js'
+import { aboutThis } from './aboutthis.js'
 import { partsCsv, partsOf, stepsOf } from './partsout.js'
 import { cleanupsCsv } from './cloud/cleancsv.js'
 import { PARTS_LABELS, askable, keptParts } from './partsplit.js'
@@ -103,7 +105,7 @@ import { OwnAgents, clientOf, requestFor } from './ownagents.js'
 import { agentRoutes } from './agentroutes.js'
 import { addinZip, fusionPart, fusionParts } from './fusionaddin.js'
 import { whatsNew } from './whatsnew.js'
-import { Slicing, sliceId } from './slicing.js'
+import { MOST_PARTS, Slicing, sliceId } from './slicing.js'
 import { KINDS as PRINTER_KINDS, printDir, printName, sendToPrinter, testPrinter } from './printers.js'
 import { CleanJobs, packPoints } from './cloud/cleanjobs.js'
 import { CardHost, useCardHost } from './cloud/cardhost.js'
@@ -614,7 +616,10 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
   jobs.on(broadcast)
   // The scanner add-ons switched on (capture/addons.js, CAPTURE.md Y11): their programs' projects watched, read-only,
   // new scans offered in the window.
-  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json') })
+  const bridge = makeScannerBridge({ settings, jobs, makeJob: jobFromDetails, broadcast, log: syslog, plans: { get: (x) => plans.get(String(x)) ?? plans.byName(x), forScan: plans.forScan, ready: (plan) => plans.ready(plan, jobs) }, recordingsDir: path.join(DATA_DIR, 'recordings'), handFile: path.join(DATA_DIR, 'frames-by-hand.json'), framesFile: path.join(DATA_DIR, 'marker-frames.json'), about: () => aboutThis({ settings, secrets: [apiToken] }) })
+  // A scan put off till its measuring plan takes the next: a plan let go on, changed or gone, or a part of one ended.
+  plans.onChange(() => bridge.retryHeld())
+  jobs.on((msg) => ['finished', 'removed'].includes(msg.type) && bridge.retryHeld())
   if (openInbox) bridge.apply()
   // A part the inbox made, copied to the results folder as it finishes (settings inbox.results): <results>/<scan name>/,
   // made again after a change. A copy that fails is logged, never the part. Only on the queue's one "finished" event
@@ -1381,6 +1386,16 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' })
       return res.end(text)
     }
+    // The part, its colours and its numbers in one HTML file anyone can open (sendcopy.js, ROADMAP.md D9), made now.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/copy$/)
+    if (mm && m === 'GET') {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      if (j.status === 'running') return send(res, 409, { error: 'The part is being worked on: ask again when it is done.', code: 'busy' })
+      const body = await sendCopy({ dir: jobs.dirOf(j.id), lang: languageOf(settings.get()), sizes: sizesOf(settings.get()) })
+      if (!body) return send(res, 404, { error: 'This part has no STEP file.' })
+      return sendFile(res, `${safeName(j.name)}_copy.html`, 'text/html; charset=utf-8', Buffer.from(body, 'utf8'))
+    }
     // The record behind the part's reports (record.js, CAPTURE.md Y107), and what has changed behind them since:
     // { record, changed: [{ kind, words }] }; { record: null } for a part with none.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/record$/)
@@ -1538,7 +1553,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         const b = await readJson(req)
         const patch = {}
-        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
+        for (const k of ['description', 'tolerance', 'sprayMm', 'units', 'checkAxes', 'scanFrame', 'purpose', 'material', ...OWN_FIELDS]) if (Object.hasOwn(b ?? {}, k)) patch[k] = b[k]
         if (Object.hasOwn(b ?? {}, 'cleanPreset')) {
           const name = typeof b.cleanPreset === 'string' ? b.cleanPreset.trim() : ''
           patch.cleanPreset = name ? cleanPresetNamed(settings.get().cleaning?.presets, name) : null
@@ -2293,7 +2308,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, 400, { error: err.message })
       }
     }
-    // A finished part sliced for a printer (ROADMAP D7): { slicer, machine, process, filament, plate, orient } → what the slicer
+    // A finished part sliced for a printer (ROADMAP D7): { slicer, machine, process, filament, plate, orient, copies, with } → what the slicer
     // made, kept in the part's folder; then sent: { slice, printer, start }; or saved: GET …/print/<slice>.
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/print(?:\/(send|[0-9a-f]{8}))?$/)
     if (mm && (m === 'POST' || (m === 'GET' && mm[2] && mm[2] !== 'send'))) {
@@ -2303,6 +2318,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const gone = { error: 'That sliced job is no longer held: slice the part again.', code: 'again' }
       if (m === 'GET') {
         if (held?.id !== mm[2]) return send(res, 404, gone)
+        if (url.searchParams.get('kind') === 'picture') {
+          if (!held.files.picture) return send(res, 404, { error: 'This job was not drawn.' })
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
+          return fs.createReadStream(held.files.picture).pipe(res)
+        }
         const project = held.files.project && url.searchParams.get('kind') === 'project'
         const f = project ? held.files.project : held.files.gcode
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Content-Disposition': attachment(printName(held.base, project ? 'bambu' : 'gcode')), 'X-Content-Type-Options': 'nosniff' })
@@ -2312,7 +2332,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (mm[2] === 'send') {
         const one = settings.printer(String(b.printer ?? ''))
         if (!one) return send(res, 404, { error: 'There is no such printer.' })
-        if (!held || held.id !== b.slice || partFile(j)?.print !== held.of) return send(res, 409, gone)
+        if (!held || held.id !== b.slice || held.of.some((x) => partFile(jobs.get(x.id) ?? { id: x.id })?.print !== x.print)) return send(res, 409, gone)
         const file = PRINTER_KINDS[one.kind].takes === 'project' ? held.files.project : held.files.gcode
         if (!file) return send(res, 400, { error: `${one.name} takes a job sliced by Bambu Studio or OrcaSlicer.` })
         if (one.machine && held.machine !== one.machine) return send(res, 400, { error: `This was sliced for ${held.machine}, and ${one.name} is ${one.machine}: slice it again.`, code: 'again' })
@@ -2327,16 +2347,23 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const part = partFile(j)
       if (!part) return send(res, 409, { error: 'The part has no 3MF or STL to print: switch one on in Settings › Pipeline and build it again.' })
       if (slicingNow.has(j.id)) return send(res, 409, { error: 'This part is being sliced now.' })
+      // More on the same plate: of this part, and other finished ones, one of each.
+      const copies = b.copies === undefined ? 1 : Number(b.copies)
+      const ids = [...new Set((Array.isArray(b.with) ? b.with : []).map(String))].filter((id) => id !== j.id)
+      if (!Number.isInteger(copies) || copies < 1 || copies + ids.length > MOST_PARTS) return send(res, 400, { error: `From 1 to ${MOST_PARTS} parts go on one plate.` })
+      const more = ids.map((id) => ({ id, part: jobs.get(id) ? partFile(jobs.get(id)) : null }))
+      const none = more.find((x) => !x.part)
+      if (none) return send(res, 409, { error: `${jobs.get(none.id)?.name ?? 'One of the parts'} has no 3MF or STL to print.` })
       slicingNow.add(j.id)
       const ac = new AbortController()
       res.on('close', () => !res.writableEnded && ac.abort())
       try {
         const id = sliceId()
         sliced.delete(j.id)
-        const made = await (await slicing()).slice({ slicer: String(b.slicer ?? ''), machine: String(b.machine ?? ''), process: String(b.process ?? ''), filament: String(b.filament ?? ''), plate: String(b.plate ?? ''), orient: b.orient === true, input: part.file, dir: printDir(jobs.dirOf(j.id)), signal: ac.signal })
-        sliced.set(j.id, { id, ...made, of: part.print, base: path.basename(part.file).replace(/\.[^.]+$/, ''), machine: String(b.machine) })
+        const made = await (await slicing()).slice({ slicer: String(b.slicer ?? ''), machine: String(b.machine ?? ''), process: String(b.process ?? ''), filament: String(b.filament ?? ''), plate: String(b.plate ?? ''), orient: b.orient === true, input: part.file, others: [...Array(copies - 1).fill(part.file), ...more.map((x) => x.part.file)], dir: printDir(jobs.dirOf(j.id)), signal: ac.signal })
+        sliced.set(j.id, { id, ...made, of: [{ id: j.id, print: part.print }, ...more.map((x) => ({ id: x.id, print: x.part.print }))], base: `${path.basename(part.file).replace(/\.[^.]+$/, '')}${copies + more.length > 1 ? `_x${copies + more.length}` : ''}`, machine: String(b.machine) })
         syslog(`${j.name}: sliced for ${b.machine} (${b.process}, ${b.filament})`)
-        return send(res, 200, { slice: id, minutes: made.minutes, grams: made.grams, layers: made.layers, height: made.height, bed: made.bed ?? null, warnings: made.warnings, project: Boolean(made.files.project) })
+        return send(res, 200, { slice: id, minutes: made.minutes, grams: made.grams, layers: made.layers, height: made.height, bed: made.bed ?? null, warnings: made.warnings, project: Boolean(made.files.project), parts: copies + more.length, picture: Boolean(made.files.picture), supports: made.supports ?? null })
       } finally {
         slicingNow.delete(j.id)
       }

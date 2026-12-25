@@ -20,9 +20,12 @@
 //     scan: { units, sprayMm }, tolerance, onFail, asideTo,
 //     fields: { project, inspector, … },                at the head of every part's papers (partfields.js)
 //     measure: { points, faces, sizes },
+//     study: { from, to, unfit: [{ id, name, share }] } | null,   a repeatability study (repeatability.js, Y93): the runs
+//                                                                 between, and what it found the measuring not fit for
 //     held: { at, job, name, why } | null }
 // plans/<id>/part.step      the CAD part itself
-// plans/<id>/history.jsonl  one line a run; or { named: <job>, serial }, a part's serial number typed after its run
+// plans/<id>/history.jsonl  one line a run; or { named: <job>, serial, inspector }, a part's serial number and who
+//                           measured it, typed after its run
 // rev goes up with each change to what is measured, so a report names the plan as it was.
 //
 // A plan that asks for what this version cannot do (another alignment, a command it does not know: written by a newer
@@ -38,6 +41,7 @@ import { KINDS, countOf, datumsOf, itemsOf, readOf, wholeOf, withDatums } from '
 import { fieldsOf } from './partfields.js'
 import { chartsOf, driftsIn, laidBy } from './plancharts.js'
 import { fingerprint } from './record.js'
+import { unfitIn } from './repeatability.js'
 
 /** plan.json's own layout: a newer one is left alone, not guessed at. */
 export const PLAN_LAYOUT = 1
@@ -67,8 +71,17 @@ export const measureOf = (p) => withDatums(p.measure, p.alignment?.how === 'datu
 const HEAD = ['project', 'partNumber', 'revision', 'customer', 'inspector']
 const headOf = (fields) => Object.fromEntries(Object.entries(fieldsOf(fields)).filter(([k]) => HEAD.includes(k)))
 
+/**
+ * Whether a scan of this name is one of the name kept with a plan (CAPTURE.md Y16): the name itself, or it with a number of
+ * its own behind it, set off: "Bracket", "Bracket 2", "bracket_03", "Bracket (2)", never "Bracket2" (another part's name).
+ */
+export function isOfName(scan, kept) {
+  const [s, k] = [scan, kept].map((x) => String(x ?? '').trim().toLowerCase())
+  return Boolean(k) && s.startsWith(k) && /^(?:[\s_.#(-]+\d[\d\s_.:)-]*)?$/.test(s.slice(k.length))
+}
+
 /** What a job keeps of the plan it is run with. */
-export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [] })
+export const planRef = (p) => ({ id: p.id, name: p.name, rev: p.rev, sha256: p.part.sha256, file: p.part.file, alignment: p.alignment, calls: p.calls ?? [], ...(p.study?.unfit?.length ? { unfit: p.study.unfit } : {}) })
 
 /** What a plan asks for that this version cannot do, in words, or null. */
 export function planUnknown(ref) {
@@ -95,7 +108,7 @@ export async function planPartWrong(ref, steps) {
 /** A run's line in its plan's history: the scan, the verdict, and every item with its value, its own ± and pass or fail. */
 export function historyLine(job, result, { at = new Date().toISOString() } = {}) {
   const i = result?.inspect
-  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, ...(job.fields?.serial ? { serial: job.fields.serial } : {}), rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
+  const base = { at, job: job.id, scan: job.name, source: job.source ?? null, ...(job.fields?.serial ? { serial: job.fields.serial } : {}), ...(job.fields?.inspector ? { inspector: job.fields.inspector } : {}), rev: job.plan?.rev ?? null, ...(job.plan?.own ? { own: true } : {}) }
   if (!i?.verdict) return { ...base, pass: null, error: String(job.error ?? 'It could not be measured.').slice(0, 400) }
   const value = { points: (x) => x.deviationMm, faces: (x) => x.withinPct, sizes: (x) => x.value }
   const items = KINDS.flatMap((kind) => readOf(i, kind).map((x) => ({ kind, id: x.id, name: x.name, value: value[kind](x) ?? null, u: x.u ?? null, ...(kind === 'sizes' ? { of: x.kind, lower: x.lower ?? null, upper: x.upper ?? null } : { tolMm: x.tolMm }), verdict: x.verdict })))
@@ -148,6 +161,8 @@ export class Plans {
   get = (id) => this.plans.get(id) ?? null
   byName = (name) => [...this.plans.values()].find((p) => same(p.name, nameOf(name))) ?? null
   list = () => [...this.plans.values()].sort((a, b) => a.name.localeCompare(b.name))
+  /** The plan a scan of this name from a scanner's program is measured by unasked (Y16), the longest name kept first, or null. */
+  forScan = (name) => [...this.plans.values()].filter((p) => isOfName(name, p.scanName)).sort((a, b) => b.scanName.length - a.scanName.length)[0] ?? null
 
   /** Heard after each change: the window's lists. */
   onChange(fn) {
@@ -190,7 +205,7 @@ export class Plans {
     }
   }
 
-  /** Only what is named in patch: name, onFail, asideTo, fields, tolerance, measure. The last two make it another rev. */
+  /** Only what is named in patch: name, onFail, asideTo, scanName, fields, tolerance, measure. The last two make it another rev. */
   change(id, patch) {
     const p = { ...this.#must(id) }
     if (patch.name !== undefined) p.name = this.#name(patch.name, id)
@@ -203,6 +218,12 @@ export class Plans {
       if (to && !path.isAbsolute(to)) throw refuse('Give the whole path of the folder.')
       p.asideTo = to
     }
+    if (patch.scanName !== undefined) {
+      const scanName = nameOf(patch.scanName)
+      const other = scanName && this.list().find((x) => x.id !== id && x.scanName && same(x.scanName, scanName))
+      if (other) throw refuse(`Scans named “${other.scanName}” are measured by the plan “${other.name}” already.`, 409)
+      p.scanName = scanName
+    }
     if (patch.fields !== undefined) p.fields = headOf({ ...p.fields, ...patch.fields })
     const before = JSON.stringify([p.tolerance, p.measure, p.alignment])
     if (patch.tolerance !== undefined) {
@@ -210,7 +231,7 @@ export class Plans {
       p.tolerance = Number(patch.tolerance)
     }
     if (patch.measure !== undefined) Object.assign(p, parted(patch.measure))
-    if (JSON.stringify([p.tolerance, p.measure, p.alignment]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() })
+    if (JSON.stringify([p.tolerance, p.measure, p.alignment]) !== before) Object.assign(p, { rev: p.rev + 1, changed: new Date().toISOString() }, p.study ? { study: { ...p.study, unfit: unfitIn(p, this.history(id, Infinity)) } } : {})
     return this.#save(p)
   }
 
@@ -261,6 +282,15 @@ export class Plans {
   release(id) {
     return this.#save({ ...this.#must(id), held: null })
   }
+  /** A repeatability study (repeatability.js) begun with the next run, in place of the last one, or ended with what it found. */
+  study(id, on) {
+    const p = this.#must(id)
+    const at = new Date().toISOString()
+    if (on) return this.#save({ ...p, study: { from: at, to: null, unfit: [] } })
+    if (!p.study || p.study.to) return p
+    const ended = { ...p, study: { ...p.study, to: at } }
+    return this.#save({ ...ended, study: { ...ended.study, unfit: unfitIn(ended, this.history(id, Infinity)) } })
+  }
   /** Whether a next scan may be taken unasked (the inbox, a folder): not held, and where it stops at a part that does not pass, only once the last has ended. */
   ready(p, jobs) {
     return !p.held && (p.onFail !== 'stop' || !jobs.list().some((j) => j.plan?.id === p.id && ['queued', 'running'].includes(j.status)))
@@ -282,10 +312,13 @@ export class Plans {
       try {
         const l = JSON.parse(line)
         if (l.named) {
-          if (!named.has(l.named)) named.set(l.named, l.serial)
+          if (!named.has(l.named)) named.set(l.named, l)
           continue
         }
-        if (named.has(l.job)) l.serial = named.get(l.job) || undefined
+        const now = named.get(l.job)
+        if (now) l.serial = now.serial || undefined
+        // Not in a line from before the person was kept.
+        if (now && 'inspector' in now) l.inspector = now.inspector || undefined
         out.push(l)
       } catch {
         /* cut short */
@@ -321,14 +354,14 @@ export class Plans {
     return { ...line, drifts }
   }
 
-  /** A part's serial number typed after its run: its line in the history has it from here on. */
+  /** A part's serial number, or who measured it, typed after its run: its line in the history has it from here on. */
   numbered(job) {
     const p = this.get(job.plan?.id)
     if (!p) return
     const line = this.history(p.id, Infinity).find((l) => l.job === job.id)
-    const serial = job.fields?.serial ?? ''
-    if (!line || (line.serial ?? '') === serial) return
-    fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify({ named: job.id, serial, at: new Date().toISOString() })}\n`)
+    const { serial = '', inspector = '' } = job.fields ?? {}
+    if (!line || ((line.serial ?? '') === serial && (line.inspector ?? '') === inspector)) return
+    fs.appendFileSync(path.join(this.dirOf(p.id), 'history.jsonl'), `${JSON.stringify({ named: job.id, serial, inspector, at: new Date().toISOString() })}\n`)
     for (const fn of this.listeners) fn(p)
   }
 

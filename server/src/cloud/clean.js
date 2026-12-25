@@ -32,6 +32,7 @@ import { markersPlaced } from './markerfile.js'
 import { spacingOf } from './grid.js'
 import { allScans, playedScans, playStep, scansAs } from './scanlist.js'
 import { MESH_READ_EXT, readMesh, plyTextureColours } from './meshread.js'
+import { startPoses } from '../capture/markerframes.js'
 
 export const CLEAN_DIR = 'clean'
 const STATE = 'clean.json'
@@ -126,6 +127,8 @@ function readScanFile(file, chosenUnits) {
 export function importScans(jobDir, files, { units = null, ks = null, log = () => {} } = {}) {
   if (files.length > MAX_SCANS) throw new Error(`At most ${MAX_SCANS} scans in one cleanup.`)
   fs.mkdirSync(cleanDir(jobDir), { recursive: true })
+  // Scans made on a marker frame kept by name begin where it has them (capture/markerframes.js, CAPTURE.md Y80).
+  const starts = startPoses(jobDir)
   return files.map((file, i) => {
     const k = ks ? ks[i] : i
     const { cloud: read, units: u, notes } = readScanFile(file, units)
@@ -150,7 +153,7 @@ export function importScans(jobDir, files, { units = null, ks = null, log = () =
       intensity: Boolean(cloud.intensity),
       sureness: Boolean(cloud.scatter),
       normals: Boolean(cloud.normals),
-      pose: [...IDENTITY],
+      pose: [...(starts.get(path.basename(file)) ?? IDENTITY)],
       visible: true,
       locked: false,
     }

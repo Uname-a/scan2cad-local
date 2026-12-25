@@ -25,6 +25,7 @@ import { surenessWords } from './sureness.js'
 import { measuredMarkdown, measuredNames } from './measureset.js'
 import { clock as minutes } from './compare.js'
 import { longest } from './runclock.js'
+import { twentyWords } from './parttemp.js'
 
 /** The steps of a run (pipeline.js stage()), as the job's line says them (public/app/words.js STAGES). */
 const STAGE_WORDS = { engine: mark('starting the engine'), ingest: mark('reading the files'), cleanfirst: mark('cleaning the scan'), merge: mark('merging the scans'), open: mark('opening the scan'), wrap: mark('closing the point cloud'), inspect: mark('checking the scan'), repair: mark('repairing the scan'), align: mark('aligning'), model: mark('modelling'), review: mark('second opinion'), export: mark('exporting'), verify: mark('measuring against the scan'), report: mark('writing the report') }
@@ -107,6 +108,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
   if (r.scaled) L.push(`| ${t('Scale')} | ×${Number(r.scaled.factor).toFixed(5)} (${r.scaled.pct >= 0 ? '+' : ''}${n(r.scaled.pct, 2)} %) ${tn(r.scaled.readings?.length ?? 0, 'from {n} caliper reading', 'from {n} caliper readings')}: ${(r.scaled.readings ?? []).map((x) => `${n(x.measured, 2)} → ${n(x.true, 2)} mm`).join(', ')} |`)
   const cal = r.calibration
   if (cal) L.push(`| ${t('Scanner calibration')} | ${cal.calipers ? t('"{name}" of {date} left out: the caliper readings taken on this part set its scale', { name: cal.name, date: cal.date }) : t('"{name}" of {date} applied to the scan: {factors}, uncertainty ±{u} % (95 %)', { name: cal.name, date: cal.date, factors: cal.words, u: cal.uPct })} |`)
+  if (r.twenty) L.push(`| ${t('Temperature')} | ${twentyWords(r.twenty, t, (v) => n(v, 3))} |`)
   // Built moulded (builtMoulded): the scan check's "sheet metal" guess in T's reason said as the walls it read.
   const moulded = builtMoulded(r)
   const why = moulded ? String(r.tolerance?.why ?? '').replace(/\bsheet metal, ([\d.]+) mm gauge/, 'walls $1 mm thick (built as a moulded part, not sheet metal)') : (r.tolerance?.why ?? '')

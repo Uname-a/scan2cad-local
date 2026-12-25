@@ -61,8 +61,8 @@ export function copySteps(jobs, parts, to) {
 }
 
 /** The part's own fields as the columns end with them; a new one goes last, so that the others keep their place. */
-const FIELDS = ['partNumber', 'revision', 'customer', 'material', 'process', 'description', 'note', 'project', 'serial', 'inspector']
-const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rms (mm)', 'Cost (USD)', 'Time (min)', 'Model', 'Finished', 'Id', 'Part number', 'Revision', 'Customer', 'Material', 'Process', 'Description', 'Note', 'Project', 'Serial number', 'Inspector']
+const FIELDS = ['partNumber', 'revision', 'customer', 'material', 'process', 'description', 'note', 'project', 'serial', 'inspector', 'temperature']
+const COLUMNS = ['Name', 'Status', 'Within tolerance (%)', 'Tolerance (mm)', 'rms (mm)', 'Cost (USD)', 'Time (min)', 'Model', 'Finished', 'Id', 'Part number', 'Revision', 'Customer', 'Material', 'Process', 'Description', 'Note', 'Project', 'Serial number', 'Inspector', 'Part temperature (°C)']
 
 /**
  * The parts' results as a CSV, a line a part: its figures as its last run left

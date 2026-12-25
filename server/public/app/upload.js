@@ -264,12 +264,12 @@ export const purposeNow = () => (mode === 'clean' ? 'clean' : $('#next-purpose')
 const DROP_WORDS = {
   cad: {
     title: mark('Drop a scan here'),
-    what: mark('A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, E57), from Revo Scan or any scanner; or click to pick'),
+    what: mark('A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, LAZ, E57), from Revo Scan or any scanner; or click to pick'),
     more: mark('With a STEP of the part beside it, the scan is checked against the CAD part instead'),
   },
   clean: {
     title: mark('Drop a scan to clean'),
-    what: mark('A point cloud (PLY, ASC, XYZ, PTS, PCD, PTX, LAS, E57) or a mesh (STL, OBJ, 3MF), raw or already processed; or click to pick'),
+    what: mark('A point cloud (PLY, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57) or a mesh (STL, OBJ, 3MF), raw or already processed; or click to pick'),
     more: mark('The table, loose bits, marker dots and stray points are taken, and it is meshed. Several dropped at once are each cleaned.'),
   },
 }

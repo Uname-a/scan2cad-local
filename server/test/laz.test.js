@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { readPointCloud } from '../src/pointcloud.js'
 import { lasHeader, readLas } from '../src/las.js'
 import { readLazRecords } from '../src/laz.js'
+import { lookView, readLook } from '../src/look.js'
 import { Bytes, Decoder, LazDamage } from '../src/lazcoder.js'
 import { lasFile } from './cloudfiles.js'
 import { Encoder, lazOf, tableOf } from './lazfile.js'
@@ -370,6 +371,100 @@ test('wild counts, sizes and places are held to the file: no room for them, no l
   const src = measured(put((b) => { b.writeUInt32LE(0xffffffff, 100); b.write('x', vlr + 2, 'latin1') }))
   assert.throws(() => readLas(src, laz.subarray(0, 4096)), /damaged/)
   assert.ok(src.asked < 5000, `asked ${src.asked} times`)
+})
+
+test('a header that lost the bit for packed points does not have them read as plain records', () => {
+  const las = lasFile({ format: 1, points: grid() })
+  const laz = lazOf(las, { chunkSize: 400 })
+  const good = cloudOf(laz)
+  laz.writeUInt8(1, 104)
+  const is = cloudOf(laz)
+  assert.equal(is.count, 1000)
+  assert.match(is.format, /^laz /)
+  assert.deepEqual(is.positions, good.positions)
+  // A LAS that some program unpacked and left LASzip's record in is a LAS still.
+  const plain = Buffer.concat([laz.subarray(0, laz.readUInt32LE(96)), recordsOf(las)])
+  const kept = cloudOf(plain)
+  assert.match(kept.format, /^las /)
+  assert.deepEqual(kept.positions, good.positions)
+})
+
+test('a small file made to hold no end of points is refused before room is made for them', () => {
+  // Points all alike take a hundredth of a bit each: the same chunk over and over, sizes and counts all true.
+  const one = lazOf(lasFile({ format: 0, points: Array.from({ length: 50000 }, () => [1, 2, 3]) }))
+  const start = one.readUInt32LE(96) + 8
+  const chunk = one.subarray(start, Number(one.readBigInt64LE(start - 8)))
+  const many = (n) => {
+    const head = Buffer.from(one.subarray(0, start))
+    head.writeUInt32LE(n * 50000, 107)
+    head.writeBigInt64LE(BigInt(start + n * chunk.length), start - 8)
+    return Buffer.concat([head, ...Array.from({ length: n }, () => chunk), tableOf(Array.from({ length: n }, () => [50000, chunk.length]), false)])
+  }
+  assert.equal(cloudOf(many(4)).count, 200000)
+  const big = many(220)
+  assert.ok(big.length < 100000)
+  assert.throws(() => cloudOf(big), /damaged: its header says it holds 11,000,000 points, which its [\d,]+ bytes do not/)
+})
+
+test('before it runs: why a LAZ cannot be read, and what one read all the same has against it, whole', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laz-look-'))
+  try {
+    fs.mkdirSync(path.join(dir, 'input'))
+    const look = (bytes) => {
+      fs.writeFileSync(path.join(dir, 'input', 'a.laz'), bytes)
+      return lookView(readLook({ dir, inputDir: path.join(dir, 'input'), job: {} }))
+    }
+    const laz = lazOf(lasFile({ format: 0, points: grid() }), { chunkSize: 400 })
+    const start = laz.readUInt32LE(96) + 8
+    const good = look(laz)
+    assert.deepEqual([good.points, good.error, good.doubt], [1000, null, null])
+    const cut = look(laz.subarray(0, Number(laz.readBigInt64LE(start - 8)) - 3))
+    assert.deepEqual([cut.points, cut.error], [800, null])
+    assert.equal(cut.doubt, 'This LAZ file has a fault: cut off: 800 of its 1,000 points are whole.')
+    const bad = Buffer.from(laz)
+    bad[start + 25] ^= 0x55
+    // The page shows the reason itself, so it must come to it with its way round.
+    assert.match(look(bad).error, /^This LAZ file is damaged: .* as LAS, PLY or E57\.$/)
+    const nir = Buffer.from(laz)
+    nir.writeUInt8(0x88, 104)
+    assert.match(look(nir).error, /near infrared.* this app reads\.$/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('any byte of the header and its records changed, and the file cut anywhere: an error in words or a LAZ, never plain records', () => {
+  for (const [format, extra] of [[1, 0], [7, 1]]) {
+    const laz = lazOf(wildLas(format, 150, { extra, seed: 61 }), { chunkSize: 50 })
+    const start = laz.readUInt32LE(96) + 8
+    const roll = dice(format)
+    const read = (b, what) => {
+      try {
+        const c = cloudOf(b)
+        assert.match(c.format, /^laz /, what)
+        return c
+      } catch (err) {
+        assert.match(err.message, /LAZ|LAS/, `${what}: ${err.stack}`)
+        return null
+      }
+    }
+    const good = cloudOf(laz)
+    // A cut one gives its whole chunks as they were, and says so; one missing only the table's end is whole.
+    for (let i = 0; i < 150; i++) {
+      const c = read(laz.subarray(0, roll(laz.length)), 'cut')
+      if (!c) continue
+      assert.deepEqual(c.positions, good.positions.slice(0, 3 * c.count))
+      assert.equal(/cut off/.test(c.format), c.count < 150)
+    }
+    // Every byte but the four of the file's own mark, two values each.
+    for (let at = 4; at < start; at++) {
+      for (const by of [0x80, 1 + roll(255)]) {
+        const bad = Buffer.from(laz)
+        bad[at] ^= by
+        read(bad, `byte ${at}`)
+      }
+    }
+  }
 })
 
 test("a layered chunk's sizes are held to the chunk, and a layer to its own length", () => {

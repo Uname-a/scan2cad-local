@@ -448,8 +448,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   against the same 1,065 points as LAS: one of format 3 byte for byte, a COPC
   of format 7 field by field. Those two reach neither GPS times that go by a
   step, grey or 16-bit colours, extra bytes, pulses of more than four returns,
-  a change of scanner channel, nor more than one chunk of the older kind: the
-  specification and the tests' own compressor alone speak for these. Refused by
+  a change of scanner channel, nor more than one chunk of the older kind. For
+  these, 25 December: a second decoder, written apart from this one and sharing
+  nothing with it, gave the same bytes on 216 made-up files that reach every
+  such case, and on the two real ones; no real file has shown them yet. Bytes
+  changed or cut off at 31,500 places: none hung or crashed it; a change to a
+  chunk's first point, or one in some hundreds to thousands elsewhere, passes,
+  as the format has no checksum. A point is believed only where the file has a
+  quarter of a byte for it, past the first 10 million. Refused by
   name: format 8 (near infrared) and 4, 5, 9, 10 (waveforms), for want of a
   file to check them on, and LASzip's first kind of items.
 - **B7 · Inspection by datums and limits · Engineer · L · P2.** Added 23

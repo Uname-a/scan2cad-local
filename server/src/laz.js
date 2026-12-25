@@ -47,8 +47,8 @@ function bytesAt(src, at, n) {
   return b
 }
 
-/** The LASzip record's own bytes (user "laszip encoded", record 22204), or null. */
-function lazRecord(src, h) {
+/** The LASzip record's own bytes (user "laszip encoded", record 22204), or null: a LAS file has none. */
+export function lazRecord(src, h) {
   let at = h.headerSize
   for (let i = 0; i < Math.min(h.vlrs, MOST_RECORDS); i++) {
     const head = bytesAt(src, at, 54)
@@ -81,6 +81,14 @@ export function lazPacking(src, h) {
   if (old) throw refuse(`This LAZ file was packed by an old or unknown LASzip (item ${old.type} version ${old.version}), which this app does not read.`)
   return { layered, chunkSize: b.readUInt32LE(12), items }
 }
+
+/**
+ * Points a file is believed to hold whatever its size, and more of them for each byte. A point costs a part of a bit
+ * where it is just as foreseen, so its bytes do not bound the count, and a file of 1 MB made for it would ask for the
+ * room of a billion. A scan's points take 1 to 10 bytes each.
+ */
+const BELIEVED = 1e7
+const BELIEVED_A_BYTE = 4
 
 /** A chunk size of either: every chunk has its own count, in the table (clause 7.1). */
 const varies = (chunkSize) => chunkSize === 0xffffffff || chunkSize === 0
@@ -145,8 +153,7 @@ export function readLazRecords(src, h, put, undo, { block = 1 << 20, all = false
     const holds = chunks.counts ? chunks.counts.subarray(0, chunks.n).reduce((s, v) => s + v, 0) === n : chunks.n === Math.ceil(n / chunkSize)
     if (!holds) throw damaged(`its header says it holds ${said} points, its chunks another number`)
   } else if (varies(chunkSize)) throw damaged('the table of its chunks is missing or cannot be read, and its chunks are not alike')
-  // A point costs a part of a bit where it is just as foreseen, so its bytes do not bound the count; no cloud comes near this.
-  if (n > 1e7 + 100 * (end - start)) throw damaged(`its header says it holds ${said} points, which its ${(end - start).toLocaleString('en')} bytes do not`)
+  if (n > BELIEVED + BELIEVED_A_BYTE * (end - start)) throw damaged(`its header says it holds ${said} points, which its ${(end - start).toLocaleString('en')} bytes do not`)
   const bytes = new Bytes(src)
   const room = Buffer.allocUnsafe(Math.max(block, h.recordLength))
   const out = { bytes: room, view: new DataView(room.buffer, room.byteOffset, room.byteLength) }

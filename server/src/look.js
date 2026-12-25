@@ -233,7 +233,8 @@ const round = (v, d = 4) => v.map((x) => Number(x.toFixed(d)))
  * Read a job's scans for a look and keep what the page draws (dir/look.bin) with its facts (dir/look.json). Seconds
  * on a large scan: run in a worker (scanwork.js lookApart). Returns the facts:
  * { v, key, kind, file, files, reference, pieces, triangles, points, bounds (the file's units), origin, shown: { kind:
- *   'mesh' | 'points', count, thinned } | null, why (no shape: said), unitsAuto, unitsFixed, far, unread }.
+ *   'mesh' | 'points', count, thinned } | null, why (no shape: said), unitsAuto, unitsFixed, far, unread }, and doubt,
+ * what a file that was read all the same has against it (las.js), where there is any.
  */
 export function readLook({ dir, inputDir, job = {} }) {
   const found = lookScans(inputDir, job)
@@ -273,6 +274,7 @@ export function readLook({ dir, inputDir, job = {} }) {
       } else {
         const c = readPointCloud(file)
         read.push({ P: c.positions, T: null, n: c.count })
+        if (c.doubt) facts.doubt = facts.doubt ? `${facts.doubt} ${c.doubt}` : c.doubt
       }
     }
   } catch (err) {
@@ -396,6 +398,7 @@ export function lookView(facts, job = {}, { cleanedFirst = false } = {}) {
     shown: facts.shown,
     why: facts.why,
     error: facts.error ?? null,
+    doubt: facts.doubt ?? null,
     origin: facts.origin,
     units: units.units,
     unitsFrom: units.from,

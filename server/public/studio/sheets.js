@@ -11,6 +11,7 @@ import { PALETTE } from '../facemesh.js'
 import { pickMesh } from '../mesh/meshpick.js'
 import { buildTree, firstMet } from '../mesh/meshtree.js'
 import { STLLoader } from '../vendor/three/STLLoader.js'
+import { takesSoup } from './windowmaths.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
@@ -56,14 +57,15 @@ export function createSheets(stage, { load, changed }) {
     for (const g of [x.plain, x.coloured]) g?.dispose()
     x.mesh.material.dispose()
   }
-  const seen = (id) => !held && look.look !== 'scan' && look.ids.has(id)
+  const seen = (id, as = look) => !held && as.look !== 'scan' && as.ids.has(id)
 
-  function dress() {
+  /** Each as a view has it: { ids, look, style }. */
+  function wearAs(as) {
     for (const [id, x] of own) {
-      const style = look.style[id] ?? {}
-      const by = look.look === 'deviation' && x.coloured
+      const style = as.style[id] ?? {}
+      const by = as.look === 'deviation' && x.coloured
       const see = by ? 1 : (style.see ?? 1)
-      x.mesh.visible = seen(id) && (by || style.as !== 'lines')
+      x.mesh.visible = seen(id, as) && (by || style.as !== 'lines')
       x.mesh.geometry = by ? x.coloured : x.plain
       const m = x.mesh.material
       if (m.vertexColors !== Boolean(by) || m.transparent !== see < 1) m.needsUpdate = true
@@ -73,8 +75,13 @@ export function createSheets(stage, { load, changed }) {
       m.emissive.set(on || lit.hot === id ? css('--accent') : '#000000')
       m.emissiveIntensity = on ? 0.55 : 0.2
     }
+  }
+  function dress() {
+    wearAs(look)
     stage.draw()
   }
+  // Two views side by side: the other's own, for the moment it is drawn (wear.js).
+  stage.setOpenAs((other) => own.size && wearAs(other ? { ...other, ids: new Set(other.ids) } : look))
   function paint() {
     const dev = stage.deviation()
     if (!dev) return
@@ -157,9 +164,11 @@ export function createSheets(stage, { load, changed }) {
     measured: () => [...own].some(([id, x]) => seen(id) && x.coloured),
     /** The triangles of those shown. */
     soups: () => [...own].filter(([id]) => seen(id)).map(([, x]) => x.soup),
+    /** The ids of those a window takes (windowmaths.js windowOf). */
+    within: (w) => [...own].filter(([, x]) => x.mesh.visible && takesSoup(w, x.soup, stage.onCanvas())).map(([id]) => id),
     /** The one under the pointer: { id, at, normal, far }, or null. */
     at(e) {
-      if (![...own.keys()].some(seen)) return null
+      if (![...own.keys()].some((id) => seen(id))) return null
       const { from, dir } = stage.rayAt(e)
       let best = null
       for (const [id, x] of own) {

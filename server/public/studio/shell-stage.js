@@ -79,7 +79,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     scene,
     css,
     nearer: (m) => nearer(m),
-    own: () => ({ part, scan, dev, surface, shows, look, analysed: over.length > 0, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
+    own: () => ({ part, scan, dev, surface, shows, look, analysed: over.length > 0, open: dressOpen, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
     coloured() {
       if (!part.coloured) {
         buildColoured()
@@ -96,6 +96,12 @@ export function createStage(el, { cubeHost = null } = {}) {
   const drawnToo = new Set()
   /** What others draw in the scene that the cutaway cuts too (sheets.js). */
   const clipped = new Set()
+  /** Its open surfaces dressed as another view has them, null: as the chosen one (sheets.js); their rims with them. */
+  let openAs = null
+  const dressOpen = (other) => {
+    openAs?.(other)
+    for (const l of rimGroup.children) l.visible = !other || other.ids.includes(l.userData.body)
+  }
   const draw = () => {
     sun.position.copy(camera.position)
     sizeDots()
@@ -559,11 +565,11 @@ export function createStage(el, { cubeHost = null } = {}) {
   /** The open edges of surfaces (rims.js), each met by its place in the list. */
   function setRims(list) {
     empty(rimGroup)
-    list.forEach(({ ends }, i) => {
+    list.forEach(({ ends, body }, i) => {
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.Float32BufferAttribute(ends, 3))
       const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: css('--bad') }))
-      l.userData = { sketch: i, ends }
+      l.userData = { sketch: i, ends, body }
       rimGroup.add(l)
     })
     draw()
@@ -1073,6 +1079,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     whenDrawn: (fn) => drawnToo.add(fn),
     rayAt,
     clipped,
+    setOpenAs: (fn) => (openAs = fn),
     /** Whether the cutaway leaves a place standing. */
     uncut: (p) => !isCut(V(p)),
     /** From a place in the scan's axes to the screen, sixteen numbers a column after a column; lies: where the scan lies in the part's, the same way, or null. */
@@ -1138,6 +1145,16 @@ export function createStage(el, { cubeHost = null } = {}) {
     bounds() {
       const b = extent()
       return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }
+    },
+    /** Where places lie on the canvas as it is seen now, px: (x, y, z) → [x, y]. */
+    onCanvas() {
+      camera.updateMatrixWorld()
+      const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements
+      const [W, H] = [el.clientWidth / 2, el.clientHeight / 2]
+      return (x, y, z) => {
+        const w = m[3] * x + m[7] * y + m[11] * z + m[15]
+        return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * W, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * H]
+      }
     },
     /** A point of the part's as it lies on the page now: [clientX, clientY]. */
     onPage(p) {

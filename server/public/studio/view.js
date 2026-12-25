@@ -738,7 +738,10 @@ export async function takeWindow(w, add = false) {
     else {
       const faces = stage.inWindow(w, 'face')
       if (kind === 'face') list = faces.map((i) => ({ value: wholeFace(i) }))
-      else list = (session.state?.bodies ?? []).filter((b) => b.solid && (bodyFaces().get(b.id) ?? [])[w.touch ? 'some' : 'every']((i) => faces.includes(i))).map((b) => ({ value: { id: b.id, name: b.name } }))
+      else {
+        const open = sheets?.within(w) ?? []
+        list = (session.state?.bodies ?? []).filter((b) => (b.solid ? (bodyFaces().get(b.id) ?? [])[w.touch ? 'some' : 'every']((i) => faces.includes(i)) : open.includes(b.id))).map((b) => ({ value: { id: b.id, name: b.name } }))
+      }
     }
     if (!list.length) continue
     takeAll(kind, list, add)

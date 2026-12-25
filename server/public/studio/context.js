@@ -31,7 +31,7 @@ const OFFER = {
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
   body: ['move-body', 'shell', 'refit-body', 'body-check'],
   // An open surface: no solid to hollow, but one to thicken or to carry on.
-  surface: ['thicken', 'extend', 'move-body', 'body-check'],
+  surface: ['thicken', 'extend', 'close-surfaces', 'cut-side', 'move-body', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature', 'measure'],
 }
 /** Those that take one thing only, where several faces, edges or bodies are picked. */
@@ -52,6 +52,7 @@ async function presetFor(id, p, how, seen) {
   // Another curve from it is one beside it.
   if (p.type === 'curve') return id === 'curve' ? { by: 'offset', curve: p.id } : { path: p.id, ...(id === 'pattern' ? { mode: 'curve' } : {}) }
   if (p.type === 'body' && id === 'thicken') return { sheet: p.id }
+  if (p.type === 'body' && (id === 'close-surfaces' || id === 'cut-side')) return { bodies: pickedAll().map((b) => b.id) }
   if (p.type === 'body') return id === 'move-body' ? { bodies: pickedAll().map((b) => b.id) } : { body: p.id }
   if (p.type === 'point') return { at: round(p.point) }
   if (p.type === 'element') {
@@ -80,6 +81,10 @@ async function presetFor(id, p, how, seen) {
 
 function fits(entry, p) {
   if (!entry || !available(entry) || (p.items && ONE.has(entry.id))) return false
+  if (p.type === 'body' && p.items && ['thicken', 'extend'].includes(entry.id)) return false
+  // Sewn or cut, it takes another one with it.
+  if (p.type === 'body' && entry.id === 'close-surfaces') return session.state.bodies.filter((b) => !b.solid).length > 1
+  if (p.type === 'body' && entry.id === 'cut-side') return session.state.bodies.length > 1
   if (p.type === 'face') return !entry.takes || pickedAll().every((x) => entry.takes.includes(x.kind))
   if (p.type === 'element') {
     const takes = ELEMENTS[entry.id] ?? entry.takes

@@ -13,12 +13,16 @@ import { choosing } from './pieces.js'
 import { call, session } from './session.js'
 import { make } from './shell-ui.js'
 import { through, tries } from './tries.js'
-import { endPick, pick, picked } from './view.js'
+import { endPick, pick, picked, pickedAll } from './view.js'
 
 export const quietly = (tool, args) => call(tool, args, { quiet: true })
 const io = through(quietly)
 export const line = (...rest) => make('div', { class: 'cut-line' }, ...rest)
-const isPicked = (b) => picked()?.type === 'body' && picked().id === b.id
+/** Whether a body is one of those a box was opened with, or of those picked. */
+const pickedFor = (host) => {
+  const ids = host.preset?.bodies ?? (picked()?.type === 'body' ? pickedAll().map((b) => b.id) : [])
+  return Object.assign((b) => ids.includes(b.id), { several: ids.length > 1 })
+}
 
 /** What a box tries on the part (tries.js), by the engine's calls. stop: Cancel ends the call under way too. */
 export const trying = (host, said, stop = null) => tries(host, said, { call: quietly, leave: () => endPick(null), stop })
@@ -31,7 +35,9 @@ export function closeForm(el, host) {
   const said = make('p', { class: 'cut-said', role: 'status' })
   const tried = trying(host, said)
   const surfaces = session.state.bodies.filter((b) => !b.solid)
-  const some = surfaces.some(isPicked)
+  // One picked says little of which are to be sewn; several say it.
+  const isPicked = pickedFor(host)
+  const some = isPicked.several && surfaces.filter(isPicked).length > 1
   const words = { scan: t('On the scan'), largest: t('The largest'), smallest: t('The smallest'), whole: t('Uncut'), knife: t('Only cuts the others') }
   const pieces = choosing({ hint: t('Click a piece to keep it or drop it; Esc when done'), picked: host.picked, changed: () => (said.textContent = t('Press “Cut and sew” to see what comes of it.')) })
   /** The pieces shown, or being worked out, are of another cut now. */
@@ -143,6 +149,7 @@ export function fillForm(el, host) {
 export function sideForm(el, host) {
   const said = make('p', { class: 'cut-said', role: 'status' })
   const { bodies } = session.state
+  const isPicked = pickedFor(host)
   let set = null
   let gone = false
   let turn = 0
@@ -167,7 +174,7 @@ export function sideForm(el, host) {
   const body = choice('cs-body', bodies, first)
   // A surface is also cut along a curve that lies on it.
   const curves = session.state.features.filter((f) => f.kind === 'curve' && f.status !== 'failed' && !f.suppressed && !f.rolledBack)
-  const by = choice('cs-by', [...bodies, ...curves], bodies.findLast((b) => !b.solid && b !== first) ?? (first?.solid ? null : curves.at(-1)) ?? bodies.find((b) => b !== first))
+  const by = choice('cs-by', [...bodies, ...curves], bodies.find((b) => b !== first && isPicked(b)) ?? bodies.findLast((b) => !b.solid && b !== first) ?? (first?.solid ? null : curves.at(-1)) ?? bodies.find((b) => b !== first))
   const may = () => bodies.length > 1 || (bodies.some((b) => !b.solid) && curves.length > 0)
   const look = make('button', { class: 'small', id: 'cs-look', text: t('Show the pieces'), click: () => show() })
   if (may()) el.append(make('div', { class: 'cut-form cl-form' }, line(make('label', { for: body.id, text: t('Cut') }), body), line(make('label', { for: by.id, text: t('With') }), by), under, line(look), said))

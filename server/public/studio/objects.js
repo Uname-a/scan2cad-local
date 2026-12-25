@@ -17,6 +17,8 @@ import { on, session } from './session.js'
 import { run } from './shell-act.js'
 import { $, keepFor, kept, make, picture, popMenu, shapeIcon, shapeWord } from './shell-ui.js'
 import { editFeature, openTool } from './toolbox.js'
+import { offBy } from './trustwords.js'
+import { askTrust, trustOf, trustTitle } from './trust.js'
 import { elementToo, isShown, picked, setPicked, setShown } from './view.js'
 
 const busyWhy = () => (session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null)
@@ -101,8 +103,11 @@ function group({ key, name, shown, some = false, tick, rows, none, count = rows.
   return [make('li', { class: 'st-head-row' }, box, head), ...(!open ? [] : rows.length ? rows : [make('li', { class: 'st-none dim small', text: none })])]
 }
 
-/** An element's own size, in a word: Ø of a round one. */
-const sizeOf = (e) => (e.fit?.radius ? `Ø ${len(2 * e.fit.radius, 3)}` : '')
+/** An element's own size, in a word: Ø of a round one, with its ± once that is known. */
+function sizeOf(e) {
+  const u = trustOf(e)?.sizes?.diameter?.u
+  return e.fit?.radius ? `Ø ${len(2 * e.fit.radius, 3)}${u ? ` ${offBy(u)}` : ''}` : ''
+}
 const pickOr = (type, x) => () => setPicked(picked()?.type === type && picked().id === x.id ? null : { type, id: x.id, name: x.name, ...(type === 'element' ? { kind: x.kind } : {}) })
 
 function draw() {
@@ -117,7 +122,7 @@ function draw() {
   const elements = s.elements.map((e) => {
     const shown = see.elements && !see.hiddenElements.has(e.id)
     return row({
-      key: `e${e.id}`, name: e.name, icon: shapeIcon(e.kind), note: sizeOf(e) || shapeWord(e.kind), shown, on: is('element', e.id), pick: (at) => (at?.shiftKey || at?.ctrlKey ? elementToo({ id: e.id, name: e.name, kind: e.kind }) : pickOr('element', e)()), menu: (at) => elementMenu(e, at),
+      key: `e${e.id}`, name: e.name, icon: shapeIcon(e.kind), note: sizeOf(e) || shapeWord(e.kind), title: trustTitle(e), shown, on: is('element', e.id), pick: (at) => (at?.shiftKey || at?.ctrlKey ? elementToo({ id: e.id, name: e.name, kind: e.kind }) : pickOr('element', e)()), menu: (at) => elementMenu(e, at),
       tick: (yes) => setShown(yes && !see.elements ? { elements: true, element: { ...all(s.elements, false), [e.id]: true } } : { element: { [e.id]: yes } }),
     })
   })
@@ -160,5 +165,6 @@ export function initObjects(el) {
     foldParams()
   }
   foldParams()
-  for (const what of ['state', 'picked', 'shown', 'regions']) on(what, draw)
+  for (const what of ['state', 'picked', 'shown', 'regions', 'trust']) on(what, draw)
+  for (const what of ['state', 'busy']) on(what, askTrust)
 }

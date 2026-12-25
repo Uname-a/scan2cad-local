@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **How well what you fitted is known.** In Studio a cylinder or a ball fitted
+  to the scan has its own ± beside its diameter, and a dimension between fitted
+  elements has one in its answer: from the scatter of the points, how much was
+  seen, and the scanner's error by its last check. A limit that ± reaches over
+  is said to be one that cannot be told.
 - **How far your measuring can be trusted, on your own part.** A measuring plan
   can hold a repeatability study (gauge R&R): the same parts scanned several
   times by several people. For each point and size it shows how much of the

@@ -2401,7 +2401,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2418,6 +2418,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
+        if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })
         if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
         if (part === 'regions') return send(res, 200, studio.keepRegions(id, b.regions ?? null))
         if (part) return send(res, 404, { error: 'Unknown API' })

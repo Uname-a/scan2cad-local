@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeFileAtomic } from './atomic.js'
-import { stepSchema } from './exportnames.js'
+import { exportChosen } from './stepchosen.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
 
 export const VARIANTS_FILE = 'studio-variants.json'
@@ -75,8 +75,7 @@ export async function buildVariant(variant, { dir, stem, stl = false, schema, pa
     const failed = ((await call('reverse_feature_list', { detail: 'brief' }))?.json?.features ?? []).filter((f) => f.status === 'failed')
     if (failed.length) return { name, error: `${failed[0].name} was not built: ${failed[0].message ?? 'the engine gives no reason'}` }
     const bodies = ((await call('session_state'))?.json?.plugins?.reverse?.bodies ?? []).filter((b) => b.closed && b.visible !== false)
-    fs.mkdirSync(at, { recursive: true })
-    await call('reverse_export_step', { path: file('step'), ...stepSchema(schema) })
+    await exportChosen({ call, dir: at, name: stem, schema })
     if (stl) await call('reverse_export_stl', { path: file('stl'), resolution: 'normal' })
     const lo = [0, 1, 2].map((k) => Math.min(...bodies.map((b) => b.bounds?.min?.[k] ?? Infinity)))
     const hi = [0, 1, 2].map((k) => Math.max(...bodies.map((b) => b.bounds?.max?.[k] ?? -Infinity)))

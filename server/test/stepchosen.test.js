@@ -127,4 +127,9 @@ test('a file is written, read back where its shapes were written anew, and one n
   assert.deepEqual(asked, [['reverse_export_step', { path: 0, bodies: [11, 12] }]])
   assert.equal(path.basename(got.file), 'flange M8.step')
   assert.deepEqual(fs.readdirSync(path.join(dir, 'out')), ['flange M8.step'])
+  // With nothing chosen but the protocol, the engine's own file as it wrote it: a variant's (variants.js).
+  asked.length = 0
+  const own = await exportChosen({ call, dir: path.join(dir, 'out'), name: 'M8', schema: 'AP242' })
+  assert.deepEqual([own, asked], [{ file: path.join(dir, 'out', 'M8.step') }, [['reverse_export_step', { path: 0, schema: 'AP242' }]]])
+  assert.equal(fs.readFileSync(own.file, 'latin1'), text)
 })

@@ -1222,7 +1222,7 @@ export class Studio {
     s.saveAt?.unref?.()
   }
 
-  /** The part as it stands written as a STEP in dir, with what is chosen of it (stepchosen.js): { file, bodies }. */
+  /** The part as it stands written as a STEP in dir, with what is chosen of it (stepchosen.js exportChosen): { file }. */
   async exportStep(id, { dir, name = 'part', ...choice }) {
     const s = this.#of(id)
     return this.#then(s, 'export_step', ({ call, signal }) => exportChosen({ ...choice, dir, name, call, write: (args) => this.steps.writeStep(args, { signal }) }))

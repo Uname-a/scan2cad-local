@@ -16,6 +16,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { stepSchema } from './exportnames.js'
 import { refsOf, statementsOf, stepNumber, stepText, typeOf } from './stepassembly.js'
 
 export const STEP_SCHEMAS = ['AP214', 'AP242']
@@ -277,15 +278,22 @@ export async function writeChosenStep({ from, to, choice = {} }) {
 
 /**
  * The bodies of the part open in the engine written as one STEP, as chosen: call is the engine's (a run's, Studio's),
- * bodies their numbers or names there (null: those shown), name the file's own without its ending. Returns { file, bodies }.
+ * bodies their numbers or names there (null: those shown), name the file's own without its ending. What the engine writes by
+ * itself (whole solids in millimetres, named and coloured, of either protocol) is its own file, untouched; anything else is
+ * written from that by write (writeChosenStep, off the service's thread). Returns { file }, and then { bodies, checked } too.
  */
 export async function exportChosen({ call, write, dir, name, bodies = null, what, schema, names, colours, units, title }) {
   const c = stepChoice({ what, schema, names, colours, units, title })
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `${name}.step`)
+  const of = bodies ? { bodies } : {}
+  if (c.what === 'solids' && c.units === 'mm' && c.names && c.colours && !c.title) {
+    await call('reverse_export_step', { path: file, ...of, ...stepSchema(c.schema) })
+    return { file }
+  }
   const raw = `${file}.engine.step`
   try {
-    await call('reverse_export_step', { path: raw, ...(bodies ? { bodies } : {}) })
+    await call('reverse_export_step', { path: raw, ...of })
     return { file, ...(await write({ from: raw, to: file, choice: c })) }
   } finally {
     fs.rmSync(raw, { force: true })

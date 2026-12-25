@@ -262,7 +262,7 @@ whole before modelling. Give several files only for the pieces of one part
 
 | Input | Type | |
 |---|---|---|
-| `files` | string[], at least one | **Required,** or `scan`. The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it. A folder takes every scan in it; a `*` or `?` pattern in the last part of a path is expanded. |
+| `files` | string[], at least one | **Required,** or `scan`. The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57), or a folder holding it. A folder takes every scan in it; a `*` or `?` pattern in the last part of a path is expanded. |
 | `scan` | string | In place of `files`: a scan of the person's scanner, its id as [`scan2cad_scans`](#scan2cad_scans) lists it. The app copies it (`POST /api/scanners/{brand}/take`) with what it was made with and its scanner's own calibration. Its files are copied out only where `out` is given, never into the scanner's project; it is named after that project. |
 | `name` | string | The part's name; the file's by default. |
 | `description` | string | What the part is, in the person's words: material, process, what it fits. |

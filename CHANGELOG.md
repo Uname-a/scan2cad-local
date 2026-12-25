@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **LAZ point clouds.** A compressed LAS opens as a LAS does, everywhere a scan
+  is dropped, picked or uploaded: point formats 0 to 3, 6 and 7, COPC files
+  among them. A damaged file is refused, the reason shown before it runs; one
+  cut off gives the points that are whole, and says how many. Points with near
+  infrared or waveforms are still to be saved as LAS first, and the app says so.
+
 - **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
   cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
   as the body it made, at its place in the history, and the steps after it are

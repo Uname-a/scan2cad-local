@@ -3290,7 +3290,7 @@ K60) and Revo Scan 6's projects come in by themselves (routes 1 and 2).
 | Have today | Missing, worst first |
 |---|---|
 | Revo Scan 6's projects taken as they are saved, fused again from their frames, the frames checked and mended, the marker layout checked and shown on the part | **Any other maker's projects**: Creality Scan and Shining's programs are not read at all (Y115, Y116) |
-| In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, E57, GLTF, GLB, FBX, plain text and CSV clouds, marker files (K61). Out: the same and FBX, GLTF beside GLB, LAS, markers as P3 and `.mkf` (K62) | LAZ (LAS compressed) is refused with the way round; Shining's P3 and Creality's marker file read by a guess at their layout, and the units of Revo Scan's own FBX and GLB unconfirmed: each waits for a real file (K61) |
+| In: STL, PLY, OBJ with its MTL and pictures, 3MF, STEP, ASC, XYZ, PTS, PCD, PTX, LAS, LAZ (point formats 0 to 3, 6 and 7), E57, GLTF, GLB, FBX, plain text and CSV clouds, marker files (K61). Out: the same and FBX, GLTF beside GLB, LAS, markers as P3 and `.mkf` (K62) | LAZ with near infrared or waveforms is refused with the way round; Shining's P3 and Creality's marker file read by a guess at their layout, and the units of Revo Scan's own FBX and GLB unconfirmed: each waits for a real file (K61) |
 | Selecting by rectangle, polygon, lasso, brush, a line, a piece or the item whole by a click (K64, K65), connected, grow, shrink, invert, delete, keep only, the cutting plane by hand, through three markers or from a P3 file (K66); the selection tools in Simple (K65) | The item's click leaves the strands off a Revo scan's edges out (K64, 9 December), but each strand's first 1.5 mm and a fringe so thick it counts as surface; on 2 million points that costs 2.7 s more |
 | Stray points, isolation, base, overlap, smoothing, simplifying, marker dots, all as steps that can be changed afterwards | A part of about 40 mm with flat faces read as a marker block; a clamp touching the part taken only where the scan tells it apart by colour, scatter or spacing, else said as unsure (K75) |
 | Alignment by shape, by three or more pairs, by markers found or picked by hand (K69); nudging and typed moves; a flat made the base; plane, line, point; all scans together; merge; a thin sheet, a near-round cup and a long box placed right or refused, a sheet's far side offered near the truth, the cup's turn and a sheet's far side told by markers where the shape cannot (K70) | The cup's first scan refused (it shares no marker, and fits as well at every turn of 30°); a sheet's far side offered, not placed, unless markers turned over with it (its shape cannot tell how far) (K70) |
@@ -3419,7 +3419,7 @@ Studio they are).
 | Cloud: ASC | yes | yes | yes | Have | Have |
 | Cloud: PLY | yes | yes | no | Have | Have |
 | Cloud: OBJ | yes | unclear | no | Have | Have (K55) |
-| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have but LAZ, which is refused | Have but LAZ; LAS since K62 |
+| Cloud: XYZ, PTS, PCD, PTX, E57, LAS, LAZ | no | no | no | Have; LAZ but for near infrared and waveforms | Have but LAZ; LAS since K62 |
 | Cloud: plain text, CSV | no | no | no | Have (K61): any separator, decimal commas, a header | no need |
 | Mesh: STL, PLY, OBJ | yes | yes | yes | Have | Have |
 | Mesh: 3MF | yes | yes | yes | Have | Have |

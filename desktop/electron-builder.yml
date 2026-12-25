@@ -149,6 +149,7 @@ linux:
     - { ext: pts, mimeType: application/x-pts, description: Point cloud }
     - { ext: xyz, mimeType: chemical/x-xyz, description: Point cloud }
     - { ext: las, mimeType: application/vnd.las, description: Laser scan }
+    - { ext: laz, mimeType: application/vnd.laszip, description: Laser scan }
     - { ext: e57, mimeType: model/e57, description: Laser scan }
   extraFiles:
     - from: build/scan2cad.sh

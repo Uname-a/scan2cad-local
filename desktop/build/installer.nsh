@@ -46,6 +46,7 @@
   !insertmacro scan2cadOpenWith pcd
   !insertmacro scan2cadOpenWith ptx
   !insertmacro scan2cadOpenWith las
+  !insertmacro scan2cadOpenWith laz
   !insertmacro scan2cadOpenWith e57
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${IfNot} ${Silent}
@@ -66,6 +67,7 @@
   !insertmacro scan2cadNoOpenWith pcd
   !insertmacro scan2cadNoOpenWith ptx
   !insertmacro scan2cadNoOpenWith las
+  !insertmacro scan2cadNoOpenWith laz
   !insertmacro scan2cadNoOpenWith e57
   DeleteRegKey HKCU "Software\Classes\Scan2CADLocal.Scan"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

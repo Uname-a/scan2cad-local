@@ -87,8 +87,10 @@ function factsLine(f) {
 
 /** Under the facts: what is drawn (all of it, or thinned), and how its units were come by. */
 function noteLine(f) {
+  // A LAZ is read by the app alone (server laz.js): the engine would not read it either, and the reason says the way round.
+  if (/\bLAZ\b/.test(f.error ?? '')) return f.error
   if (f.error || f.why) return t(WHY_NO_SHAPE[f.why] ?? WHY_NO_SHAPE.unread)
-  const out = []
+  const out = f.doubt ? [f.doubt] : []
   if (f.shown?.thinned) out.push(f.shown.kind === 'mesh' ? t('Drawn with fewer triangles than it has: the run uses them all.') : t('Drawn with fewer points than it has: the run uses them all.'))
   const unit = t(UNIT_WORDS[f.units] ?? UNIT_WORDS.mm)
   out.push(f.unitsFrom === 'as chosen' ? t('Read in {unit}, as chosen.', { unit }) : f.unitsFrom?.startsWith('assumed') ? t('Read in {unit}: the file does not say.', { unit }) : t('Read in {unit}, as the file says.', { unit }))

@@ -107,7 +107,7 @@ function lookBox(kind, x, at) {
   see.oninput = () => change({ see: 1 - Number(see.value) / 100 })
   // In the window its button is in.
   const doc = at instanceof Element ? at.ownerDocument : usedDoc()
-  const view = doc.defaultView
+  const win = doc.defaultView
   const before = doc.activeElement
   const away = (e) => !box.contains(e.target) && shut()
   const esc = (e) => {
@@ -126,8 +126,8 @@ function lookBox(kind, x, at) {
   }
   doc.body.append(box)
   const r = at instanceof Element ? at.getBoundingClientRect() : { right: at.x, top: at.y }
-  box.style.left = `${Math.max(8, Math.min(r.right + 8, view.innerWidth - box.offsetWidth - 8))}px`
-  box.style.top = `${Math.max(8, Math.min(r.top, view.innerHeight - box.offsetHeight - 8))}px`
+  box.style.left = `${Math.max(8, Math.min(r.right + 8, win.innerWidth - box.offsetWidth - 8))}px`
+  box.style.top = `${Math.max(8, Math.min(r.top, win.innerHeight - box.offsetHeight - 8))}px`
   doc.addEventListener('pointerdown', away, true)
   doc.addEventListener('keydown', esc, true)
   say()

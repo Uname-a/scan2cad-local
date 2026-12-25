@@ -25,13 +25,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and
   the part stayed where it was. *By symmetry* no longer leaves the scan drawn in
-  black over the part.
+  black over the part. A reference the scan was laid on goes along too; one that
+  was not stays, and the box says which.
 
 - **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
   of axes, at a hole or square to a face, and moves nothing. It stands under
   Reference and in the view, goes along when the part is aligned again, and a
   sketch can stand on it. *Write a STEP* and *Another STEP* write the part in it,
-  or in the scanner's own coordinates.
+  or in the scanner's own coordinates. The file is read back and held to where the
+  part should lie before you get it, and the CAD scripts say so where the STEP
+  beside them lies in the scanner's coordinates and not in the part's.
 
 - **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
   a flat roof the dome fitted to the scan there, in one step that holds when
@@ -53,7 +56,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   gaps up to a length you type, and it says how many were joined, the widest gap
   and what is still open. *Fill an opening* can draw its patch from the edges
   alone where the scan shows nothing, and takes any number of edges then.
-  *Offset the body* takes a surface too.
+  *Offset the body* takes a surface too. Cancel and Stop are heard in the middle of
+  the work, and take back what was made so far.
 
 - **A large mesh turns on a slow card.** On the cleanup page, where the graphics
   card cannot keep up, a mesh of millions of triangles is drawn coarser while

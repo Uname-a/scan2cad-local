@@ -19,8 +19,8 @@ export async function wholeFeatures() {
   if (!r.ok) throw new Error(plainly(r.error))
   return new Map((r.json?.features ?? []).map((f) => [f.id, f]))
 }
-export const call = async (tool, args) => {
-  const r = await quietly(tool, args)
+export const call = async (tool, args, by = quietly) => {
+  const r = await by(tool, args)
   return r.ok ? r : { ...r, error: plainly(r.error) }
 }
 
@@ -103,13 +103,13 @@ export function copyForm(el, host) {
     await lay()
   }
   const lay = () =>
-    tried.run(async () => {
-      const face = await pickResolver(quietly, { fingerprint: true })('face', { at })
+    tried.run(async (by) => {
+      const face = await pickResolver(by, { fingerprint: true })('face', { at })
       if (!face || face.value.kind !== 'plane') return { stands: false, text: t('That is no flat face of the part as it stands without the copy.') }
-      const frame = (await call('reverse_plane_describe', { plane: { kind: 'bodyFace', body: face.body, face: face.value } })).json
+      const frame = (await by('reverse_plane_describe', { plane: { kind: 'bodyFace', body: face.body, face: face.value } })).json
       if (!frame?.basisU) return { stands: false, text: t('The engine does not answer.') }
-      const r = await copyFeatures(chosen(), { body: face.body, face: face.value, frame, at, deg: Number(deg.value) || 0, over: over.checked }, { call, names: new Set(rows.map((f) => f.name)) })
+      const r = await copyFeatures(chosen(), { body: face.body, face: face.value, frame, at, deg: Number(deg.value) || 0, over: over.checked }, { call: (tool, args) => call(tool, args, by), names: new Set(rows.map((f) => f.name)) })
       return { stands: true, text: copiedSaid(r) }
-    })
+    }, { last: true })
   return { ...tried.form, enter: () => asked.length && go(), focus: () => (asked.length ? start : el).focus() }
 }

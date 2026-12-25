@@ -36,6 +36,9 @@ test('the block: every step scripted, the slabs\' lengths bound to their level p
     ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'],
   )
   const { freecad, fusion } = cadScripts('block', tree)
+  // A STEP written where the scan file has the part does not lie on what the script makes: said at each one's top.
+  const scanned = cadScripts('block', tree, { asScanned: true })
+  for (const k of ['freecad', 'fusion', 'solidworks']) assert.deepEqual([scanned[k], cadScripts('block', tree)[k]].map((s) => /^[#'] It lies where the scan file has the part; this script makes it in the part's own axes\.$/m.test(s)), [true, false], k)
   assert.match(freecad, /sheet\.setAlias\('B2', "z_level_2"\)/)
   assert.match(freecad, /setExpression\("LengthFwd", "Parameters\.z_level_2 - 4\.18/)
   assert.match(freecad, /Part::Chamfer/)

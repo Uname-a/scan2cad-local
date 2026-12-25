@@ -178,7 +178,9 @@ page and in the search.
 
 *Align the scan* with a part modelled (X8) was tried in the window on a plate with
 four holes: to a hole's centre and 45° round, by Quick, by symmetry, taken back and
-done again, the part going along each time.
+done again, the part going along each time. *On a CAD part or scan* laid the scan on
+a STEP of that plate with the part going along, then *Align the scan* took all
+three along.
 
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one

@@ -10,76 +10,18 @@ import { t } from '../i18n.js'
 import { tu, unitWord } from '../lengths.js'
 import { carryFor, carryOn, closeUp, isCut, closedSaid, cutKeeping, cutSaid, fillUp, piecesOf } from './closing.js'
 import { choosing } from './pieces.js'
-import { openEdges } from './rims.js'
-import { call, joinSteps, session } from './session.js'
+import { call, session } from './session.js'
 import { make } from './shell-ui.js'
-import { plainly } from './tool-run.js'
+import { through, tries } from './tries.js'
 import { endPick, pick, picked } from './view.js'
 
 export const quietly = (tool, args) => call(tool, args, { quiet: true })
-const io = {
-  call: quietly,
-  rims: async (body) => openEdges((await quietly('reverse_body_describe', body === null ? {} : { body })).json),
-  bodies: () => session.state.bodies,
-}
+const io = through(quietly)
 export const line = (...rest) => make('div', { class: 'cut-line' }, ...rest)
 const isPicked = (b) => picked()?.type === 'body' && picked().id === b.id
 
-/** What a box tries on the part: run(fn) lays fn's work on it as it stood before the box, undo() takes it back. */
-export function trying(host, said) {
-  const now = { steps: 0, mark: null, laid: false, busy: false, gone: false }
-  async function back() {
-    if (now.mark && session.state.steps > now.steps) {
-      const r = await quietly('history_restore', { checkpoint: now.mark })
-      if (!r.ok) throw new Error(plainly(r.error))
-    }
-    now.laid = false
-  }
-  async function run(fn) {
-    if (now.busy) return
-    now.busy = true
-    host.say('')
-    said.textContent = t('Working it out…')
-    host.sync()
-    try {
-      await back()
-      now.steps = session.state.steps
-      now.mark = (await quietly('history_checkpoint')).json?.checkpoint ?? null
-      if (!now.mark) throw new Error(t('The engine does not answer.'))
-      const r = await fn()
-      now.laid = r.stands
-      if (!r.stands) await back()
-      joinSteps(now.steps, session.state.steps)
-      said.textContent = r.text
-    } catch (err) {
-      said.textContent = ''
-      if (!now.gone) host.say(err.message, { bad: true })
-      await back().catch(() => {})
-    }
-    now.busy = false
-    if (now.gone) return
-    host.sync()
-    await host.shape()
-  }
-  return {
-    now,
-    run,
-    form: {
-      ready: () => now.laid && !now.busy,
-      make: async () => ({ ok: true, json: null, from: now.steps }),
-      async undo() {
-        const had = now.laid
-        await back()
-        if (had) await host.shape()
-        return true
-      },
-      dispose() {
-        now.gone = true
-        endPick(null)
-      },
-    },
-  }
-}
+/** What a box tries on the part (tries.js), by the engine's calls. */
+export const trying = (host, said) => tries(host, said, { call: quietly, leave: () => endPick(null) })
 
 /** Which of some pieces stay, and which go, a place on each (closing.js closeUp). */
 const chosenOf = ({ list, on }) => ({ at: list.flatMap((p, i) => (on.has(i) ? [p.at] : [])), off: list.flatMap((p, i) => (on.has(i) ? [] : [p.at])) })
@@ -92,8 +34,10 @@ export function closeForm(el, host) {
   const some = surfaces.some(isPicked)
   const words = { scan: t('On the scan'), largest: t('The largest'), smallest: t('The smallest'), whole: t('Uncut'), knife: t('Only cuts the others') }
   const pieces = choosing({ hint: t('Click a piece to keep it or drop it; Esc when done'), picked: host.picked, changed: () => (said.textContent = t('Press “Cut and sew” to see what comes of it.')) })
-  /** The pieces shown are of another cut now. */
+  /** The pieces shown, or being worked out, are of another cut now. */
+  let turn = 0
   const stale = () => {
+    turn++
     pieces.hide()
     for (const x of list) (x.set = null), x.under.replaceChildren()
   }
@@ -134,14 +78,17 @@ export function closeForm(el, host) {
     const all = taken()
     if (!all.some((x) => x.set)) {
       const whole = new Map()
-      await tried.run(async () => {
+      const mine = turn
+      await tried.run(async (go, io) => {
         await carryOn(all.filter((x) => x.keep.value !== 'whole'), far(), io)
         const cut = all.filter((x) => isCut({ keep: x.keep.value }))
         for (const x of cut) {
-          const r = await piecesOf({ body: x.id, tools: all.filter((o) => o !== x).map((o) => o.id), keep: x.keep.value }, quietly)
+          if (mine !== turn) return { stands: false, text: t('Something was changed meanwhile: press “Show the pieces” again.') }
+          const r = await piecesOf({ body: x.id, tools: all.filter((o) => o !== x).map((o) => o.id), keep: x.keep.value }, go)
           if (r.why) whole.set(r.why, [...(whole.get(r.why) ?? []), x.name])
-          else x.set = r
+          else if (mine === turn) x.set = r
         }
+        if (mine !== turn) return { stands: false, text: t('Something was changed meanwhile: press “Show the pieces” again.') }
         return { stands: false, text: [all.some((x) => x.set) ? t('Those in colour stay. Click a piece, or its size here, to keep it or drop it; a surface with none left only cuts the others.') : '', ...[...whole].map(([why, names]) => t('Left whole: {names}. {why}', { names: names.join(', '), why: cutSaid(why) }))].filter(Boolean).join(' ') }
       })
     } else if (tried.now.laid) await tried.form.undo().then(() => host.sync())
@@ -155,7 +102,7 @@ export function closeForm(el, host) {
     const all = taken()
     pieces.hide()
     endPick(null)
-    return tried.run(async () => {
+    return tried.run(async (_, io) => {
       const r = await closeUp(all.map((x) => ({ id: x.id, name: x.name, keep: x.keep.value, pieces: x.set && chosenOf(x.set) })), { carry: far(), sew: sew.checked, gap: Math.min(1, Number(gap.value)) || null }, io)
       return { stands: session.state.steps > tried.now.steps, text: closedSaid(r, sew.checked).text }
     })
@@ -185,10 +132,10 @@ export function fillForm(el, host) {
     await lay()
   }
   const lay = () =>
-    tried.run(async () => {
+    tried.run(async (_, io) => {
       const r = await fillUp({ ...on, meets: meets.value, over: over.value }, io)
       return r.refused ? { stands: false, text: r.refused } : { stands: true, text: closedSaid(r).text }
-    })
+    }, { last: true })
   return { ...tried.form, enter: () => some && go(), focus: () => (some ? start : el).focus() }
 }
 

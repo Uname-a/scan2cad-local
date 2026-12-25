@@ -1017,8 +1017,10 @@ def brought(name, label, packed):
     o.Shape = solids[0] if len(solids) == 1 else Part.makeCompound(solids)
     return o`
 
+/** Said at a script's top where the part's STEP is written in the axes of the scan file (pipeline.js exportFrame) and not in the part's own. */
+const LIES = "It lies where the scan file has the part; this script makes it in the part's own axes."
 /** The FreeCAD macro: Part workbench objects, each parametric, the parameters in a spreadsheet. */
-export function freecadMacro({ name, steps, missed: all, parameters }) {
+export function freecadMacro({ name, steps, missed: all, parameters, asScanned = false }) {
   const missed = [...all, ...freecadMissed(steps)]
   const names = fcAliases(parameters)
   const L = []
@@ -1027,6 +1029,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push('# Run it (Macro > Macros... > Execute): a new document is made with the sketches, extrusions, revolves,')
   L.push('# booleans, rounds, chamfers, holes, drafts, shells and mirrors as objects you can edit, and the parameters in the')
   L.push('# "Parameters" spreadsheet. The STEP beside this file holds the part whole.')
+  if (asScanned) L.push(`# ${LIES}`)
   L.push(...broughtLines(steps))
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import FreeCAD as App')
@@ -1244,7 +1247,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
 }
 
 /** The Fusion script: a parametric design, lengths in mm, the parameters as user parameters. */
-export function fusionScript({ name, steps: all, missed: left, parameters }) {
+export function fusionScript({ name, steps: all, missed: left, parameters, asScanned = false }) {
   const { steps, missed: gears } = gearsAsSketches(all)
   const missed = [...left, ...gears]
   const L = []
@@ -1252,6 +1255,7 @@ export function fusionScript({ name, steps: all, missed: left, parameters }) {
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
   L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
+  if (asScanned) L.push(`# ${LIES}`)
   L.push(...broughtLines(steps))
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import json')
@@ -1333,7 +1337,7 @@ const swExpr = (e, names) => {
 }
 
 /** The SolidWorks macro: main, a Sub per step, then the runner. */
-export function solidworksMacro({ name, steps: all, missed: left, parameters }) {
+export function solidworksMacro({ name, steps: all, missed: left, parameters, asScanned = false }) {
   const { steps, missed: gears } = gearsAsSketches(all)
   const missed = [...left, ...gears]
   const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
@@ -1345,6 +1349,7 @@ export function solidworksMacro({ name, steps: all, missed: left, parameters }) 
   L.push("' file, and run main (F5). A new part is made with the sketches, extrusions, cuts, revolves, combines, fillets, drafts, shells")
   L.push("' and chamfers in its FeatureManager tree, and the parameters as global variables. The STEP beside this file")
   L.push("' holds the part whole. Not yet run in SOLIDWORKS by Scan2CAD Local's own checks: what it refuses is listed when it ends.")
+  if (asScanned) L.push(`' ${LIES}`)
   if (missed.length) L.push(`' Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('Option Explicit', ...SW_DECLS, '')
   const subs = []
@@ -2151,12 +2156,12 @@ End Sub
  * The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps, brought }.
  * brought: what FreeCAD and Fusion have as a body, said where it is one of them alone, and solidworksMissed what the SOLIDWORKS macro leaves out with it.
  */
-export function cadScripts(name, tree) {
+export function cadScripts(name, tree, { asScanned = false } = {}) {
   const plan = scriptPlan(tree)
   const fc = wholePlan(tree, 'freecad')
   const fu = wholePlan(tree, 'fusion')
   const missed = [...new Set([...fc.missed, ...freecadMissed(fc.steps), ...fu.missed])]
   const [inFc, inFu] = [broughtWords(fc.steps), broughtWords(fu.steps)]
   const brought = [...inFc.map((w) => (inFu.includes(w) ? w : `${w} (FreeCAD alone)`)), ...inFu.filter((w) => !inFc.includes(w)).map((w) => `${w} (Fusion alone)`)]
-  return { freecad: freecadMacro({ name, ...fc }), fusion: fusionScript({ name, ...fu }), solidworks: solidworksMacro({ name, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
+  return { freecad: freecadMacro({ name, asScanned, ...fc }), fusion: fusionScript({ name, asScanned, ...fu }), solidworks: solidworksMacro({ name, asScanned, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
 }

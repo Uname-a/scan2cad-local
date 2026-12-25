@@ -17,6 +17,7 @@ import { len, tu } from '../lengths.js'
 import { TAKES, POINTS, WAYS, datumArgs, meetingEdge, mirrorArgs, notesOf, straightEdge, waysLeft } from './alignmaths.js'
 import { showHandle } from './handle.js'
 import { mirrors } from './mirrorplane.js'
+import { referenceNow } from './reference.js'
 import { cutOnce, mirrorOf, nameOf, now as regions, pickRegions, regionOf } from './regions.js'
 import { hasTriangles, scanNow } from './scan.js'
 import { between, placed, pointed } from './rigid.js'
@@ -82,6 +83,7 @@ export function alignForm(el, host) {
   // What is modelled moves with the scan, the engine's own carry: left behind, it would not fit it any more.
   const goes = session.state?.features?.length > 0
   const along = goes ? { carry: true } : {}
+  const reference = referenceNow()
   el.append(
     make(
       'div',
@@ -91,6 +93,7 @@ export function alignForm(el, host) {
       said,
       notes,
       goes ? make('p', { class: 'dim small cut-said', text: t('What is modelled goes along: the part fits the scan as before.') }) : null,
+      reference ? make('p', { class: 'dim small cut-said', text: reference.laid ? t('The reference goes along too: the scan was laid on it.') : t('The reference stays where it is: the scan was not laid on it.') }) : null,
     ),
   )
 

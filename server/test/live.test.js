@@ -258,3 +258,19 @@ test('a try’s faces are read where the page shows the part by them, and a try 
   assert.deepEqual([without.solid, without.faces], [true, false])
   await live.stop()
 })
+
+test('how near the scan lies as a figure, as the engine has it: a boss’s side the part has none of is read by the nearest, no further than the report goes', () => {
+  const dir = tmp()
+  // On a plate 4 mm high: a point on it, one 0.8 up the side of a boss that is not modelled, one 1.5 up it, one far off.
+  const pts = [[5, 5, 4.05, 0, 0, 1], [10, 5, 4.8, 1, 0, 0], [10, 5, 5.5, 1, 0, 0], [10, 5, 9, 0, 0, 1]]
+  const head = `ply\nformat binary_little_endian 1.0\nelement vertex ${pts.length}\n${['x', 'y', 'z', 'nx', 'ny', 'nz'].map((k) => `property float ${k}\n`).join('')}end_header\n`
+  fs.writeFileSync(path.join(dir, 'cloud.ply'), Buffer.concat([Buffer.from(head), Buffer.from(Float32Array.from(pts.flat()).buffer)]))
+  const soup = box([0, 0, 0], [40, 10, 4])
+  const stl = Buffer.alloc(84 + 50 * 12)
+  stl.writeUInt32LE(12, 80)
+  for (let t = 0; t < 12; t++) for (let k = 0; k < 9; k++) stl.writeFloatLE(soup[9 * t + k], 84 + 50 * t + 12 + 4 * k)
+  fs.writeFileSync(path.join(dir, 'part.stl'), stl)
+  const { fit } = measureLive({ stl: path.join(dir, 'part.stl'), jobDir: dir, dir, points: path.join(dir, 'cloud.ply'), T: 0.1 })
+  assert.equal(fit.withinT, 25)
+  assert.ok(Math.abs(fit.rms - Math.sqrt((0.05 ** 2 + 0.8 ** 2) / 2)) < 1e-4, `${fit.rms}`)
+})

@@ -10,7 +10,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { measureScan } from '../public/mesh/signed.js'
+import { measureScan, rmsReach, signedDistance } from '../public/mesh/signed.js'
 import { readDeviationPly } from './deviation.js'
 import { readCloudPly } from './scancheck.js'
 import { stlCorners } from './verify.js'
@@ -26,7 +26,8 @@ export { SEARCH_MM, measureScan, nearestOn, signedDistance, triangleTree } from 
  * holds the same points; move: the scan moved since they were read (rigid.js). points: a cloud to measure instead, with its
  * normals, a PLY of the engine's (the mesh edited in Studio). Written to live-scan.bin and live-reference.bin in
  * dir; returns { readings, measured }, and with T, mm, fit: { withinT, rms } over every point, the ones with none of the
- * part near counted as off, as the engine's score counts them (profile.js compareScore).
+ * part near counted as off, and rms over those rmsReach has near it, as the engine's score has both (profile.js
+ * compareScore): a point no surface near looks the way of, as on a boss's side where the part has none, by the nearest.
  */
 export function measureLive({ stl, jobDir, dir, move = null, max = 250000, points = null, T = null }) {
   const scan = points ? readCloudPly(points) : readDeviationPly(path.join(jobDir, 'deviation-scan.ply'))
@@ -34,7 +35,7 @@ export function measureLive({ stl, jobDir, dir, move = null, max = 250000, point
   if (move) {
     for (const [list, by] of [[scan.positions, placed], [normals, pointed]]) for (let i = 0; i < (list?.length ?? 0); i += 3) list.set(by(move, [list[i], list[i + 1], list[i + 2]]), i)
   }
-  const { values, feet } = measureScan(scan.positions, normals, stlCorners(fs.readFileSync(stl)))
+  const { values, feet, tree } = measureScan(scan.positions, normals, stlCorners(fs.readFileSync(stl)))
   const step = Math.max(1, Math.ceil(scan.count / max))
   const onScan = new Float32Array(4 * Math.ceil(scan.count / step))
   const onPart = []
@@ -49,13 +50,15 @@ export function measureLive({ stl, jobDir, dir, move = null, max = 250000, point
   const save = (name, a) => fs.writeFileSync(path.join(dir, name), Buffer.from(a.buffer, a.byteOffset, a.byteLength))
   save('live-scan.bin', onScan)
   save('live-reference.bin', Float32Array.from(onPart))
-  return { readings: onScan.length / 4, measured, ...(T ? { fit: fitOf(values, T) } : {}) }
+  return { readings: onScan.length / 4, measured, ...(T ? { fit: fitOf(values, T, (i, reach) => signedDistance(tree, ...scan.positions.subarray(3 * i, 3 * i + 3), reach)) } : {}) }
 }
 
-function fitOf(values, T) {
+function fitOf(values, T, nearest) {
+  const reach = rmsReach(T)
   let [hits, read, sum] = [0, 0, 0]
-  for (const v of values) {
-    if (Number.isNaN(v)) continue
+  for (let i = 0; i < values.length; i++) {
+    const v = Math.abs(values[i]) <= reach ? values[i] : nearest(i, reach)
+    if (!(Math.abs(v) <= reach)) continue
     read++
     sum += v * v
     if (Math.abs(v) <= T) hits++

@@ -845,6 +845,8 @@ function drawResult(now, r) {
   answer.replaceChildren()
   leavePlaces()
   if (!r) return
+  // The engine holds the edited mesh alone: what it says of the part there is not against the scan as opened.
+  const edited = session.state?.mesh && COMPARES.test(now.def?.name ?? '')
   const review = now.entry?.id === 'review' && r.ok !== false
   const places = review && drawPlaces(answer, r.json)
   const rest = places ? answer.appendChild(make('div')) : answer
@@ -853,8 +855,11 @@ function drawResult(now, r) {
   // What the answer leads to stands above it.
   const on = r.ok === false ? [] : (now.entry?.goOn?.(r.json, now.form?.value()) ?? [])
   if (on.length) rest.prepend(make('div', { class: 'cut-line' }, ...on.map((x) => make('button', { class: 'small', text: x.label, click: () => openCommand(x.id, x.preset) }))))
+  if (edited && r.ok !== false) answer.prepend(make('p', { class: 'small', id: 'tb-edited', text: t('Read against the edited mesh of the scan. The report measures the part against the scan as opened.') }))
   answer.scrollIntoView({ block: 'nearest' })
 }
+/** Tools of the engine's that say how far the part lies from the scan. */
+const COMPARES = /^(reverse_body_(review|compare|volume_compare|compare_in_deviation)|deviation_(measure|hotspots|volume))$/
 
 // ---- where it stands
 

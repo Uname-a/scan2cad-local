@@ -11,6 +11,7 @@ import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { fail } from '../ui.js'
+import { rmsReach } from '../mesh/signed.js'
 import { focusBy } from '../windows.js'
 import { barsEl, drawBars } from './bars.js'
 import { severalOf } from './context.js'
@@ -149,6 +150,8 @@ async function bring() {
     await ask('shape', { P: scan.P, d: scan.d, part: v.soup(), begins: clean })
   }
   const { T, R } = limits()
+  // The typical distance by the part's own tolerance, whichever is dragged here: one measure, the report's.
+  const near = rmsReach(session.T ?? T)
   v.setDeviation({ T, R })
   const shape = tool?.ghost && sent.base !== null && !open.given ? shapeOf(tool) : null
   if (shape) {
@@ -156,10 +159,10 @@ async function bring() {
       sent.field = shape.key
       await ask('field', { what: shape.what })
     }
-    told = { ...(await ask('step', { size: shape.size, op: shape.op, T, R, only })), live: true, of: only ? t('what is dragged') : null }
+    told = { ...(await ask('step', { size: shape.size, op: shape.op, T, R, near, only })), live: true, of: only ? t('what is dragged') : null }
   } else {
     const what = only ? meant() : null
-    told = { ...(await ask('rest', { T, R, only: what?.only ?? null })), live: false, waits: Boolean(tool?.ghost), of: what?.name ?? null }
+    told = { ...(await ask('rest', { T, R, near, only: what?.only ?? null })), live: false, waits: Boolean(tool?.ghost), of: what?.name ?? null }
   }
   if (!shownNow) return
   viewer().setReadingColours(told.colours)
@@ -190,8 +193,10 @@ function draw() {
   const none = !d?.read && !engines
   parts.share.textContent = none ? '–' : `${num(share, 1)} %`
   parts.within.textContent = none ? t('Not measured') : tu('within ±{T} mm', { T: len(T) })
-  const facts = [d?.read ? tu('typically {rms} mm off', { rms: len(d.rms, 3) }) : '', d?.read ? tn(d.read, '{n} point', '{n} points') : '']
+  const rms = engines && fit.rms !== null ? fit.rms : d?.rms
+  const facts = [d?.read && Number.isFinite(rms) ? tu('typically {rms} mm off', { rms: len(rms, 3) }) : '', d?.read ? tn(d.read, '{n} point', '{n} points') : '']
   parts.facts.textContent = facts.filter(Boolean).join(' · ')
+  parts.facts.title = tu('Over the points within {mm} mm of the part, as in the report; those further off count in the share alone.', { mm: len(rmsReach(session.T ?? T)) })
   parts.how.textContent = none ? '' : d.live ? t('As you drag, by the app’s own measure') : d.waits ? t('Coloured again when the drag rests') : engines && session.shape.against !== 'opened' ? t('Measured by the engine') : t('By the app’s own measure')
   const focus = parts.against.contains(document.activeElement) ? document.activeElement.id : null
   parts.against.replaceChildren(...[againstRow('st-dock-against')].filter(Boolean))
@@ -255,12 +260,13 @@ function grip(which, label) {
   return el
 }
 
-/** The engine's review, for its list of the worst places. */
+/** The worst places: the engine's review, or, while its mesh is edited and the part measured against the scan as opened, off that scan's own readings. */
 async function worst() {
   parts.worst.disabled = true
   parts.places.replaceChildren(make('p', { class: 'dim small', text: t('Looking for the worst places…') }))
   try {
-    const r = await call('reverse_body_review', { tolerance: limits().T, places: 8, picture: false }, { quiet: true })
+    const { T } = limits()
+    const r = session.shape?.against === 'opened' ? { ok: true, json: { tolerance: T, places: await ask('places', { T }) } } : await call('reverse_body_review', { tolerance: T, places: 8, picture: false }, { quiet: true })
     parts.places.replaceChildren()
     if (!r?.ok || !drawPlaces(parts.places, r.json)) parts.places.replaceChildren(make('p', { class: 'dim small', text: r?.ok ? t('No place over tolerance.') : t('The engine could not look for them now.') }))
   } catch (err) {

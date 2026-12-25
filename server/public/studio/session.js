@@ -156,12 +156,15 @@ async function follow(was, tool = null, args = {}) {
   await shapeNow()
 }
 
+/** What a shape was measured against: 'opened' or 'edited' (measureAgainst). */
+const againstOf = (shape) => shape.against ?? 'opened'
 async function shapeNow() {
   session.doing = 'shape'
   emit('busy')
   try {
     const shape = await api('studio/shape', { body: {} })
-    if (session.shape?.seq !== shape.seq) session.fitWas = session.shape ? (session.shape.fit ?? session.fitWas) : null
+    // Against the other of the scan and its edited mesh the figure is no better or worse than the last: it is another's.
+    if (session.shape?.seq !== shape.seq) session.fitWas = session.shape && againstOf(session.shape) === againstOf(shape) ? (session.shape.fit ?? session.fitWas) : null
     session.shapeError = null
     takeShape(shape)
     await show(shape)

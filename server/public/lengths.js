@@ -52,7 +52,7 @@ function readFigure(s, decimal) {
   return { v: Number(`${s.slice(0, at).replace(/\D/g, '')}.${s.slice(at + 1)}`), digits: tail }
 }
 
-const UNIT_MM = { mm: 1, millimetre: 1, millimetres: 1, millimeter: 1, millimeters: 1, cm: 10, in: MM_PER_INCH, inch: MM_PER_INCH, inches: MM_PER_INCH, '"': MM_PER_INCH, '″': MM_PER_INCH, "''": MM_PER_INCH }
+const UNIT_MM = { mm: 1, millimetre: 1, millimetres: 1, millimeter: 1, millimeters: 1, cm: 10, m: 1000, ft: 12 * MM_PER_INCH, foot: 12 * MM_PER_INCH, feet: 12 * MM_PER_INCH, in: MM_PER_INCH, inch: MM_PER_INCH, inches: MM_PER_INCH, '"': MM_PER_INCH, '″': MM_PER_INCH, "''": MM_PER_INCH }
 const TYPED = /^([+-]?)(?:(\d+)[ -](\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:[.,]\d*)?|[.,]\d+)(e[+-]?\d+)?)\s*([a-z]+|"|″|'')?$/i
 
 /** What was typed as a length: "0.25", "0,25", "1/4", "1 1/4", and with a unit of its own, "6.35 mm", "0.25 in", '1/4"'. { mm, own (it named a unit), fraction }, or null where it is no plain length. */

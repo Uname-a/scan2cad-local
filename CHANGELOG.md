@@ -32,6 +32,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   before you send it.
 - **Printing with QIDI Studio.** The Print window slices with it too, with the
   printers, processes and filaments you have set up in it (Windows).
+- **Scans in feet and metres.** Both are in the list of the file's units now, a
+  file that says it is in feet is read so, and a length can be typed as `5 ft` or
+  `0.2 m`.
 - **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
   shape or a key's socket, are listed under *Scan faces* as one hexagon with
   its size across flats, to make with a click.

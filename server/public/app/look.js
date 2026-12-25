@@ -50,7 +50,7 @@ export async function lookOf(job) {
 /** The facts last read for a job, or null. */
 const factsOf = (job) => read.get(job?.id)?.facts ?? null
 
-const UNIT_WORDS = { mm: mark('millimetres'), cm: mark('centimetres'), m: mark('metres'), in: mark('inches') }
+const UNIT_WORDS = { mm: mark('millimetres'), cm: mark('centimetres'), m: mark('metres'), in: mark('inches'), ft: mark('feet') }
 const WHY_NO_SHAPE = {
   none: mark('No scan among this part’s files.'),
   step: mark('A STEP has no points to show before it is opened: it is shown once it runs.'),

@@ -41,7 +41,7 @@ import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
 import { copyFileAtomic, writeFileAtomic } from './atomic.js'
 import { removeMarkerDots } from './markers.js'
-import { MM_PER, chooseUnits, unitsHint } from './units.js'
+import { ENGINE_UNITS, MM_PER, chooseUnits, unitsHint } from './units.js'
 import { caliperReferences, describeScale } from './caliper.js'
 import { appliedCalibration, calibrationStep } from './calibration.js'
 import { toTwenty, twentyStep } from './parttemp.js'
@@ -687,7 +687,15 @@ async function runJob(job, ctx, run = {}) {
   result.units = units
   if (units.units !== 'mm') log(`Units: ${units.units} (${units.from}); scaled to millimetres on opening`)
   if (cloud) cloudInMm(cloud, units.units)
-  const opened = await call('scan_open', { path: scanFile, discard: true, units: units.units })
+  // A file in units the engine does not read (feet) is opened as a copy in inches, beside the scan as a calibrated one is and gone with it.
+  const opens = async (file, u) => {
+    if (ENGINE_UNITS.includes(u)) return { path: file, units: u }
+    const out = path.join(inputDir, `${CALIBRATED}${u}-${path.basename(file).replace(CALIBRATED, '')}`)
+    const k = MM_PER[u] / MM_PER.in
+    await stretchScanApart(file, out, [k, k, k], { signal })
+    return { path: out, units: 'in' }
+  }
+  const opened = await call('scan_open', { ...(await opens(scanFile, units.units)), discard: true })
   result.scan = opened.json?.scan ?? null
   log(`Opened: ${result.scan?.triangles ?? '?'} triangles, size ${result.scan?.size?.toFixed?.(1) ?? '?'} mm`)
   // A copy at another scale made to print (scaledcopy.js): said in the log and the report, as nothing else tells it from the part.
@@ -704,7 +712,7 @@ async function runJob(job, ctx, run = {}) {
   if (pieces.length > 1) {
     stage('merge', 10)
     // A cleaned piece (above) is in mm, and told by its own name: in the log, the report and the pairs picked on it.
-    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => cleanedAs.get(path.basename(file))?.units ?? chooseUnits(file, job.units), nameOf: pieceName, call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
+    const done = await mergePieces({ others: pieces.slice(1), unitsOf: (file) => cleanedAs.get(path.basename(file))?.units ?? chooseUnits(file, job.units), nameOf: pieceName, opened: opens, call, tryCall, log, pairsOf: (name) => job.piecePairs?.[name] ?? null })
     result.pieces = done
     const told = describePieces(done)
     if (told.prep) result.prep.push(told.prep)
@@ -725,7 +733,7 @@ async function runJob(job, ctx, run = {}) {
       if (!['file', 'estimated'].includes(cloud.normals) || isGone(err) || signal?.aborted) throw err
       log(`${err.message.split(':')[0]}. Closing it by its normals instead`)
       const closed = await closeCloudApart(cloud.data, closedFile, { log, signal })
-      const reopened = await call('scan_open', { path: closedFile, discard: true, units: units.units })
+      const reopened = await call('scan_open', { ...(await opens(closedFile, units.units)), discard: true })
       const mm = MM_PER[units.units] ?? 1
       w = { closed: true, triangles: closed.triangles, cell: Number((closed.cell * mm).toFixed(3)), inferred: Number((closed.inferredArea * mm * mm).toFixed(0)), open: Number((closed.openArea * mm * mm).toFixed(0)) }
       result.scan = reopened.json?.scan ?? result.scan

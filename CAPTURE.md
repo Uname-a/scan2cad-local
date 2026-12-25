@@ -2964,6 +2964,11 @@ requests, made under its own rules.
   - **Not tried:** the CSV opened in Excel itself, and the PDF printed with
     the new fields (its HTML is tested).
 - **Y53 · Units · Both · S · P3.** cm, m and feet beside mm and inches.
+  *Feet done 24 December:* metres and feet are in the list of a file's units, a
+  header that names feet as the unit is read, and a length is typed in either.
+  The engine opens no feet: it is given a copy in inches. A made scan in feet
+  came out as the same one in mm, eight of eight sizes. Not tried: pieces in
+  feet merged in the engine. The app still shows its sizes in mm or inches only.
 
 ## Parity with Revo Scan 6.4.5: scanning
 
@@ -3066,7 +3071,7 @@ with a measuring plan (Y49); the table turned to where the scan is thin
 | CAD in: IGES | On hold with IGES out, by your decision of 17 November |
 | CAD in: Parasolid, ACIS, JT, SolidWorks, Inventor, CATIA, NX, Creo, Solid Edge | Out: each needs a bought reader |
 | One-click hand-over from Revo Scan | Y11 |
-| Units mm, cm, m, in, ft | Have mm, cm, m, in; Y53 |
+| Units mm, cm, m, in, ft | Have (Y53) |
 | Alignment: automatic best fit, picked pairs, by hand | Have |
 | Alignment: 3-2-1, datums | Have |
 | Alignment: RPS, onto a made coordinate system | Have, in Studio (Y47); in a check: Y47, left |
@@ -3340,7 +3345,7 @@ frames), our own calibration and the accuracy check on the board (Y38,
 Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
 on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
 against Revo Measure, shares nothing with this and is mostly built: left are
-Y46, Y53, Y93, the app's use of the engine's share of Y94, and Y45 and Y47 in a check (in
+Y46, Y93, the app's use of the engine's share of Y94, and Y45 and Y47 in a check (in
 Studio they are).
 
 **The new items for the makers' programs.**

@@ -109,7 +109,14 @@ if (fs.existsSync(control)) {
 const took = `${Math.round((Date.now() - t0) / 1000)} s`
 if (!problems.length) {
   console.log(`\nsmoke: passed in ${took}: ${outs.map((f) => path.relative(dirs.out, f)).join(', ')}`)
-  if (!keep) fs.rmSync(work, { recursive: true, force: true })
+  // The app just closed may hold its folder a moment longer (Windows); a scratch folder left behind is no failure.
+  if (!keep) {
+    try {
+      fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+    } catch (err) {
+      console.log(`Its folders are still held (${err.code}): ${work}`)
+    }
+  }
   process.exit(0)
 }
 console.error(`\nsmoke: FAILED after ${took}: ${problems.join('; ')}`)

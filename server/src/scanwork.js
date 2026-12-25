@@ -212,6 +212,10 @@ export const markPointsApart = (args, { signal } = {}) => once('markPoints', arg
 /** A part tried live measured against the scan (livemeasure.js measureLive), off the service's thread. */
 export const measureLiveApart = (args, { signal } = {}) => once('measureLive', args, { signal })
 
+/** One scan of a project put in place of another (studiomesh.js): the edited mesh taken out of it, and put in. */
+export const partMeshApart = (args, { signal } = {}) => once('partMesh', args, { signal })
+export const joinMeshApart = (args, { signal } = {}) => once('joinMesh', args, { signal })
+
 /** The prepared scan's triangles for the sketch editor (scanmesh.js writeScanMesh), off the service's thread. */
 export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, { signal })
 
@@ -490,6 +494,12 @@ const WORK = {
   },
   async itemsOn(st, args) {
     return (await import('./measured.js')).itemsOn(args)
+  },
+  async partMesh(st, args) {
+    return (await import('./studiomesh.js')).partMesh(args)
+  },
+  async joinMesh(st, args) {
+    return (await import('./studiomesh.js')).joinMesh(args)
   },
   async measureLive(st, args) {
     return (await import('./livemeasure.js')).measureLive(args)

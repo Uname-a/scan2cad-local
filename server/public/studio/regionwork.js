@@ -20,6 +20,9 @@ import { normalAt } from './surfit.js'
 const MOST_UNDO = 60
 /** Places of a region given for a fit made on the page, at most. */
 const MOST_PLACES = 4000
+/** A flat face taken out of a selection: its triangles lie so near its direction, degrees, and are so much of the selection's area. */
+const FLAT_DEG = 5
+const FLAT_SHARE = 0.6
 /** A cut is paused this often, ms, to hear whether another is wanted. */
 const SLICE_MS = 80
 /** The kinds whose surface has a normal to be read off it. */
@@ -52,9 +55,41 @@ function placeFinder(cloud) {
   return (A, o) => table[cell(A, o)]
 }
 
+/** The middles of triangles, x, y, z each, by their corners. */
+function middlesOf(P) {
+  const out = new Float32Array(P.length / 3)
+  for (let i = 0, o = 0; i < P.length; i += 9, o += 3) for (let k = 0; k < 3; k++) out[o + k] = (P[i + k] + P[i + 3 + k] + P[i + 6 + k]) / 3
+  return out
+}
+/** (x, y, z) → which of the places A is nearest within reach, or −1. step: about how far apart they lie. */
+function nearestOf(A, step, reach) {
+  const size = Math.max(2 * step, reach)
+  const cell = (v) => Math.floor(v / size)
+  const hash = (i, j, k) => Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)
+  const first = new Map()
+  const next = new Int32Array(A.length / 3)
+  for (let n = 0; n < next.length; n++) {
+    const h = hash(cell(A[3 * n]), cell(A[3 * n + 1]), cell(A[3 * n + 2]))
+    next[n] = first.get(h) ?? -1
+    first.set(h, n)
+  }
+  return (x, y, z) => {
+    let [best, least] = [-1, reach * reach]
+    const [i, j, k] = [cell(x), cell(y), cell(z)]
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (let c = k - 1; c <= k + 1; c++) {
+      for (let n = first.get(hash(a, b, c)) ?? -1; n >= 0; n = next[n]) {
+        const d = (A[3 * n] - x) ** 2 + (A[3 * n + 1] - y) ** 2 + (A[3 * n + 2] - z) ** 2
+        if (d <= least) [best, least] = [n, d]
+      }
+    }
+    return best
+  }
+}
+
 export class RegionWork {
   #sheet = null
   #told = new Map()
+  #order = null
   #near = null
   #undo = []
   #redo = []
@@ -401,9 +436,24 @@ export class RegionWork {
     for (const a of this.sheet.area) all += a
     return `${this.mesh.count}:${this.mesh.corners.count}:${all.toPrecision(6)}`
   }
-  /** To be kept with the part: { key, how, next, regions }, and the labels beside it. */
+  /** What tells the order of its triangles from another, whatever its pose: how they hang together, one after the other. */
+  get order() {
+    if (this.#order) return this.#order
+    let h = 0x811c9dc5
+    for (const c of this.mesh.corners.of) h = Math.imul(h ^ c, 0x01000193)
+    return (this.#order = (h >>> 0).toString(36))
+  }
+  /** Each triangle's middle in the axes of the scan's file, in hundredths of a mm. pose: from the file to these triangles. */
+  middles(pose) {
+    const at = middlesOf(this.mesh.positions)
+    const home = pose ? back(pose) : null
+    const out = new Int32Array(at.length)
+    for (let i = 0; i < at.length; i += 3) placed(home, [at[i], at[i + 1], at[i + 2]]).forEach((v, k) => (out[i + k] = Math.round(100 * v)))
+    return out
+  }
+  /** To be kept with the part: { key, order, how, next, regions }, and the labels beside it. */
   kept() {
-    return { key: this.key, how: this.how, next: this.next, regions: [...this.regions].map(([id, r]) => ({ id, own: r.own, kind: r.kind, ...(r.was === undefined ? {} : { was: r.was }), name: r.name })) }
+    return { key: this.key, order: this.order, how: this.how, next: this.next, regions: [...this.regions].map(([id, r]) => ({ id, own: r.own, kind: r.kind, ...(r.was === undefined ? {} : { was: r.was }), name: r.name })) }
   }
   /**
    * What a run of its own reads of the regions corrected by hand (handfaces.js), in the axes of the scan's file, mm: the
@@ -431,9 +481,34 @@ export class RegionWork {
     })
   }
 
+  /**
+   * The regions of the mesh as it was before an edit, gone over to this one by place, as the engine lays the triangles in
+   * another order after an edit and once more when the part is opened. meta, labels: as kept there; P: its corners, or
+   * middles: its triangles' middles; move: from there to here (rigid.js). As many triangles, and each takes the region
+   * of the nearest that was (smoothed, turned over, opened again); else only one that stands where one stood. False where
+   * fewer than half have one.
+   */
+  carry({ meta, labels, P = null, middles = null }, move = null) {
+    if (meta.order !== undefined && meta.order === this.order && labels.length === this.label.length) return this.take({ ...meta, key: this.key }, labels)
+    const was = middles ?? middlesOf(P)
+    if (move) for (let i = 0; i < was.length; i += 3) was.set(placed(move, [was[i], was[i + 1], was[i + 2]]), i)
+    const { step } = this.sheet
+    const near = nearestOf(was, step, labels.length === this.label.length ? 2 * step : Math.max(0.02, 0.02 * step))
+    const at = middlesOf(this.mesh.positions)
+    const label = new Int32Array(this.label.length)
+    let found = 0
+    for (let t = 0; t < label.length; t++) {
+      const from = near(at[3 * t], at[3 * t + 1], at[3 * t + 2])
+      if (from < 0) continue
+      label[t] = labels[from]
+      found++
+    }
+    return 2 * found >= label.length && this.take({ ...meta, key: this.key, order: this.order }, label)
+  }
+
   /** Taken up as kept: false where they are of another mesh. No step to undo. */
-  take({ key, how, next, regions }, label) {
-    if (key !== this.key || label.length !== this.label.length) return false
+  take({ key, order, how, next, regions }, label) {
+    if (key !== this.key || (order !== undefined && order !== this.order) || label.length !== this.label.length) return false
     this.label = Int32Array.from(label)
     this.regions = new Map(regions.map(({ id, own, kind, was, name }) => [id, { own, kind, was, name }]))
     Object.assign(this, { how: { ...this.how, ...how }, next })
@@ -488,10 +563,25 @@ export class RegionWork {
   }
 
   /**
-   * The engine's own numbers of the scan's vertices there, an even share of them where there are more than most. cloud: the
-   * engine's vertices in its order, x, y, z each, as the triangles lie.
+   * Of these triangles those of the flat face most of them are of, by area: what a flood took of the rounding round it is
+   * left out. All of them where no one flat face is so much of it, as on a round wall.
    */
-  vertices(ids, cloud, most = MOST_PLACES) {
+  #flat(some) {
+    const { N, area } = this.sheet
+    let of = some
+    for (const deg of [180, 30, 15, FLAT_DEG]) {
+      const n = [0, 1, 2].map((k) => of.reduce((s, t) => s + area[t] * N[3 * t + k], 0))
+      const least = Math.cos((deg * Math.PI) / 180) * Math.hypot(...n)
+      of = some.filter((t) => N[3 * t] * n[0] + N[3 * t + 1] * n[1] + N[3 * t + 2] * n[2] >= least)
+    }
+    const all = (list) => list.reduce((s, t) => s + area[t], 0)
+    return all(of) > FLAT_SHARE * all(some) ? of : some
+  }
+  /**
+   * The engine's own numbers of the scan's vertices there, an even share of them where there are more than most. cloud: the
+   * engine's vertices in its order, x, y, z each, as the triangles lie. flat: of the flat face there alone (#flat).
+   */
+  vertices(ids, cloud, most = MOST_PLACES, flat = false) {
     const { corners, positions: P } = this.mesh
     if (!this.numbers || this.numbers.of !== cloud) {
       const find = placeFinder(cloud)
@@ -503,7 +593,8 @@ export class RegionWork {
     const seen = new Uint8Array(cloud.length / 3)
     const list = new Int32Array(seen.length)
     let n = 0
-    for (const t of this.#meant(ids)) {
+    const meant = this.#meant(ids)
+    for (const t of flat ? this.#flat(meant) : meant) {
       for (let k = 0; k < 3; k++) {
         const v = to[corners.of[3 * t + k]]
         if (v >= 0 && !seen[v]) (seen[v] = 1), (list[n++] = v)

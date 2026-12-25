@@ -11,9 +11,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   cast part whose walls lean is now built as it was drawn: its outline is taken
   where the walls run straight, not on a round, so the part no longer comes out
   too small or with wrong corners. Each boss, hollow and notch is a step of its
-  own, and the draft, each round and each height are numbers you can change. A cover with
-  small rounds outside is hollowed to its wall too, and what stands on its roof
-  is built with it. The CAD scripts have the draft as a number as well.
+  own, and the draft, each round and each height are numbers you can change. A
+  cover with small rounds outside is hollowed to its wall too, and what stands on
+  its roof is built with it. The CAD scripts have the draft as a number as well.
+
+- **The scan's mesh, edited in Studio.** A *Mesh* tab: fill holes, repair the
+  triangles, take off islands, flip, delete what is selected, smooth, a smooth
+  brush, reduce, cut, and five that are new: take a feature off (a boss,
+  lettering), remesh to even triangles, sharpen an edge the scanner rounded, put an
+  open edge right, part the mesh. Each says in
+  numbers what it did and is one undo. The scan as opened is kept: the tab and the
+  Accuracy panel say which of the two the part is measured against, with a switch,
+  and the inspection PDF is always against the scan as opened, and says so. The
+  worst places go by the same switch; the engine's own Review reads the edited mesh
+  and says that. Strokes of the brush are saved as they rest, against a crash. A long
+  remesh stopped keeps what was done before it.
+  *Fit the sketch again*, on the Sketch tab, traces a sketch to the scan anew, as
+  after a dent there was brushed out; what is built on it follows.
 
 - **A shell with walls of their own.** Under *Walls of their own* in *Shell*, pick the
   floor or a side and give it its thickness, or press *Read the wall off the scan*

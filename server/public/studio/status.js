@@ -30,8 +30,10 @@ function fitLine() {
   }
   const was = session.fitWas
   const text = was && was.withinT !== now.withinT ? tu('{before} % → {after} % within ±{T} mm', { before: num(was.withinT, 1), after: num(now.withinT, 1), T }) : tu('{after} % within ±{T} mm', { after: num(now.withinT, 1), T })
-  const opened = session.shape.before
-  el.replaceChildren(make('button', { class: 'st-fit', text, click: () => session.busy || showPlaces() }), opened ? make('span', { class: 'dim', text: ` · ${t('as opened {n} %', { n: num(opened.withinT, 1) })}` }) : '')
+  const { against } = session.shape
+  // The part as opened was measured against the scan as opened: no figure to set beside one of the edited mesh.
+  const opened = against === 'edited' ? null : session.shape.before
+  el.replaceChildren(make('button', { class: 'st-fit', text, click: () => session.busy || showPlaces() }), opened ? make('span', { class: 'dim', text: ` · ${t('as opened {n} %', { n: num(opened.withinT, 1) })}` }) : '', against ? make('span', { class: 'dim', text: ` · ${against === 'edited' ? t('against the edited mesh') : t('against the scan as opened')}` }) : '')
   el.title = [now.rms === null ? '' : tu('Typical distance between the part and the scan: {rms} mm', { rms: len(now.rms, 3) }), t('Click for the worst places.')].filter(Boolean).join('\n')
 }
 
@@ -96,7 +98,7 @@ function tag() {
 }
 
 /** What the head says is under way. */
-const DOING = { open: () => t('Opening…'), keep: () => t('Saving the changes…'), undo: () => t('Undoing…'), redo: () => t('Redoing…'), reset: () => t('Going back…'), ask: () => (session.asker === 'waiting' ? t('Waiting for your AI agent…') : session.asker === 'agent' ? t('Your AI agent is at work…') : t('The AI model is at work…')) }
+const DOING = { open: () => t('Opening…'), keep: () => t('Saving the changes…'), undo: () => t('Undoing…'), redo: () => t('Redoing…'), reset: () => t('Going back…'), mesh: () => t('Editing the mesh…'), ask: () => (session.asker === 'waiting' ? t('Waiting for your AI agent…') : session.asker === 'agent' ? t('Your AI agent is at work…') : t('The AI model is at work…')) }
 function busy() {
   $('#st-running').hidden = !session.busy
   $('#st-running-text').textContent = (DOING[session.doing] ?? (() => t('Rebuilding…')))()

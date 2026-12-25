@@ -184,3 +184,23 @@ test('replacing a face starts from the surface made last, and says how far the f
     session.state = was
   }
 })
+
+test('the Mesh tab: every edit of it is one the server makes, left out where the engine has not the tool for it (PARITY.md X34, X35)', async () => {
+  const { MESH_EDITS } = await import('../src/studiomesh.js')
+  const edits = COMMANDS.filter((c) => c.tab === 'mesh')
+  assert.equal(edits.length, 14)
+  assert.deepEqual(edits.filter((c) => c.action !== c.id || !c.uses?.length).map((c) => c.id), [])
+  // The brush smooths; the others are each an edit of their own.
+  assert.deepEqual(edits.map((c) => c.id).filter((id) => id !== 'mesh-brush').sort(), Object.keys(MESH_EDITS).map((k) => `mesh-${k}`).sort())
+  const was = session.tools
+  session.tools = [{ name: 'mesh_smooth' }]
+  assert.deepEqual(edits.filter(available).map((c) => c.id), ['mesh-smooth', 'mesh-brush'])
+  session.tools = was
+})
+
+test('a sketch fitted again: what of it is not the scan’s is counted, joined ends not', async () => {
+  const { ownWork } = await import('../public/studio/cutmaths.js')
+  const sketch = { entities: [{ id: 1 }, { id: 2 }, { id: 3 }], constraints: [{ kind: 'coincident' }, { kind: 'coincident' }, { kind: 'length' }] }
+  assert.deepEqual(ownWork({ sketch, fitted: { 1: 40, 2: 12 } }), { fitted: 2, drawn: 1, sized: 1 })
+  assert.deepEqual(ownWork({}), { fitted: 0, drawn: 0, sized: 0 })
+})

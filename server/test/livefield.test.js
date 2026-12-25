@@ -3,7 +3,7 @@
 // are known.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BARS, coloursOf, fieldOf, outlineField, readings, tellOf } from '../public/studio/livefield.js'
+import { BARS, coloursOf, fieldOf, outlineField, readings, tellOf, worstPlaces } from '../public/studio/livefield.js'
 import { SCALE } from '../public/deviation.js'
 
 const near = (a, b, what = '', by = 1e-3) => assert.ok(Math.abs(a - b) < by, `${what}: ${a}, not ${b}`)
@@ -97,9 +97,29 @@ test('what readings come to, and their colours', () => {
   const some = tellOf(d, 0.1, 1, Uint8Array.from([1, 0, 1, 0, 0, 0]))
   assert.deepEqual([some.read, some.within], [2, 50])
   assert.equal(tellOf(new Float32Array(2).fill(NaN), 0.1, 1).within, null)
+  // The typical distance is the report's: over the points within ten tolerances of the part, those further off in the share alone.
+  near(tellOf(Float32Array.from([0.1, -0.1, 1.9]), 0.1, 1).rms, 0.1)
+  near(tellOf(Float32Array.from([0.1, -0.1, 1.9]), 0.3, 1).rms, Math.sqrt((0.01 + 0.01 + 1.9 ** 2) / 3), 'never past the 2 mm there are readings to')
   const c = coloursOf(d, 0.1, 1)
   const at = (i) => [...c.subarray(3 * i, 3 * i + 3)].map((v) => +v.toFixed(3))
   assert.deepEqual(at(0), SCALE.within)
   assert.deepEqual(at(4), SCALE.none)
   assert.deepEqual(at(5), SCALE.inFar)
+})
+
+test('the worst places off the readings alone: which way each lies off, how far, the largest first, a stray point none', () => {
+  // A sheet 40 × 40 at z = 0, a point each mm: a bump 0.5 high, a dent 0.3 deep and wider, a boss with no reading there, one stray point.
+  const P = []
+  const d = []
+  for (let x = 0; x < 40; x++) for (let y = 0; y < 40; y++) {
+    P.push(x, y, 0)
+    const at = (cx, cy, r) => Math.hypot(x - cx, y - cy) <= r
+    d.push(at(8, 8, 2) ? 0.5 - 0.1 * Math.hypot(x - 8, y - 8) : at(30, 8, 5) ? -0.3 : at(20, 30, 3) ? NaN : x === 2 && y === 38 ? 0.9 : 0.02)
+  }
+  const got = worstPlaces(Float32Array.from(P), Float32Array.from(d), { T: 0.1, far: () => 6 })
+  assert.deepEqual(got.map((p) => [p.n, p.kind, +p.maxDepth.toFixed(3)]), [[1, 'missing', 6], [2, 'excess', 0.3], [3, 'missing', 0.5]])
+  assert.deepEqual(got[2].at, [8, 8, 0], 'where it is furthest off')
+  assert.equal(got[1].points, 81)
+  assert.equal(worstPlaces(Float32Array.from(P), Float32Array.from(d), { T: 0.1, far: () => 6, most: 1 }).length, 1)
+  assert.deepEqual(worstPlaces(Float32Array.from(P), new Float32Array(1600), { T: 0.1, far: () => 6 }), [])
 })

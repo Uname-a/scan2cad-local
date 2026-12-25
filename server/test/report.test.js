@@ -65,6 +65,12 @@ test('a part built moulded is not also called sheet metal by the scan check (AUD
   assert.equal(builtMoulded({ agent: { finish: { archetype: 'molded cover' } } }), true)
 })
 
+test('a scan whose mesh was edited in Studio is said so, and that the part is not measured against it (PARITY.md X34)', () => {
+  const md = renderReport({ ...base, meshEdited: { edits: ['Remove islands: up to 2 mm'], at: 'then' } })
+  assert.match(md, /\| Mesh edited in Studio \| Remove islands: up to 2 mm\. For modelling only: the part is measured against the scan as opened \|/)
+  assert.doesNotMatch(renderReport(base), /as opened/)
+})
+
 test('a part the built-in route made after the model left no solid: the model’s summary and figures not given as the part’s', () => {
   const finish = { status: 'not_done', summary: 'Added extrusion for main body.', withinT: 95.3, tolerance: 0.15 }
   const md = renderReport({ ...base, route: 'agent+profile', agent: { model: 'q', finish } })

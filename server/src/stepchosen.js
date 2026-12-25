@@ -292,20 +292,28 @@ function inInches(by, keep, more) {
 let kernel = null
 const theKernel = () => (kernel ??= import('occt-wasm').then(({ OcctKernel }) => OcctKernel.init()))
 
-/** What a CAD reader makes of a STEP: how many faces, their area in mm², and whether the shape is sound. */
+/** What a CAD reader makes of a STEP: how many faces, their area in mm², where they lie (at: the middle of that area, and corners, each [x, y, z]), and whether the shape is sound. */
 export async function readBack(text) {
   const k = await theKernel()
   try {
     const shape = k.importStep(text)
-    return { solids: k.subShapeCount(shape, 'solid'), faces: k.subShapeCount(shape, 'face'), area: k.getSurfaceArea(shape), volume: k.subShapeCount(shape, 'solid') ? k.getVolume(shape) : 0, valid: k.isValid(shape) }
+    const place = ({ x, y, z }) => [x, y, z]
+    return { at: place(k.getSurfaceCenterOfMass(shape)), corners: k.getSubShapes(shape, 'vertex').map((v) => place(k.vertexPosition(v))), solids: k.subShapeCount(shape, 'solid'), faces: k.subShapeCount(shape, 'face'), area: k.getSurfaceArea(shape), volume: k.subShapeCount(shape, 'solid') ? k.getVolume(shape) : 0, valid: k.isValid(shape) }
   } finally {
     k.releaseAll()
   }
 }
 
+/** Whether what was read back lies where the move takes it, all of it: area, faces and volume are the same wherever a shape lies, or turned otherwise. */
+export function liesThere(was, now, move, off = 1e-4) {
+  const near = (p, q) => Math.hypot(...p.map((v, i) => v - q[i])) <= off
+  const want = was.corners.map((p) => placed(move, p))
+  return near(placed(move, was.at), now.at) && want.length === now.corners.length && want.every((p, i) => near(p, now.corners[i]) || now.corners.some((q) => near(p, q)))
+}
+
 /**
  * from's STEP written to a file as chosen (chosenStep): { bodies, checked }. Where its shapes were written anew (inches,
- * surfaces, another coordinate system) it is read back and held against the same bodies as they were: every face there, the same area, no less sound.
+ * surfaces, another coordinate system) it is read back and held against the same bodies as they were: every face there, the same area, where the move takes it, no less sound.
  * Runs off the service's thread (scanwork.js stepChosenApart).
  */
 export async function writeChosenStep({ from, to, choice = {}, move = null }) {
@@ -317,7 +325,7 @@ export async function writeChosenStep({ from, to, choice = {}, move = null }) {
     const was = await readBack(chosenStep(text, { bodies: c.bodies }).text)
     const now = await readBack(made.text)
     const off = Math.abs(now.area - was.area) / Math.max(was.area, 1e-9)
-    if (now.faces !== was.faces || off > 1e-6 || (was.valid && !now.valid) || (c.what === 'surfaces' ? now.solids : now.solids !== was.solids)) throw new Error('The file was read back and is not the same part, so it was not kept. Take solids in millimetres.')
+    if (now.faces !== was.faces || off > 1e-6 || !liesThere(was, now, move) || (was.valid && !now.valid) || (c.what === 'surfaces' ? now.solids : now.solids !== was.solids)) throw new Error(move ? 'The file was read back and is not the same part in that coordinate system, so it was not kept. Take the part’s own.' : 'The file was read back and is not the same part, so it was not kept. Take solids in millimetres.')
   }
   fs.writeFileSync(to, made.text, 'latin1')
   return { bodies: made.bodies, checked: anew }

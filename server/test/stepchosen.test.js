@@ -5,7 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { chosenStep, exportChosen, intoSystem, readBack, readText, stepBodies, stepChoice, writeChosenStep } from '../src/stepchosen.js'
+import { back } from '../public/studio/rigid.js'
+import { chosenStep, exportChosen, intoSystem, liesThere, readBack, readText, stepBodies, stepChoice, writeChosenStep } from '../src/stepchosen.js'
 
 const { OcctKernel } = await import('occt-wasm')
 const k = await OcctKernel.init()
@@ -135,6 +136,26 @@ test('in another coordinate system every shape goes along: the scanner’s, and 
   assert.throws(() => intoSystem('Nope', { frame, systems }), /no coordinate system “Nope”/)
   assert.throws(() => intoSystem('scanner', null), /no coordinate system/)
   assert.throws(() => stepChoice({ system: 3 }), /Name the coordinate system/)
+})
+
+test('a shape written in the wrong place is noticed, though its area, faces and volume are right (PARITY.md X8)', async (tt) => {
+  const move = intoSystem('Fixture', { systems: [{ name: 'Fixture', origin: [10, 0, 3], x: [0.8, 0.6, 0], y: [0, 0, 1], z: [0.6, -0.8, 0] }] })
+  const was = await readBack(text)
+  for (const choice of [{}, { units: 'in' }, { what: 'surfaces' }, { units: 'in', what: 'surfaces', schema: 'AP242' }]) assert.ok(liesThere(was, await readBack(chosenStep(text, choice, move).text), move), JSON.stringify(choice))
+  // Not moved; moved by the way back; moved but not turned; turned otherwise about the same middle.
+  assert.ok(!liesThere(was, was, move))
+  assert.ok(!liesThere(was, await readBack(chosenStep(text, {}, back(move)).text), move))
+  assert.ok(!liesThere(was, await readBack(chosenStep(text, {}, { ...move, r: [1, 0, 0, 0, 1, 0, 0, 0, 1] }).text), move))
+  assert.ok(!liesThere(was, { ...was, corners: was.corners.map(([x, y, z]) => [2 * was.at[0] - x, 2 * was.at[1] - y, z]) }, null))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stepchosen-'))
+  tt.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const [from, to] = ['a.step', 'b.step'].map((f) => path.join(dir, f))
+  fs.writeFileSync(from, text, 'latin1')
+  assert.deepEqual((await writeChosenStep({ from, to, choice: { units: 'in', bodies: [2, 3] }, move })).checked, true)
+  // A move that stretches: refused, and nothing is written.
+  fs.rmSync(to)
+  await assert.rejects(writeChosenStep({ from, to, move: { ...move, r: move.r.map((v) => 1.001 * v) } }), /not the same part in that coordinate system/)
+  assert.ok(!fs.existsSync(to))
 })
 
 test('what cannot be is refused before anything is written', () => {

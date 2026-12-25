@@ -2,7 +2,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rng } from '../bench/shapes.js'
-import { ROUTE_REACH, closeOpenChains, compareScore, faceExtents, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
+import { ROUTE_REACH, closeOpenChains, compareScore, faceExtents, missedFeatures, profileAngle, profileCombos, sketchSamples, solidRegions, turnedAxis } from '../src/profile.js'
+
+test('what a part lacks of its scan: the deep patches the engine calls a feature, near and past its reach', () => {
+  const patch = (depth, kind = 'feature') => ({ kind, depth, area: 12 })
+  assert.equal(missedFeatures({ patches: [patch(0.41), patch(0.9, 'texture'), patch(-1.2)], far: { inside: { count: 40, largest: [patch(3)] }, outside: { count: 3, largest: [patch(2, 'texture')] } } }, 0.1), 2)
+  assert.equal(missedFeatures({ patches: [patch(0.41)], far: { count: 0, inside: 0, outside: 0 } }, 0.1), 0)
+  assert.equal(missedFeatures(null, 0.1), 0)
+})
 
 test("a body's share of the scan within ±T from the comparison alone: the points too far to read count against it", () => {
   // The gear's Z profile as the engine answered: 413 within of 1125 read, 20 271 too far — the review said 1.9 %.

@@ -745,7 +745,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     } else if (f.kind === 'draft') {
       // Faces by a point on each, about a plane; an angle is positive where a face leans in going along its normal.
       const frame = f.neutral?.frame
-      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g, k) => ({ points: (g.faces ?? []).map((q) => q?.centroid), deg: g.angleDeg, ...turned(exprsOf(f)[k ? `groups.${k - 1}.angleDeg` : 'angleDeg']) }))
+      const groups = [{ faces: f.faces, angleDeg: f.angleDeg }, ...(f.groups ?? [])].map((g, k) => ({ points: (g.faces ?? []).map((q) => q?.centroid), deg: g.angleDeg, ...(k ? {} : turned(exprsOf(f).angleDeg)) }))
       if (!frame?.normal || groups.some((g) => !Number.isFinite(g.deg) || !g.points.length || g.points.some((q) => !Array.isArray(q)))) missed.push(`${f.name}: its ${frame?.normal ? 'faces are not given by place' : 'neutral plane is not given'}`)
       else steps.push({ kind: 'draft', name: f.name, body: bodyKey(f.body), at: frame.origin, normal: frame.normal, u: frame.basisU, v: frame.basisV, groups })
     } else if (copyOf(f, features)) {

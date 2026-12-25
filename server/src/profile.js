@@ -602,6 +602,18 @@ export function compareScore(json) {
   return { withinT: all > 0 ? Math.round((1000 * hits) / all) / 10 : 0, rms: Number.isFinite(json.rms) ? json.rms : Infinity }
 }
 
+/** Five times ±T off the scan over a patch is no edge left sharp or noise. */
+const MISSED_T = 5
+/**
+ * How many places a compare (detail 'score') shows where the part has nothing the scan does, or something it does not: a
+ * notch, a letter, a boss, a hole. The patches the engine calls a feature and that lie deep, and those past its reach.
+ */
+export function missedFeatures(json, T) {
+  const deep = (json?.patches ?? []).filter((p) => p.kind === 'feature' && Math.abs(p.depth) >= MISSED_T * T)
+  const far = ['inside', 'outside'].flatMap((side) => json?.far?.[side]?.largest ?? []).filter((p) => p.kind === 'feature')
+  return deep.length + far.length
+}
+
 /** The holes drilled across an axis: no wall of a steeper one faces along it. */
 const holesAcross = (holes, axis) => (holes ?? []).filter((h) => h?.radius > 0 && Math.abs(h.dir?.[axis]) < 0.35)
 

@@ -16,7 +16,7 @@
 // may be a hole seen from one side, or a groove open on one (between two of a
 // gear's teeth): it is kept only where what there is of it is round.
 
-import { compareScore } from './profile.js'
+import { compareScore, missedFeatures } from './profile.js'
 
 /** A small fixed-seed generator: the same scan finds the same holes. */
 function rng(seed = 1) {
@@ -382,7 +382,8 @@ export async function drillScanHoles({ cloud, holes: found = null, body, T, with
     return { found: holes.length, drilled: 0, kept: false, withinT }
   }
   // Read by the comparison alone, as the route reads its bodies (profile.js compareScore).
-  const after = compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
+  const read = (await tryCall('reverse_body_compare', { tolerance: T, bodies: [body], detail: 'score' }, { quiet: true }))?.json
+  const { withinT: after, rms } = compareScore(read) ?? { withinT: -1, rms: Infinity }
   const kept = after >= withinT - 0.5
   if (kept) {
     for (const m of made) for (const element of m.elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
@@ -395,17 +396,17 @@ export async function drillScanHoles({ cloud, holes: found = null, body, T, with
     log(`Holes read off the scan (${made.map((m) => said(m.hole)).join(', ')}) left off: the part came out further from the scan with them (${after}% against ${withinT}%)`)
   }
   // Each hole's place among those read, its feature and its elements: for a pattern of them to stand in their place (details.js drilledPatternItems).
-  return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4), index: holes.indexOf(m.hole), feature: `Hole ${m.n}`, elements: m.elements })) }
+  return { found: holes.length, drilled: made.length, kept, withinT: kept ? after : withinT, ...(kept ? { rms, missed: missedFeatures(read, T) } : {}), holes: made.map((m) => ({ diameter: Number((2 * m.hole.radius).toFixed(3)), dir: m.hole.dir.map(r4), index: holes.indexOf(m.hole), feature: `Hole ${m.n}`, elements: m.elements })) }
 }
 
 /**
  * What a body fits with the scan's holes drilled in it, undone again: a part full of them fits poorly without, however well
- * the rest of it does. Its fit as it is where they are none, or do it no good.
+ * the rest of it does. { withinT, rms, missed }, as given where they are none, or do it no good.
  */
-export async function fitWithHoles({ holes, body, T, withinT, tryCall }) {
+export async function fitWithHoles({ holes, body, T, withinT, rms, missed = 0, tryCall }) {
   const mark = holes?.length ? (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint : null
-  if (!mark) return withinT
+  if (!mark) return { withinT, rms, missed }
   const drilled = await drillScanHoles({ holes, body, T, withinT, tryCall })
   await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
-  return Math.max(withinT, drilled?.withinT ?? -1)
+  return drilled?.rms !== undefined && drilled.withinT >= withinT ? { withinT: drilled.withinT, rms: drilled.rms, missed: drilled.missed } : { withinT, rms, missed }
 }

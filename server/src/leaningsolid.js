@@ -35,6 +35,8 @@ const median = (xs) => {
 
 /** Fitting this much of the scan, %, no profile is tried beside it; under it, it is weighed against the best of them; under this much it is none. */
 export const LEANING_FITS = 97
+/** Nor lacks anything the scan has (profile.js missedFeatures): a notch or a bevel is less than 3 % of a part. */
+export const standsAlone = (fit) => fit.withinT >= LEANING_FITS && !fit.missed
 export const LEANING_LEAST = 60
 /** Points it must fit better by than a moulded shell or a revolve, to be kept over that. */
 const OVER = 5
@@ -287,9 +289,28 @@ export function goesOn(a, b, dz, deg) {
   // Solid goes on as solid, a hollow as a hollow: a boss taller than the pocket it stands in is one boss.
   if (a.depth % 2 !== b.depth % 2) return false
   const by = -dz * tan(deg)
-  const at = thinned(b.points).map((p) => outside(p, a.points) - by)
   const within = SAME_MM + Math.abs(dz) * tan(SAME_DEG)
-  return Math.abs(median(at)) <= within && at.filter((d) => Math.abs(d) <= 2 * within).length >= 0.9 * at.length
+  // Both ways: one of two bosses that touch lies on the outline of the two, but not they on its.
+  const on = (p, q, way) => {
+    const at = thinned(p.points).map((x) => outside(x, q.points) - way * by)
+    return Math.abs(median(at)) <= within && at.filter((d) => Math.abs(d) <= 2 * within).length >= 0.9 * at.length
+  }
+  return on(b, a, 1) && on(a, b, -1)
+}
+
+/**
+ * The outlines that are holes to be drilled after, over the slabs cut: holes [{ at: [u, v], radius }]. Not a hole that ends on
+ * a floor: drilled, it would go past that (scanholes.js), and as a hollow it ends where the floor is.
+ */
+export function drilledAfter(cuts, holes) {
+  const left = new Set()
+  for (const h of holes) {
+    const its = cuts.map((s) => s.outlines.find((o) => o.depth % 2 === 1 && Math.hypot(o.middle[0] - h.at[0], o.middle[1] - h.at[1]) < 0.3 && Math.abs(Math.sqrt(o.area / Math.PI) - h.radius) < 0.3))
+    const solid = (s) => Boolean(s) && s.outlines.filter((o) => outside(h.at, o.points) < 0).length % 2 === 1
+    const [first, last] = [its.findIndex(Boolean), its.findLastIndex(Boolean)]
+    if (first >= 0 && !solid(cuts[first - 1]) && !solid(cuts[last + 1])) for (const o of its) if (o) left.add(o)
+  }
+  return left
 }
 
 /**
@@ -403,7 +424,7 @@ const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
  * null with nothing closed.
  */
 async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, clock }) {
-  const { slabs } = await scan.axisLevels(i, lo, hi, { holes })
+  const { slabs } = await scan.axisLevels(i, lo, hi, { holes, minShare: LEVEL_SHARE })
   const [m, n] = [0, 1, 2].filter((q) => q !== i)
   const cutAt = async (at, called) => {
     const sec = (await tryCall('section_cut', { across: ACROSS[i], offset: at, name: called }, { quiet: true }))?.json?.section
@@ -419,9 +440,10 @@ async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name, clock 
     if (clock.over()) return null
     const got = await cutAt(cut, `${name} ${k + 1}`)
     if (!got) return null
-    const drilled = (o) => o.depth % 2 === 1 && holes.some((h) => Math.abs(h.dir?.[i] ?? 0) > 0.99 && Math.hypot(o.middle[0] - h.start[m], o.middle[1] - h.start[n]) < 0.3 && Math.abs(Math.sqrt(o.area / Math.PI) - h.radius) < 0.3)
-    cuts.push({ lo: s.lo, hi: s.hi, cut, band, section: got.section, outlines: got.outlines.filter((o) => !drilled(o)) })
+    cuts.push({ lo: s.lo, hi: s.hi, cut, band, section: got.section, outlines: got.outlines })
   }
+  const left = drilledAfter(cuts, holes.filter((h) => Math.abs(h.dir?.[i] ?? 0) > 0.99).map((h) => ({ at: [h.start[m], h.start[n]], radius: h.radius })))
+  for (const s of cuts) s.outlines = s.outlines.filter((o) => !left.has(o))
   const flat = cuts.flatMap((s) => s.outlines.map((o) => ({ o, s })))
   const leans = await scan.outlineLeans(i, flat.map(({ o, s }) => ({ points: thinned(o.points, 400), cut: s.cut, lo: s.band[0], hi: s.band[1], hollow: o.depth % 2 === 1 })))
   const said = (o) => leans[flat.findIndex((x) => x.o === o)]
@@ -510,10 +532,23 @@ export async function regionOf(tryCall, sketch, listed) {
   return rs.length < 2 ? 'all' : regionPicks(rs, [rs.reduce((a, r) => (r.area > a.area ? r : a)).key])
 }
 
+/** Faces of a body as they are after its other walls were leaned: each the nearest that looks the same way. */
+export function sameFaces(faces, now) {
+  const way = (f) => f.normal ?? [0, 0, 0]
+  const far = (f, g) => Math.hypot(...f.centroid.map((v, k) => v - g.centroid[k]))
+  return faces.flatMap((f) => now.filter((g) => g.kind === f.kind && Array.isArray(g.centroid) && way(f).reduce((n, v, k) => n + v * way(g)[k], f.normal ? 0 : 1) > 0.99).sort((a, b) => far(f, a) - far(f, b)).slice(0, 1))
+}
+
+/** A face so small a share of those that look along the pull is a level: a notch in a wall has a floor and a roof of a few mm². */
+const LEVEL_SHARE = 0.001
+
+/** What stands on the base and is as wide as this share of it, in area, is no boss: the part steps in or out there. */
+const STEP_SHARE = 0.4
+
 /** What an outline is, in the tree: the largest its base; else what stands on it or is sunk in it, numbered; on a cover's roof by names of their own beside the cover's bosses. */
 function names(outlines, roof) {
   const base = roof ? null : outlines.filter((o) => o.depth === 0).sort((a, b) => b.area * (b.hi - b.lo) - a.area * (a.hi - a.lo))[0]
-  const kinds = outlines.map((o) => (o === base ? 'base' : `${roof ? 'roof ' : ''}${o.depth % 2 ? 'hollow' : 'boss'}`))
+  const kinds = outlines.map((o) => (o === base ? 'base' : `${roof ? 'roof ' : ''}${o.depth % 2 ? 'hollow' : base && o.depth === 0 && o.area >= STEP_SHARE * base.area ? 'step' : 'boss'}`))
   return kinds.map((kind, k) => (kinds.filter((x) => x === kind).length > 1 ? `${kind} ${kinds.slice(0, k + 1).filter((x) => x === kind).length}` : kind))
 }
 
@@ -546,6 +581,7 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
   }
   const called = names(outlines, Boolean(onto))
   const items = []
+  const upright = new Set()
   let sharpened = 0
   const solidAt = (o, h, way) => {
     const next = o.slabs.find((s) => (way > 0 ? Math.abs(s.lo - h) < 1e-6 : Math.abs(s.hi - h) < 1e-6))
@@ -568,36 +604,44 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     if (!(await add({ kind: 'extrude', name, sketchId: sketch, regions: await regionOf(tryCall, sketch, listed), extent: { kind: 'distance', from: ends[0], to: ends[1] }, op: 'new' }))) return undo()
     // Its walls' lean read between the rounds of the slab it was cut in, not over them.
     const inset = 0.1 * (o.band[1] - o.band[0])
-    const faces = (await tryCall('reverse_body_describe', { body: name, edges: false }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
+    const facesNow = async () => (await tryCall('reverse_body_describe', { body: name, edges: false }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
+    const faces = await facesNow()
     const walls = wallsOf(faces, i, ends[1] - ends[0])
     const lean = leansOf(walls, await scan.wallLeans(i, walls.map((w) => w.wall), { lo: o.band[0] + inset, hi: o.band[1] - inset, cut: at, hollow }))
     const drafts = []
     if (lean) {
       const had = items.flatMap((x) => x.drafts.flatMap((d) => d.deg.map(Math.abs)))
       for (const g of lean.groups) g.deg = Math.sign(g.deg) * (had.find((d) => Math.abs(d - Math.abs(g.deg)) < ONE_DRAFT) ?? Math.abs(g.deg))
-      const feature = `Draft ${called[k]}`
-      if (!(await add({ ...draftFeature({ body: name, i, at, turn: 1, groups: lean.groups }), name: feature }))) return undo()
-      drafts.push({ feature, deg: lean.groups.map((g) => g.deg) })
+      // Walls at another angle by a draft of their own, each its own number: the engine has a parameter for a draft's first alone.
+      for (const [n, g] of lean.groups.entries()) {
+        const feature = `Draft ${called[k]}${n ? ` ${n + 1}` : ''}`
+        const walls = n ? sameFaces(g.faces, await facesNow()) : g.faces
+        // Walls the kernel will not lean (two bosses that run into one another) are left upright, and said so.
+        if (walls.length && (await add({ ...draftFeature({ body: name, i, at, turn: 1, groups: [{ ...g, faces: walls }] }), name: feature }))) drafts.push({ feature, deg: [g.deg] })
+        else upright.add(called[k])
+      }
     }
-    items.push({ name, sketch, feature: name, lo: o.lo, hi: o.hi, o: at, sg, hollow, depth: o.depth, past, drafts })
+    items.push({ name, sketch, feature: name, lo: o.lo, hi: o.hi, o: at, sg, hollow, step: called[k].startsWith('step'), depth: o.depth, past, drafts })
   }
   // The largest solid first, the rest joined to it; what is hollow cut; what stands in a hollow joined after.
   const base = onto ?? body
   for (const depth of [...new Set(items.map((x) => x.depth))].sort((a, b) => a - b)) {
-    const tools = items.filter((x) => x.depth === depth && x.name !== base).map((x) => x.name)
+    const these = items.filter((x) => x.depth === depth && x.name !== base)
+    const tools = these.map((x) => x.name)
     if (!tools.length) continue
     const op = depth % 2 ? 'cut' : 'join'
-    const name = `${onto ? (op === 'cut' ? 'Roof hollows cut' : 'Roof bosses joined') : op === 'cut' ? 'Hollows cut' : 'Bosses joined'}${depth > 1 ? ` ${depth}` : ''}`
+    const name = `${onto ? (op === 'cut' ? 'Roof hollows cut' : 'Roof bosses joined') : op === 'cut' ? 'Hollows cut' : these.every((x) => x.step) ? 'Steps joined' : 'Bosses joined'}${depth > 1 ? ` ${depth}` : ''}`
     if (!(await add({ kind: 'boolean', name, op, body: base, tool: tools.length > 1 ? tools : tools[0] }))) return undo()
   }
-  return { body: base, features: made, items, sharpened, i }
+  return { body: base, features: made, items, sharpened, upright: [...upright], i }
 }
 
 /**
  * The solid part whole: its outlines built so, its edges then rounded as the scan shows them, the larger rounds first (a
- * small one along the top runs over the corners rounded before it). Returns buildOutlines' with { rounds, words } or null.
+ * small one along the top runs over the corners rounded before it). bounds, score(): the scan's whole box, and the part's %
+ * within ±T, for what stands on its ends. Returns buildOutlines' with { rounds, words } or null.
  */
-export async function buildLeaning({ tryCall, scan, ends, holes = [], fitProfile, body, taken = new Set(), clock = clockOf(), log = () => {} }) {
+export async function buildLeaning({ tryCall, scan, ends, bounds = null, holes = [], fitProfile, body, taken = new Set(), score = null, clock = clockOf(), log = () => {} }) {
   const read = async (pull) => (await tryCall('scan_draft', { pull, patches: 50, minArea: 5 }, { quiet: true }))?.json?.patches
   const pull = await pullOf(read)
   if (!pull) return null
@@ -609,6 +653,12 @@ export async function buildLeaning({ tryCall, scan, ends, holes = [], fitProfile
   }
   const rounds = await roundEdges({ tryCall, body: made.body, i, taken, clock, log })
   const all = { ...made, features: [...made.features, ...rounds.map((r) => r.feature)], rounds }
+  // What stands out past an end face by less than the face's own reading takes in: letters a millimetre high, a foot.
+  for (const [roofAt, endAt] of bounds && score ? [[ends[i].hi, bounds.max[i]], [ends[i].lo, bounds.min[i]]] : []) {
+    if (Math.abs(endAt - roofAt) < STANDS || clock.over()) continue
+    const on = await standOnRoof({ tryCall, scan, i, roofAt, endAt, holes, fitProfile, body: made.body, taken: new Set([...taken, ...all.features]), score, withinT: await score(), clock, log })
+    if (on) for (const key of ['features', 'items', 'rounds']) all[key] = [...all[key], ...on[key]]
+  }
   return { ...all, words: leaningWords(all) }
 }
 
@@ -658,12 +708,13 @@ export async function standOnRoof({ tryCall, scan, i, roofAt, endAt, holes = [],
 }
 
 /** The part in words: "pulled along Z, drafted 2°: a base, 1 boss, 1 hollow; R1 ×12". */
-export function leaningWords({ i, items, rounds = [] }) {
+export function leaningWords({ i, items, rounds = [], upright = [] }) {
   const degs = [...new Set(items.flatMap((x) => x.drafts.flatMap((d) => d.deg.map(Math.abs))))].sort((a, b) => a - b)
   const hollows = items.filter((x) => x.hollow).length
-  const bosses = items.length - hollows - 1
-  const parts = ['a base', bosses > 0 ? `${bosses} boss${bosses === 1 ? '' : 'es'}` : '', hollows ? `${hollows} hollow${hollows === 1 ? '' : 's'}` : ''].filter(Boolean)
-  return `pulled along ${AXES[i].toUpperCase()}${degs.length ? `, drafted ${degs.map((d) => `${d}°`).join(' and ')}` : ''}: ${parts.join(', ')}${rounds.length ? `; ${rounds.map(roundWords).join(', ')}` : ''}`
+  const steps = items.filter((x) => x.step).length
+  const bosses = items.length - hollows - steps - 1
+  const parts = ['a base', steps ? `${steps} step${steps === 1 ? '' : 's'}` : '', bosses > 0 ? `${bosses} boss${bosses === 1 ? '' : 'es'}` : '', hollows ? `${hollows} hollow${hollows === 1 ? '' : 's'}` : ''].filter(Boolean)
+  return `pulled along ${AXES[i].toUpperCase()}${degs.length ? `, drafted ${degs.map((d) => `${d}°`).join(' and ')}` : ''}: ${parts.join(', ')}${rounds.length ? `; ${rounds.map(roundWords).join(', ')}` : ''}${upright.length ? `; walls that would not lean left upright (${upright.join(', ')})` : ''}`
 }
 
 /**
@@ -687,6 +738,6 @@ export function leaningParameters({ i, items }) {
   const degs = [...new Set(items.flatMap((x) => x.drafts.flatMap((d) => d.deg.map(Math.abs))))].sort((a, b) => a - b)
   const named = (deg) => (degs.length === 1 ? 'draft' : `draft_${degs.indexOf(Math.abs(deg)) + 1}`)
   for (const d of degs) parameters.push({ name: named(d), kind: 'angle', expression: String(d), comment: `The draft of the walls, ${d}°, read off the scan` })
-  for (const d of items.flatMap((x) => x.drafts)) updates.push({ feature: d.feature, set: { exprs: Object.fromEntries(d.deg.map((deg, k) => [k ? `groups.${k - 1}.angleDeg` : 'angleDeg', `${deg < 0 ? '-' : ''}${named(deg)}`])) } })
+  for (const d of items.flatMap((x) => x.drafts)) updates.push({ feature: d.feature, set: { exprs: { angleDeg: `${d.deg[0] < 0 ? '-' : ''}${named(d.deg[0])}` } } })
   return { parameters, updates }
 }

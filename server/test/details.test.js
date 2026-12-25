@@ -220,11 +220,11 @@ test('the part of the face and the phase go to the thread feature; where it will
 test('surfaces laid out over the scan: kept when they close into a solid, taken off when not', async () => {
   const { surfaceBody } = await import('../src/details.js')
   const removed = []
-  const make = (closed) => {
+  const make = (closed, layout = { cells: 14 }) => {
     let made = false
     return async (name, args) => {
       if (name === 'reverse_body_check') return { json: { bodies: made && closed ? [{ name: 'Body X', closed: true }, { name: 'Surfaces body', closed: true, solids: 1 }] : [{ name: 'Body X', closed: true }] } }
-      if (name === 'reverse_network_auto') return ((made = true), { json: { closed, layout: { cells: 14 } } })
+      if (name === 'reverse_network_auto') return ((made = true), { json: { closed: closed && args.mode === 'organic', layout } })
       if (name === 'reverse_feature_remove') removed.push(args.feature)
       return null
     }
@@ -234,7 +234,13 @@ test('surfaces laid out over the scan: kept when they close into a solid, taken 
   const open = await surfaceBody({ tryCall: make(false), scoreOf })
   assert.equal(open.closed, false)
   assert.match(open.why, /14 cells did not close/)
-  assert.deepEqual(removed, ['Surfaces'])
+  // Over an even net, where the creases leave a gap: patches, not cells.
+  const said = []
+  const even = { even: 'mechanical', patches: 320 }
+  assert.equal((await surfaceBody({ tryCall: make(true, even), scoreOf, log: (m) => said.push(m) })).cells, 320)
+  assert.match(said[0], /in 320 patches, sewn/)
+  assert.match((await surfaceBody({ tryCall: make(false, even), scoreOf })).why, /320 patches did not close/)
+  assert.deepEqual(removed, ['Surfaces', 'Surfaces'])
 })
 
 test('a surface body the engine stopped at its time limit is taken off: the whole scan’s, then the network’s (SR10)', async () => {

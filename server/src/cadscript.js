@@ -40,7 +40,7 @@ export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations'
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
 
 /** A kind no script builds, in words; one not here by its own name. */
-const KIND_WORDS = { import: 'a body brought in from a STEP', replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', untrim: 'a face as a surface of its own', refitBody: 'a body’s faces moved onto the scan', fill: 'an opening filled', sheet: 'a sheet' }
+const KIND_WORDS = { import: 'a body brought in from a STEP', replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', untrim: 'a face as a surface of its own', refitBody: 'a body’s faces moved onto the scan', moveFace: 'faces moved', fill: 'an opening filled', sheet: 'a sheet' }
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {

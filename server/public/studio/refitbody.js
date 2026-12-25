@@ -78,25 +78,46 @@ export function rowsOf(refit, faces) {
  * corner said to pass itself by nothing tells no one anything, nor does what to do, which the box has as buttons.
  */
 export function brokenAt(said, faces) {
-  const [, before = said, named = ''] = /^(.*?)(?: It breaks at (.*?)\.)? Leave (?:that face|one of them) where it is, or hold it loosely\.$/s.exec(said) ?? []
+  const m = /^(.*?)(?: It breaks at (.*?)\.)? Leave (?:that face|one of them) where it is, or hold it loosely\.$/s.exec(said)
+  const before = m?.[1] ?? said
+  const named = m ? m[2] : /\bthe round (.*?) does not go back on\b/.exec(said)?.[1]
   return { why: before.replace(/ The \d+ faces that met in the corner at \([^)]*\) pass one another there by 0\.00 mm\./, ''), at: facesNamed(named, faces) }
+}
+
+/** A face of less than this, mm², is a sliver: a body that breaks at one breaks at the next one too. */
+export const SLIVER = 1
+/**
+ * What is to be left for a refit that breaks at a face: it, and the faces it meets; at a sliver, every sliver of the body and
+ * what they meet. Left alone it breaks as before: it is between its neighbours that nothing is left of it. faces, edges: the
+ * body's, as the engine tells them; isLeft(i): whether a face is left already, which is passed over.
+ */
+export function roundIt(face, { faces, edges }, isLeft) {
+  const these = new Set(faces[face].area < SLIVER ? faces.flatMap((f, i) => (f.area < SLIVER ? [i] : [])) : [face])
+  const near = edges.filter((e) => e.faces?.some((i) => these.has(i))).flatMap((e) => e.faces)
+  return [...new Set([...these, ...near])].filter((i) => !isLeft(i))
 }
 
 // ---- held against the scan
 
-/** Which face of the view each place lies on: its number, or null further off than a hundredth. read: the view's { positions, index }; faces: its [{ tris }]. */
-export function facesAt(places, read, faces) {
+/** Which face of the view each place lies on: its number, or null further off than half a millimetre. read: the view's { positions, index }; faces: its [{ tris }]; only: the numbers of those it may be, the body's own: another body may touch it there. */
+export function facesAt(places, read, faces, only = null) {
   if (!read || !faces.length) return places.map(() => null)
-  const count = (read.index ? read.index.length : read.positions.length / 3) / 3
+  const own = (only ?? faces.map((_, n) => n)).filter((n) => faces[n])
+  const count = own.reduce((s, n) => s + faces[n].tris[1], 0)
+  if (!count) return places.map(() => null)
   const soup = new Float32Array(9 * count)
-  for (let c = 0; c < 3 * count; c++) for (let k = 0; k < 3; k++) soup[3 * c + k] = read.positions[3 * (read.index ? read.index[c] : c) + k]
-  const of = new Int32Array(count).fill(-1)
-  faces.forEach((f, n) => of.fill(n, f.tris[0], f.tris[0] + f.tris[1]))
+  const of = new Int32Array(count)
+  let t = 0
+  for (const n of own)
+    for (let i = faces[n].tris[0]; i < faces[n].tris[0] + faces[n].tris[1]; i++, t++) {
+      of[t] = n
+      for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) soup[9 * t + 3 * c + k] = read.positions[3 * (read.index ? read.index[3 * i + c] : 3 * i + c) + k]
+    }
   const tree = triangleTree(soup)
   return places.map((p) => {
     // A round face's triangles are chords of it: a place on the face lies a little off them.
     const hit = p && nearestOn(tree, p, null, 0.5)
-    return hit && of[hit.triangle] >= 0 ? of[hit.triangle] : null
+    return hit ? of[hit.triangle] : null
   })
 }
 
@@ -105,7 +126,8 @@ const RUNS_ON = Math.cos(Math.PI / 180)
 /**
  * The other pieces of a row's face: a file has a round face in two halves and a flat one cut in pieces, which the engine
  * moves as one and tells once. Gives each row views, every face of the view that is its own. read: the view's
- * { positions, normals, indices, faces }; answers those of no row, among the faces only (a list, or all).
+ * { positions, normals, indices, faces }; only: the numbers of the body's own faces (all, where not given), beyond which
+ * nothing is taken. Answers those of no row.
  */
 export function takeAll(rows, read, only = null) {
   const at = (v) => [0, 1, 2].map((k) => Math.round(1000 * read.positions[3 * v + k])).join()
@@ -133,14 +155,15 @@ export function takeAll(rows, read, only = null) {
     if (r.view !== null && !of.has(r.view)) of.set(r.view, r)
   }
   const queue = [...of.keys()]
+  const own = new Set(only ?? read.faces.map((_, i) => i))
   for (const i of queue)
     for (const j of read.faces[i].meets)
-      if (!of.has(j) && read.faces[j].kind === read.faces[i].kind && runsOn(i, j)) {
+      if (own.has(j) && !of.has(j) && read.faces[j].kind === read.faces[i].kind && runsOn(i, j)) {
         of.set(j, of.get(i))
         of.get(i).views.push(j)
         queue.push(j)
       }
-  return (only ?? read.faces.map((_, i) => i)).filter((i) => !of.has(i))
+  return [...own].filter((i) => !of.has(i))
 }
 
 /** Places on each face of the view, to be held against the scan: { P, N, from: each face's first place, and one past the last }. */
@@ -218,7 +241,7 @@ const REASONS = [
   [/^the scan under it does not settle where it lies/, () => t('The scan there does not tell where it lies')],
   [/^the scan under it does not settle its [^;,]*, which it keeps/, (said) => (/direction/.test(said) ? t('The scan there does not tell which way it faces: it moved, and kept its direction') : t('The scan there does not tell its size, which it keeps'))],
   [/^what the scan has there is no such face/, () => t('The scan has no such face there')],
-  [/^too little scan under it/, () => t('Too little scan there')],
+  [/^too little scan under it/, () => t('Too little scan close to it')],
 ]
 /** The engine's reason in the app's words, or as it says it; '' for none, and for one left as asked. */
 export function reasonSaid(row) {

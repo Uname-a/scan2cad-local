@@ -16,7 +16,7 @@ import { line, quietly, trying } from './closeform.js'
 import { pickResolver } from './formmodel.js'
 import { plainly } from './plaintext.js'
 import { freeOf } from './places.js'
-import { brokenAt, didSaid, facesAt, featureFor, changeTo, headsUp, heldIn, lies, liesSaid, placesOn, reasonSaid, relationsOf, rowsOf, sorted, standsOff, STATES, stateOf, takeAll, totalSaid, USUAL, whySaid } from './refitbody.js'
+import { brokenAt, didSaid, facesAt, featureFor, changeTo, headsUp, heldIn, lies, liesSaid, placesOn, reasonSaid, relationsOf, roundIt, rowsOf, SLIVER, sorted, standsOff, STATES, stateOf, takeAll, totalSaid, USUAL, whySaid } from './refitbody.js'
 import { offTheScan } from './scan.js'
 import { on, session, stop } from './session.js'
 import { dropLook, tintLook } from './shapelook.js'
@@ -37,6 +37,9 @@ const STATE = {
 /** Less of the body than this with scan beside it: it hardly lies where the scan does. */
 const SEEN = 0.5
 
+/** The engine hears no Stop inside a step: its modeller is ended and started again, with the scan and the part before this. */
+const STOPPING = () => t('Stopping: the engine’s modeller is ended and started again, and the part put back as it was. That takes some seconds.')
+
 const number = (id, value, more) => make('input', { type: 'number', id, value: value ?? '', ...more })
 const faceName = (kind, { r, area }) => {
   const word = faceWord(kind === 'other' ? undefined : kind)
@@ -51,13 +54,17 @@ export function refitForm(el, host) {
   const solids = session.state.bodies.filter((b) => b.solid)
   const kindOf = (b) => session.state.features.find((f) => f.id === Math.floor(b.id))?.kind
   const first = was ? solids.find((b) => b.id === was.body || b.name === was.body) ?? solids[0] : solids.find((b) => picked()?.type === 'body' && picked().id === b.id) ?? solids.find((b) => b.id === host.preset?.body) ?? solids.findLast((b) => kindOf(b) === 'import') ?? solids.at(-1)
-  /** faces: the body's as it came, as the engine tells them; held: those held otherwise than the rest, by their places in it; rows: what became of each, once moved. */
-  const now = { faces: [], held: new Map(), rows: null, refit: null, warning: '', chosen: null, stale: false, before: null, gone: false }
+  /** faces, edges: the body's as it came, as the engine tells them; held: those held otherwise than the rest, by their places in it; rows: what became of each, once moved. */
+  const now = { faces: [], edges: [], held: new Map(), rows: null, refit: null, warning: '', chosen: null, stale: false, before: null, gone: false }
   let turn = 0
   let tints = []
+  /** The body's own faces, as the view numbers them; null where it is no body any more: any of them. */
+  const own = () => (([list]) => (list.length ? list : null))([facesOfBody(Number(body.value))])
 
-  const body = make('select', { id: 'rb-body' }, ...solids.map((b) => make('option', { value: String(b.id), text: b.name })))
-  if (first) body.value = String(first.id)
+  // A refit opened again is of its own body, though what was made after it has made another of that.
+  const gone = was && Number.isFinite(Number(was.body)) && !solids.some((b) => b.id === was.body) ? [{ id: was.body, name: t('The body as it was') }] : []
+  const body = make('select', { id: 'rb-body' }, ...[...solids, ...gone].map((b) => make('option', { value: String(b.id), text: b.name })))
+  if (first) body.value = String((gone[0] ?? first).id)
   body.disabled = Boolean(was)
   const rest = make('select', { id: 'rb-hold', title: t('Tight: moved, turned and resized. Loosely: moved, with its lean and its size kept.') }, ...Object.entries(HOLDS).map(([k, say]) => make('option', { value: k, text: say() })))
   rest.value = was?.hold ?? 'tight'
@@ -73,7 +80,7 @@ export function refitForm(el, host) {
   }
   const field = (input, words, unit, title) => line(make('label', { for: input.id, text: words, title }), input, make('span', { class: 'dim', text: unit }))
   const start = make('button', { class: 'small primary', id: 'rb-go', click: () => go() })
-  const halt = make('button', { class: 'small', id: 'rb-stop', text: t('Stop'), hidden: true, click: () => ((halt.disabled = true), stop().catch((err) => host.say(err.message, { bad: true }))) })
+  const halt = make('button', { class: 'small', id: 'rb-stop', text: t('Stop'), hidden: true, click: () => ((halt.disabled = true), (said.textContent = STOPPING()), stop().catch((err) => host.say(err.message, { bad: true }))) })
   const results = make('div', { class: 'rb-rows' })
   if (solids.length) {
     el.append(make('div', { class: 'cut-form cl-form rb-form' },
@@ -98,10 +105,11 @@ export function refitForm(el, host) {
   /** The body's faces as it came: before the refit where that stands. */
   async function readFaces() {
     const mine = ++turn
-    const r = await quietly('reverse_body_describe', { body: Number(body.value), edges: false, fingerprints: true, ...(was ? { before: was.id } : {}) })
+    const r = await quietly('reverse_body_describe', { body: Number(body.value), edges: true, fingerprints: true, ...(was ? { before: was.id } : {}) })
     if (now.gone || mine !== turn) return
     if (!r.ok) throw new Error(plainly(r.error))
     now.faces = r.json?.bodies?.[0]?.faceList ?? []
+    now.edges = r.json?.bodies?.[0]?.edgeList ?? []
     now.held = was ? heldIn(was.holds, now.faces) : new Map()
     drawHeld()
   }
@@ -165,7 +173,9 @@ export function refitForm(el, host) {
     tint()
     const from = performance.now()
     const n = now.faces.length
-    const clock = setInterval(() => (said.textContent = halt.disabled ? t('Stopping…') : t('Moving {n} faces onto the scan: {s} s so far. A hundred faces can take a minute.', { n, s: num(Math.round((performance.now() - from) / 1000)) })), 500)
+    const { stops } = session
+    // Stopped here or in the head: said at once, with what it waits for.
+    const clock = setInterval(() => (said.textContent = session.stops !== stops ? STOPPING() : t('Moving {n} faces onto the scan: {s} s so far. A hundred faces can take a minute.', { n, s: num(Math.round((performance.now() - from) / 1000)) })), 500)
     const run = tried.run(async (call) => {
       const asks = feature()
       const r = was ? await call('reverse_feature_update', { feature: was.id, set: changeTo(was, asks) }) : await call('reverse_feature_add', { feature: asks })
@@ -186,18 +196,29 @@ export function refitForm(el, host) {
   /** What the engine will not do, with what to do about it. */
   function refusedSaid(said) {
     const { why, at } = brokenAt(said, now.faces)
-    if (at.length) broken(at)
+    const some = broken(at)
     if (/^No face of the body is moved/.test(why)) return t('{why} Does the body lie where the scan does? Lay the scan on it first, with On a CAD part or scan.', { why })
-    return why === said ? why : at.length ? t('{why} Leave one of the faces below where it is, or hold it otherwise, and move it again.', { why }) : t('{why} Leave a face there where it is, or hold it otherwise.', { why })
+    if (some) return t('{why} Leave the faces below where they are, and move it again.', { why })
+    return at.length ? t('{why} It breaks there however they are held: this body cannot be moved like this.', { why }) : why
   }
-  /** The faces a refusal names, each to be looked at and left as it is. */
+  /** The faces a refusal names, each to be looked at and left as it is with those it meets. Answers whether there is one to leave still. */
   function broken(at) {
+    let some = false
     results.replaceChildren(...at.map((i) => {
       const f = now.faces[i]
       const name = faceName(f.kind, { r: f.radius, area: f.area })
-      const leave = make('button', { class: 'small', 'aria-label': t('Leave {name} where it is', { name }), text: t('Leave it'), click: () => (hold(i, 'left'), (leave.disabled = true), asked()) })
-      return line(make('button', { class: 'link', text: name, title: t('Show it'), click: () => showAt(f.centroid) }), leave)
+      const all = roundIt(i, now, (j) => (now.held.get(j) ?? rest.value) === 'left')
+      const more = all.filter((j) => j !== i).length
+      const slivers = f.area < SLIVER
+      some ||= all.length > 0
+      const leave = make('button', { class: 'small', text: !more ? t('Leave it') : slivers ? tn(more + 1, 'Leave the slivers', 'Leave the slivers: {n} faces') : tn(more, 'Leave it and one beside it', 'Leave it and {n} beside it'), title: slivers ? t('Leave every face as small as this one where it is, with the faces they meet') : t('Leave {name} where it is, with the faces it meets', { name }), click: () => {
+        for (const j of all) hold(j, 'left')
+        leave.disabled = true
+        asked()
+      } })
+      return line(make('button', { class: 'link', text: name, title: t('Show it'), click: () => showAt(f.centroid) }), all.length ? leave : make('span', { class: 'dim small', text: t('left already, and all beside it') }))
     }))
+    return some
   }
 
   // ---- held against the scan, by the app itself
@@ -215,9 +236,9 @@ export function refitForm(el, host) {
     const rows = rowsOf(now.refit, now.faces)
     const got = await readFit()
     if (now.gone) return
-    const at = got ? facesAt(rows.map((r) => r.at), got.read, got.all) : rows.map(() => null)
+    const at = got ? facesAt(rows.map((r) => r.at), got.read, got.all, own()) : rows.map(() => null)
     rows.forEach((r, i) => (r.view = at[i]))
-    if (got) takeAll(rows, viewer().faceParts().read)
+    if (got) takeAll(rows, viewer().faceParts().read, own())
     for (const r of rows) {
       r.views ??= []
       r.fit = got && r.view !== null ? got.off(r.views) : null
@@ -336,6 +357,13 @@ export function refitForm(el, host) {
   }
   return {
     ...tried.form,
+    // Cancelled while they are moved: not waited for to the end.
+    async undo() {
+      const under = tried.now.busy
+      const back = tried.form.undo()
+      if (under) stop().catch(() => {})
+      return back
+    },
     ready: () => !now.stale && !tried.now.busy && (tried.now.laid ? Boolean(now.rows) : Boolean(was && now.rows)),
     enter: () => go(),
     focus: () => (solids.length ? start : el).focus(),

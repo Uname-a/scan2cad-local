@@ -3,7 +3,7 @@
 // face held against the scan by the app itself, and what is said of them. The answers' words are the engine's own.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { brokenAt, changeTo, facesAt, facesNamed, featureFor, headsUp, heldIn, lies, placesOn, reasonSaid, relationsOf, rowsOf, sorted, standsOff, stateOf, takeAll, totalSaid, whySaid } from '../public/studio/refitbody.js'
+import { brokenAt, changeTo, facesAt, facesNamed, featureFor, headsUp, heldIn, lies, placesOn, reasonSaid, relationsOf, roundIt, rowsOf, sorted, standsOff, stateOf, takeAll, totalSaid, whySaid } from '../public/studio/refitbody.js'
 import { untrimmedSaid } from '../public/studio/answersaid.js'
 
 const print = (kind, centroid) => ({ kind, centroid, dir: [0, 0, 1], area: 100 })
@@ -42,7 +42,7 @@ test('a face stands off by the app’s own reading, however well the engine move
 
 test('why one stayed is in plain words, the engine’s numbers kept', () => {
   assert.match(reasonSaid({ why: 'a torus is left where it is' }), /^A ring-shaped face/)
-  assert.match(reasonSaid({ why: 'too little scan under it (12 %); what faces as it does lies 3.4 mm off, past the 2.0 mm it is looked for within' }), /^Too little scan there \(12 %\); .*3\.4 mm.*2\.0 mm/)
+  assert.match(reasonSaid({ why: 'too little scan under it (12 %); what faces as it does lies 3.4 mm off, past the 2.0 mm it is looked for within' }), /^Too little scan close to it \(12 %\); .*3\.4 mm.*2\.0 mm/)
   assert.match(reasonSaid({ hold: 'left', why: 'left, as asked; it goes with the faces it runs on from' }), /went along/)
   assert.equal(reasonSaid({ hold: 'left', why: 'left, as asked' }), '')
   assert.match(whySaid({ state: 'off', moved: true, why: '' }), /another shape/)
@@ -52,6 +52,17 @@ test('a refusal names the faces it breaks at, to be left as they are', () => {
   const said = 'Moved onto the scan the faces do not close where they stand now: an edge stays open at (8.34, 37.00, 4.25). The 4 faces that met in the corner at (-4494.4, -148.1, -572.3) pass one another there by 0.00 mm. It breaks at plane 98 mm² at (-41.5, -10.0, 5.9); cylinder Ø4.0 at (-3.8, 6.5, 12.8). Leave one of them where it is, or hold it loosely.'
   assert.deepEqual(brokenAt(said, FACES), { why: 'Moved onto the scan the faces do not close where they stand now: an edge stays open at (8.34, 37.00, 4.25).', at: [0, 1] })
   assert.deepEqual(brokenAt('There is no scan here.', FACES), { why: 'There is no scan here.', at: [] })
+  const round = 'Moved onto the scan, the round cylinder Ø4.0 at (-3.8, 6.5, 12.8) does not go back on where its faces stand now.'
+  assert.deepEqual(brokenAt(round, FACES), { why: round, at: [1] }, 'nor a round that does not go back on')
+})
+
+test('a face it breaks at is left with those it meets: alone it breaks as before', () => {
+  const edges = [{ faces: [4, 7] }, { faces: [7, 9] }, { faces: [4, 7] }, { faces: [1, 2] }, { faces: [7] }, {}]
+  const faces = Array.from({ length: 10 }, (_, i) => ({ area: [1, 9].includes(i) ? 0.04 : 20 }))
+  assert.deepEqual(roundIt(7, { faces, edges }, () => false), [7, 4, 9])
+  assert.deepEqual(roundIt(7, { faces, edges }, (i) => [7, 9].includes(i)), [4])
+  assert.deepEqual(roundIt(7, { faces, edges }, () => true), [], 'nothing more to be left there')
+  assert.deepEqual(roundIt(9, { faces, edges }, () => false), [1, 9, 7, 2], 'at a sliver every sliver goes, or the next round breaks at the next')
 })
 
 test('all of it in words: what moved, what still stands off, what is no longer square or in line', () => {
@@ -97,6 +108,12 @@ test('a row’s place finds its face in the view, and the other half of a face t
   const rows = [{ view: 0 }, { view: null }]
   assert.deepEqual(takeAll(rows, read), [2], 'the wall is of no row')
   assert.deepEqual(rows.map((r) => r.views), [[0, 1], []])
+  // Another body touching it there: only its own faces are asked.
+  assert.deepEqual(facesAt([[3, 4, 0], [20, 5, -2]], surface, read.faces, [1, 2]), [null, 2])
+  assert.deepEqual(facesAt([[3, 4, 0]], surface, read.faces, []), [null])
+  const mine = [{ view: 0 }]
+  assert.deepEqual(takeAll(mine, read, [0, 2]), [2])
+  assert.deepEqual(mine[0].views, [0], 'nor is a face of the other taken for a piece of one')
   const at = placesOn(surface, read.faces, 40)
   assert.equal(at.from.length, 4)
   assert.equal(at.P.length, 3 * at.from[3])

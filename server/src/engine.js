@@ -232,6 +232,16 @@ export async function pairOrFallBack(engine, pair) {
   return st
 }
 
+/**
+ * A comparison asked at a tolerance and no range counted at that tolerance: the engine counts the scan's points "within"
+ * its range, 0.1 mm where none is given, whatever the tolerance is, which is only what its patches lie over. So the
+ * shares the routes, Studio and the model choose by are the ones they asked for. A batch's calls likewise.
+ */
+export function countedAt(name, args) {
+  if (name === 'bananascan_batch' && Array.isArray(args?.calls)) return { ...args, calls: args.calls.map((c) => (c?.arguments ? { ...c, arguments: countedAt(c.tool, c.arguments) } : c)) }
+  return name === 'reverse_body_compare' && args?.tolerance > 0 && args.range === undefined ? { ...args, range: args.tolerance } : args
+}
+
 export class Engine {
   constructor({ settings, log = () => {}, port = ENGINE_PORT, outDir = ENGINE_OUT_DIR, pageHost = null, dir = ENGINE_DIR, hardware = detectHardware }) {
     this.settings = settings
@@ -717,7 +727,7 @@ export class Engine {
       if (asked?.aborted) throw new EngineError('cancelled', 'Cancelled')
       if (cut?.aborted) throw new EngineError('page_lost', 'The page is being closed')
       try {
-        let r = await this.#raw(name, args, (ANSWER_S + 60) * 1000, signal)
+        let r = await this.#raw(name, countedAt(name, args), (ANSWER_S + 60) * 1000, signal)
         if (r.isError) {
           const err = errorOf(r)
           if (!retried && (err.code === 'unavailable' || err.code === 'no_page') && PAGE_GONE.test(err.message)) {

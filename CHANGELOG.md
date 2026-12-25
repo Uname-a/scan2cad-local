@@ -40,8 +40,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   million a feature is built and measured in 1 to 2 s, where it took 15 to 18,
   and undone as fast. The first one after opening can still take 10 s. A scan
   that takes long to save is saved in a pause, or after two minutes of changes.
-  The share of the scan within the tolerance is now read at the part's own
-  tolerance where that is not 0.1 mm.
+- **Your tolerance counts on the way too.** With another than 0.1 mm, the
+  built-in route chose between ways to build a part by its fit at 0.1 mm, and
+  Studio showed that share. Both now count at the tolerance you gave. The final
+  report always did.
 - **A copy to send.** *More files* has a line for one file with the part in 3D,
   its deviation colours, the verdict and its numbers. Whoever gets it opens it
   in a browser: no app and no internet needed. Nothing is uploaded; you send

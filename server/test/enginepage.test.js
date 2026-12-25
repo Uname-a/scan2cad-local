@@ -100,3 +100,20 @@ test("the engine's refusal as text, \"code: message\": its code read, a lost pag
   const twice = engineWith(() => goneText())
   await assert.rejects(twice.engine.call('scan_open', {}), (err) => err.code === 'unavailable' && !/SECRET/.test(err.message))
 })
+
+test('a comparison asked at a tolerance is counted at it, by itself and in a batch; a range given stays', async () => {
+  const sent = []
+  const { engine } = engineWith((name, args) => (sent.push(args), reply({ ok: true })))
+  await engine.call('reverse_body_compare', { tolerance: 0.3, detail: 'score' })
+  await engine.call('reverse_body_compare', { tolerance: 0.3, range: 0.05 })
+  await engine.call('reverse_body_compare', { detail: 'score' })
+  await engine.call('reverse_body_review', { tolerance: 0.3 })
+  await engine.call('bananascan_batch', { calls: [{ tool: 'reverse_body_compare', arguments: { tolerance: 0.2 } }, { tool: 'scan_query' }] })
+  assert.deepEqual(sent, [
+    { tolerance: 0.3, detail: 'score', range: 0.3 },
+    { tolerance: 0.3, range: 0.05 },
+    { detail: 'score' },
+    { tolerance: 0.3 },
+    { calls: [{ tool: 'reverse_body_compare', arguments: { tolerance: 0.2, range: 0.2 } }, { tool: 'scan_query' }] },
+  ])
+})

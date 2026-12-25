@@ -79,12 +79,6 @@ test('a survey far from the origin is moved near it, by whole metres, and said',
   assert.ok(Math.abs(b.lo[0]) < 20 && Math.abs(b.lo[1]) < 20)
 })
 
-test('LAZ is told apart and refused, with what to do', () => {
-  const buf = lasFile({ points: grid() })
-  buf.writeUInt8(0x80 | 0, 104)
-  assert.throws(() => read('a.laz', buf), /LAZ file \(LAS compressed\).*save it as LAS, PLY or E57/)
-})
-
 test('E57: points as libE57Format reads them, the invalid left out, across packets and pages', () => {
   const c = read('scan.e57', e57File({ scans: [{ points: grid(), invalid: [5, 6, 7] }] }))
   // FreeCAD (libE57Format): 997 points, box [0.1235, -3.5, 10] to [13.6235, 16.75, 16.75].

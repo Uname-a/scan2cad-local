@@ -179,7 +179,7 @@ manual. Check a row against the program itself before relying on it.
 
 | Area | Today | Where |
 |---|---|---|
-| Cloud formats in | PLY, ASC, XYZ, PTS, TXT, PCD, PTX, LAS, E57, read 16 MB at a time; LAZ refused | `pointcloud.js`, `las.js`, `e57.js` |
+| Cloud formats in | PLY, ASC, XYZ, PTS, TXT, PCD, PTX, LAS, LAZ (point formats 0 to 3, 6 and 7), E57, read 16 MB at a time or less | `pointcloud.js`, `las.js`, `laz.js`, `e57.js` |
 | Normals | From the file, or estimated and oriented | `pointcloud.js` |
 | Cloud to mesh | Splats wrapped into one closed skin by the engine; where that fails, closed by winding number with unscanned sides left open | `pipeline.js` `wrapCloud`, `closecloud.js` |
 | Marker dots | Found on the mesh as flat discs 0.03 to 0.35 mm proud, 6 mm and 3 mm, cut out and filled; listed as omitted | `markers.js` |

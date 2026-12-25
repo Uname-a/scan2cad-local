@@ -82,7 +82,7 @@ const PHOTOS = {
 
 /** A scan sent to the app: scan2cad_start (for you to model) and scan2cad_build (the app's own way). */
 const BUILD_FIELDS = {
-  files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, E57), or a folder holding it.' },
+  files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The scan: a file path (STL, PLY, OBJ, 3MF, STEP, or a point cloud: ASC, XYZ, PTS, PCD, PTX, LAS, LAZ, E57), or a folder holding it.' },
   scan: { type: 'string', description: 'In place of files: a scan the person\'s scanner made, its id as scan2cad_scans lists it. It is copied, with what it was made with.' },
   name: { type: 'string', description: 'The part\'s name; the file\'s by default.' },
   description: { type: 'string', description: 'What the part is, in the person\'s words: material, process, what it fits.' },

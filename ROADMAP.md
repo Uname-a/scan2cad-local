@@ -173,7 +173,8 @@ agent tools and the command line. Nothing is taken out of Engineer.
   root fillet, helical and leaning, plain) run in FreeCAD 1.0 and 1.1 are valid
   solids and the same as the engine's own, 0.001 mm³ apart. For Fusion and
   SOLIDWORKS a spur gear is a sketch of its teeth and an extrude; a helical one
-  is still named there, not drawn. Those two scripts were not run in their
+  comes into Fusion as its body (`PARITY.md` X38), and is named in SOLIDWORKS,
+  not drawn. Those two scripts were not run in their
   programs.
   **27 November:** the turned hub fitted again in finer pieces where that fits
   better (its grooves were one wide arc each, 0.66 mm off), and the teeth's
@@ -441,8 +442,23 @@ agent tools and the command line. Nothing is taken out of Engineer.
   worded on the results page in nine languages (scanadvice.js); the spray
   field for the next scan one click from the advice.
 - **B6 · More point cloud formats · Simple · M · P3.** E57 and LAS from
-  long-range scanners. Done (22 November), readers written in, no dependency;
-  LAZ still refused.
+  long-range scanners. Done (22 November), readers written in, no dependency.
+  LAZ (24 December): a decompressor of our own from the LAZ specification 1.4
+  R1 (`laz.js`, `lazpoints.js`, `lazlayers.js`, `lazcoder.js`), point formats
+  0 to 3, 6 and 7 with extra bytes, chunk by chunk. Checked on two real files
+  against the same 1,065 points as LAS: one of format 3 byte for byte, a COPC
+  of format 7 field by field. Those two reach neither GPS times that go by a
+  step, grey or 16-bit colours, extra bytes, pulses of more than four returns,
+  a change of scanner channel, nor more than one chunk of the older kind. For
+  these, 25 December: a second decoder, written apart from this one and sharing
+  nothing with it, gave the same bytes on 216 made-up files that reach every
+  such case, and on the two real ones; no real file has shown them yet. Bytes
+  changed or cut off at 31,500 places: none hung or crashed it; a change to a
+  chunk's first point, or one in some hundreds to thousands elsewhere, passes,
+  as the format has no checksum. A point is believed only where the file has a
+  quarter of a byte for it, past the first 10 million. Refused by
+  name: format 8 (near infrared) and 4, 5, 9, 10 (waveforms), for want of a
+  file to check them on, and LASzip's first kind of items.
 - **B7 · Inspection by datums and limits · Engineer · L · P2.** Added 23
   December by a review of every open plan (the audit of 30 November, G4);
   built 24 December but for its proof on a real part (below). B3 lays the scan on the CAD part by best fit and gives one pass

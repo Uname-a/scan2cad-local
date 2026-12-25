@@ -64,6 +64,7 @@ const FACES = mark('Faces and bodies')
 const FREE = mark('Free shapes')
 const AGAINST = mark('Against the scan')
 const BODY = mark('The body')
+const FILE = mark('File')
 
 /** What a fitted element's box never shows: what is fitted is the button itself, and marking is for the tools under All tools. */
 const FIT_HIDE = ['kind', 'rim', 'mark']
@@ -241,6 +242,7 @@ export const COMMANDS = [
   { id: 'measure', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Measure'), icon: 'probe', action: 'measure', tip: mark('Distance, angle and diameter between any two things you click, on the part and on the scan side by side. Pin it, and it follows the part and is in the report.') },
   { id: 'clearance', tab: 'inspect', group: BODY, label: mark('Clearance'), icon: 'clearance', tool: 'reverse_body_clearance', tip: mark('How far bodies stand from each other, or how deep they run into each other.') },
   { id: 'cutaway', tab: 'inspect', group: BODY, label: mark('Cutaway'), icon: 'cutaway', action: 'cutaway', tip: mark('Cuts the view open to look inside. The part stays as it is.') },
+  { id: 'write-step', tab: 'inspect', group: FILE, label: mark('Write a STEP'), icon: 'save', action: 'step', tip: mark('Saves the part as it stands as a STEP: which bodies, solids or their surfaces alone, AP214 or AP242, names, colours, the unit.') },
 ]
 
 /** Whether this engine can do an entry: its tool or its kind is listed, or it needs neither. While nothing is open yet, all are. */

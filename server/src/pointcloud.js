@@ -741,7 +741,7 @@ function usableNormals(normals, n) {
 
 /**
  * A point-cloud file's points (and normals, where it has them): PLY, PCD, PTX,
- * LAS and E57 (las.js, e57.js), or text (ASC, XYZ, PTS, TXT). Read a chunk at a time, so its size is bound
+ * LAS, LAZ and E57 (las.js, laz.js, e57.js), or text (ASC, XYZ, PTS, TXT). Read a chunk at a time, so its size is bound
  * by the memory its points take, not by the longest Buffer or string.
  */
 export function readPointCloud(file) {

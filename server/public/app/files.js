@@ -9,6 +9,7 @@ import { offerPrint } from '../printers.js'
 import { fail, menu, notify } from '../ui.js'
 import { select } from './detail.js'
 import { copyLine, copyPress } from './sendcopy.js'
+import { stepLine, stepPress } from './stepfile.js'
 import { assemblyLine } from './severalparts.js'
 import { refresh } from './header.js'
 import { fmtSize } from './words.js'
@@ -75,8 +76,9 @@ export function renderFiles(job, files) {
   )
   // Every file the part has, in one zip, first.
   const zip = fl.length ? `<a href="/api/jobs/${job.id}/zip" title="${esc(t('Every file of this part, in one zip'))}"><span class="ext">ZIP</span><span>${esc(t('every file, in one zip'))}</span></a>${rest.length ? '<hr>' : ''}` : ''
-  $('#d-files').innerHTML = zip + copyLine(job, main) + assemblyLine(job) + items.join('')
+  $('#d-files').innerHTML = zip + copyLine(job, main) + stepLine(job, main) + assemblyLine(job) + items.join('')
   copyPress()
+  stepPress(job)
   fileDrags(job, main)
   offerCad(job, main)
   // While a run is under way its files are half made: offered once it ends.

@@ -100,7 +100,7 @@ export async function runClean(spec, ctx) {
   const log = ctx.log ?? (() => {})
   const stage = ctx.stage ?? (() => {})
   const files = scansIn(path.join(dir, 'input'))
-  if (!files.length) throw new Error('No scan to clean: a cleanup takes point clouds and meshes (PLY, XYZ, ASC, PTS, PCD, PTX, LAS, E57, STL, OBJ, 3MF).')
+  if (!files.length) throw new Error('No scan to clean: a cleanup takes point clouds and meshes (PLY, XYZ, ASC, PTS, PCD, PTX, LAS, LAZ, E57, STL, OBJ, 3MF).')
   // Where the run begins, for the window's list of its stages.
   stage('clean', 5)
   let state = readState(dir)

@@ -1306,6 +1306,16 @@ Answer: `{ reading }` for `read`, else `{ pinned, state }`, the readings with
 | `gone` | Which of the two is no longer on the part. |
 | `unseen` | The scan does not have both. |
 
+#### `GET` and `POST /api/jobs/{id}/studio/views`
+
+How the window was left with this part, and the views kept with it by a name:
+`{ views: { last, named } }`, or `{ views: null }`. `last` and each of `named`
+(which has a `name` too, 60 characters at most, 50 views) are
+`{ views, chosen, camera }`: one or two views, which of them is chosen, and
+where they look from. A view is what `public/studio/wearing.js` writes. `POST`
+takes the same and answers `{ ok: true }`; it needs no open session, and is no
+change of the part.
+
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 
 A file for one of the tools to read: a STEP for `reverse_import_step`, sent as

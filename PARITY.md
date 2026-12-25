@@ -408,7 +408,7 @@ be changed.
 | Layout | Eleven tabs (Home, LiveCapture, Points, Polygons, Region, Alignment, Sketch, 3D Sketch, Model, Exact Surfacing); seven modes that swap the tools; a feature tree over a model tree; docks for display, properties, the analyzer, the colour bar, errors | Ten tabs with a Main tab in the order of the work (scan data, primitives, align, cross sections, surfacing, freeform, analysis, export); Objects over History; a tool's box over the view | QuickSurface's layout whole (`STUDIO.md`): ribbon with Main first, objects over history, the tool's box, the colour bar, the buttons for what is picked | Region, Align and Mesh tabs (X4, X7, X34) |
 | What a click takes | A selection filter bar (regions, faces, edges, bodies, sketches…), several selecting shapes, seen only or through | Brush, lasso, flood on the mesh; faces and edges on bodies | A face, an edge, a point on the scan, an element, a sketch by its lines, a corner, a body, a region, with buttons and a right-click menu for what it is (W49); a filter bar, a window by Shift + drag, a list of what lies under the pointer, an edge's chain and loop (X40); selecting on the scan (X3) | A lasso for faces and edges |
 | A tool's main number | Typed, and dragged by a handle | Dragged by a handle | Typed; dragged by a handle for an extrude's distance, a revolve's angle and a round's radius (W62: a light ghost follows the drag, the engine builds when it rests) | A handle for the other extrudes and a coil (`STUDIO.md` W78) |
-| What is shown | Each object's look and transparency; the mesh shaded, as regions, as curvature, as points | Transparency, the mesh's look | Ticks to show and hide; faces, deviation or scan; a cutaway with its face filled and hatched, dragged by a handle or set on a face (W43); a flat view (W51) | A look per object, the scan's looks, one thing alone, two views (X41) |
+| What is shown | Each object's look and transparency; the mesh shaded, as regions, as curvature, as points | Transparency, the mesh's look | Ticks to show and hide; faces, deviation or scan; a cutaway with its face filled and hatched, dragged by a handle or set on a face (W43); a flat view (W51); a look per object and the scan's looks, one thing alone, two views, views kept by name (X41, built 24 December) | — |
 | Mouse and keys | Its own mouse scheme with an overlay that shows it; documented keys (Ctrl+Space repeats the last command, Alt+1 to 7 the views, F5 to F9 the mesh's looks) | Its own; published nowhere in text | Mouse as this app, Fusion, SOLIDWORKS or FreeCAD; keys for Extrude, Hole, Measure, Move a face and Round, Enter for the last tool again (W63) | The two programs' own mouse schemes, keys you set (X42) |
 | Finding a tool | Menus and tabs | The ribbon | The ribbon, All tools, Ctrl+K | A page that says where each of their commands is here (X45) |
 | Size it holds | Very large meshes and clouds, scans kept on disk until wanted | "About 100 million triangles", by its maker | The cleanup page selects on a mesh of 4.36 million triangles (W42). Studio opens that mesh in 12 s (35 s before) and turns it at 144 frames a second, a plane at a click in under 0.8 s; one of 10 million opens in 20 s, a plane in 2.5 to 2.8 s; preparing a scan thins it to 400,000 triangles unless that setting is raised | X1 |
@@ -1149,7 +1149,7 @@ the last tool again), **W49** (a right-click menu), **W51** (a flat view),
   **loop**, a face to **every face of its feature**. *Done when:* twelve
   edges of the bracket are picked for one round by one loop pick and one
   window, and a region under a body is picked without hiding the body.
-- **X41 · app · M · P2 · What is shown, per object.** In Objects, each row:
+- **X41 · app · M · P2 · What is shown, per object: built 24 December.** In Objects, each row:
   an eye, a colour, a see-through slider, and for the scan its look:
   shaded smooth, shaded flat, points, wire, by region, by curvature, by
   deviation. Bodies: shaded, with edges, edges alone, see-through.
@@ -1158,7 +1158,14 @@ the last tool again), **W49** (a right-click menu), **W51** (a flat view),
   part (the main window has this for two versions or two runs, W57; Studio
   has not). **Views kept by name** with the part. *Done when:* the cap is
   worked with the scan by curvature at left and the network over a faint
-  scan at right, and the layout is there when the part is opened again.
+  scan at right, and the layout is there when the part is opened again. Seen
+  on the cap: its scan by curvature at left, one patch of a network over the
+  scan at 80 % see-through at right, turned from the right, and all of it
+  back when the part was opened again. Studio draws an open surface by its
+  rim alone, so that patch is its outline there; a closed body is drawn whole.
+  The looks and *This alone* are in each row's menu, beside its tick; views
+  kept by a name stand under *Views*. Not there: the handles of a tool stand
+  in the left view only.
 - **X42 · app · S · P2 · The mouse and keys you already know.** Settings ›
   3D view has this app's, Fusion's, SOLIDWORKS' and FreeCAD's mouse, and
   Studio has keys for five tools and Enter for the last one again (W63),

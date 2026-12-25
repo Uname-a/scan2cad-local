@@ -7,6 +7,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Each thing shown as you like it, and two views.** In Studio's *Objects* a
+  row's menu has *How it looks*: a colour and a see-through slider, a body
+  shaded with or without its edges or as edges alone, the scan as points, wire,
+  shaded smooth or flat, by region, by curvature or by deviation. *This alone*
+  hides all else until *All back*. *Two views* stand side by side and turn as
+  one, each with its own looks. *Views* keeps what is shown, and where from, by
+  a name; the window is as you left it when the part is opened again.
 - **Measured between any two things, and kept.** Studio's *Measure* takes any
   two you click: a face, an edge, a corner, a fitted element, a point of the
   scan. It gives the distance, the angle and the diameters, on the part and on

@@ -7,6 +7,7 @@
 import { meshWork, serve } from '../mesh/meshwork.js'
 import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
+import { lookOf } from './meshlook.js'
 import { mirrorPlane } from './mirrorplane.js'
 import { RegionWork } from './regionwork.js'
 
@@ -33,6 +34,11 @@ serve({
   cut({ plane }) {
     const ends = cutOf(mesh().positions, plane)
     return [{ ends }, [ends.buffer]]
+  },
+  /** Its corners' normals, shaded smooth, and their colours by how it bends (meshlook.js). */
+  look() {
+    const got = lookOf(mesh().positions, mesh().corners)
+    return [got, [got.normals.buffer, got.colours.buffer]]
   },
   /** The plane it mirrors itself about (mirrorplane.js), or null. dirs: ways its faces look. */
   mirror: ({ dirs }) => [{ plane: mirrorPlane(region().sheet, dirs) }],

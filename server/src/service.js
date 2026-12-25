@@ -46,6 +46,7 @@ import { settledIn } from './steplimit.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
+import { keepViews, readViews } from './studioviews.js'
 import { Inbox, scansWaiting } from './inbox.js'
 import { WatchedFolder, overlaps as watchedOverlaps } from './watched.js'
 import { PlanRuns, planJob } from './planruns.js'
@@ -2428,13 +2429,14 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust|readings))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust|readings|views))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
       try {
         if (m === 'GET' && !part) return send(res, 200, studio.view(id))
         if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
+        if (m === 'GET' && part === 'views') return send(res, 200, { views: readViews(jobs.dirOf(id)) })
         if (m === 'GET' && part === 'regions') return send(res, 200, { regions: studio.regions(id) })
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
@@ -2448,6 +2450,8 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })
         if (part === 'readings') return send(res, 200, await studio.readings(id, b))
         if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
+        // How the window looks: kept whether or not the part is open.
+        if (part === 'views') return send(res, 200, (keepViews(jobs.dirOf(id), b.views), { ok: true }))
         if (part === 'regions') return send(res, 200, studio.keepRegions(id, b.regions ?? null))
         if (part) return send(res, 404, { error: 'Unknown API' })
         if (b.action === 'open') return send(res, 200, await studio.open(id, { from: b.from ?? null }))

@@ -21,6 +21,7 @@ import { call, emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
 import { takesOf } from './takes.js'
+import { described, dressed, plainView } from './wearing.js'
 
 let stage = null
 /** The scene (shell-stage.js), for what the rest here does not reach: fit, view, bounds, setCutaway, cutaway, faces, setMouseStyle, canvas, camera, scene, draw, onPage. null where the page has no graphics. */
@@ -53,8 +54,32 @@ export function redress() {
 
 // ---- what is shown
 
-/** The scan begins hidden: its points over the faces and over the colours hide both. It shows by its tick, in its own look, and while a point is asked for. */
-const shown = { scan: false, part: true, elements: true, hiddenElements: new Set(), sketches: new Set(), hiddenBodies: new Set() }
+/** One view, or two side by side (twoviews.js), and which is chosen; what is shown in that one. The scan shows by its tick, in its own look, and while a point is asked for. */
+let views = [plainView()]
+let chosen = 0
+let { shown } = views[0]
+export const viewsNow = () => ({ list: views, chosen })
+/** Other views, or another of them chosen; also what was changed in one drawn anew. */
+export function setViews(list, which) {
+  views = list
+  chosen = which
+  shown = views[which].shown
+  setLook(views[which].look)
+  layBodies()
+  drawElements()
+  drawSketches()
+  drawRims()
+  emit('shown')
+}
+/** What each view wants drawn otherwise than the stage has it (wear.js). */
+let plain = true
+function wear() {
+  const { bodies = [], elements = [] } = session.state ?? {}
+  const list = views.map((v) => described(v, { bodies, elements, faces: bodyFaces, there: stage?.faces().length ?? 0, sketches: [...sketches.values()] }))
+  const now = list.length === 1 && !list[0].styled.part && !list[0].styled.scan
+  if (stage && !(now && plain)) stage.setWear(list, chosen)
+  plain = now
+}
 /** The scan is shown because there is no part yet, not by its tick: hidden again with the first solid. */
 let scanAlone = false
 /** What is shown: { scan, part, elements } switches, and by id: hiddenElements, sketches (shown), hiddenBodies. */
@@ -127,6 +152,7 @@ function layBodies() {
   }
   const own = surface.shown()
   stage.setVisible({ part: shown.part && !none && !surface.alone(), scan: !own && (shown.scan || asked?.kind === 'point'), elements: shown.elements || asked?.kind === 'element' })
+  wear()
 }
 
 /** The view seen by the sketch editor's camera, the scan in it (../sketchscan.js); null: as it was. */
@@ -140,7 +166,7 @@ export function seeThrough(cameraFor) {
 
 function drawElements() {
   const all = session.state?.elements ?? []
-  stage?.setElements(all.filter((e) => asked?.kind === 'element' || !shown.hiddenElements.has(e.id)), new Set(now?.type === 'element' ? (now.ids ?? [now.id]) : []))
+  stage?.setElements(all.filter((e) => asked?.kind === 'element' || !shown.hiddenElements.has(e.id)).map((e) => dressed(e, shown.style.element)), new Set(now?.type === 'element' ? (now.ids ?? [now.id]) : []))
 }
 
 // The sketches read whole, by id, and the state they were read in.
@@ -151,7 +177,7 @@ async function drawSketches() {
   if (!stage) return
   const mine = ++drawing
   const there = new Set((session.state?.features ?? []).filter((f) => f.kind === 'sketch').map((f) => f.id))
-  const want = [...new Set([...shown.sketches, ...(now?.type === 'sketch' ? [now.id] : [])])].filter((id) => there.has(id))
+  const want = [...new Set([...views.flatMap((v) => [...v.shown.sketches]), ...(now?.type === 'sketch' ? [now.id] : [])])].filter((id) => there.has(id))
   if (sketchesOf !== session.state?.seq) {
     sketches.clear()
     sketchesOf = session.state?.seq ?? -1
@@ -162,7 +188,7 @@ async function drawSketches() {
     if (mine !== drawing) return
     if (f) sketches.set(id, f)
   }
-  stage.setSketches(want.map((id) => sketches.get(id)), new Set(now?.type === 'sketch' ? [now.id] : []))
+  stage.setSketches(want.filter((id) => shown.sketches.has(id) || now?.id === id).map((id) => sketches.get(id)).map((f) => f && dressed(f, shown.style.sketch)), new Set(now?.type === 'sketch' ? [now.id] : []))
 }
 
 // The open edges of the part's surfaces (rims.js): what the engine said of them, of which bodies, and those drawn.
@@ -208,8 +234,10 @@ export const lookNow = () => look
 /** 'faces': the part by its faces; 'deviation': by how far the scan lies from it; 'scan': the scan alone. */
 export function setLook(next) {
   if (!['faces', 'deviation', 'scan'].includes(next)) return
-  look = next
+  look = views[chosen].look = next
   stage?.setLook(next)
+  wear()
+  emit('look')
   for (const b of document.querySelectorAll('#st-looks button')) b.setAttribute('aria-pressed', String(b.dataset.look === next))
   syncBar()
 }

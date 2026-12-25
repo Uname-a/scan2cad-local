@@ -25,6 +25,7 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
   sketch: ['extrude', 'revolve', 'thin-wall', 'sketch-edit'],
+  curve: ['sweep', 'curve', 'pattern'],
   face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'replace-face', 'split-face', 'round', 'chamfer', 'measure'],
   edge: ['round', 'chamfer', 'rounds-read', 'extend', 'measure'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
@@ -43,6 +44,8 @@ const quietly = (tool, args) => call(tool, args, { quiet: true })
 async function presetFor(id, p) {
   if (id === 'measure') return { of: chosen() }
   if (p.type === 'sketch') return id === 'sketch-edit' ? { id: p.id } : { sketchId: p.id }
+  // Another curve from it is one beside it.
+  if (p.type === 'curve') return id === 'curve' ? { by: 'offset', curve: p.id } : { path: p.id, ...(id === 'pattern' ? { mode: 'curve' } : {}) }
   if (p.type === 'body') return id === 'move-body' ? { bodies: pickedAll().map((b) => b.id) } : { body: p.id }
   if (p.type === 'point') return { at: round(p.point) }
   if (p.type === 'element') {
@@ -78,10 +81,11 @@ function fits(entry, p) {
   return p.type !== 'point' || p.on === 'scan'
 }
 
-/** What is picked, a sketch as the sketch it is: picked in the History it is a feature by its row. */
+/** What is picked, a sketch or a curve as what it is: picked in the History it is a feature by its row, and the view has a curve as a sketch. */
 function pickedNow() {
   const p = picked()
-  return p?.type === 'feature' && session.state?.features.find((f) => f.id === p.id)?.kind === 'sketch' ? { ...p, type: 'sketch' } : p
+  const kind = p?.type === 'feature' || p?.type === 'sketch' ? session.state?.features.find((f) => f.id === p.id)?.kind : null
+  return ['sketch', 'curve'].includes(kind) ? { ...p, type: kind } : p
 }
 
 async function openWith(id) {
@@ -139,14 +143,14 @@ function own(p) {
     { label: t('Loop'), icon: 'loop', title: t('Every edge round the face it was picked on; again: round the face on its other side'), run: () => widen('loop') },
   ]
   if (p.type === 'face' && p.by) return [{ label: t('Its feature’s faces'), icon: 'feature', title: t('Every face the same feature made, too'), run: () => widen('feature') }]
-  if (p.type !== 'feature' && p.type !== 'sketch') return []
+  if (!['feature', 'sketch', 'curve'].includes(p.type)) return []
   const list = session.state.features
   const i = list.findIndex((x) => x.id === p.id)
   const f = list[i]
   if (!f) return []
   const last = !list.slice(i + 1).some((x) => !x.rolledBack)
   return [
-    ...(p.type === 'feature' ? [{ label: t('Edit'), icon: 'parameters', run: () => editFeature(f.id) }] : []),
+    ...(p.type !== 'sketch' ? [{ label: t('Edit'), icon: 'parameters', run: () => editFeature(f.id) }] : []),
     f.suppressed ? { label: t('Bring back'), icon: 'eye', run: () => suppressFeature(f, false) } : { label: t('Suppress'), icon: 'suppress', run: () => suppressFeature(f, true) },
     { label: t('Delete'), icon: 'delete', run: () => deleteFeature(f) },
     ...(last ? [] : [{ label: t('Roll back to here'), icon: 'rollback', run: () => run('reverse_feature_rollback', { after: f.id }) }]),

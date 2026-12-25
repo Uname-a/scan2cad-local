@@ -42,9 +42,20 @@ export function keyField(f) {
       return 'radius'
     case 'moveFace':
       return 'offset'
+    // How far a curve lies beside another; one read off the scan by its places has no number.
+    case 'curve':
+      return f.source?.by === 'offset' ? 'source.distance' : null
+    case 'sweep':
+      return Number.isFinite(f.twistDeg) ? 'twistDeg' : null
     default:
       return null
   }
+}
+
+/** The key number of a kind the engine gives none for beside its name: { value, unit }, or null. */
+function ownNumber(f) {
+  if (f.kind === 'curve' && f.source?.by === 'offset') return { value: f.source.distance, unit: 'mm' }
+  return f.kind === 'sweep' && Number.isFinite(f.twistDeg) ? { value: f.twistDeg, unit: '°' } : null
 }
 
 /** What a feature's key number is called, for the page. */
@@ -71,6 +82,10 @@ export function keyLabel(f) {
       return 'offset'
     case 'offsetBody':
       return 'offset'
+    case 'curve':
+      return 'distance'
+    case 'sweep':
+      return 'twist angle'
     default:
       return null
   }
@@ -115,6 +130,12 @@ export function keySet(f, value) {
       return { radius: v / 2 }
     case 'moveFace':
       return { offset: v }
+    case 'curve':
+      if (f.source?.by !== 'offset') break
+      if (!v) throw new Error(`${f.name}: a distance above 0, or below it for the other side.`)
+      return { source: { ...f.source, distance: v } }
+    case 'sweep':
+      return { twistDeg: v }
   }
   throw new Error(`${f.name}: its ${f.kind} has no number to set here.`)
 }
@@ -155,6 +176,7 @@ export function summarizeModel(brief, full, parameters) {
   const features = (brief?.features ?? []).map((b) => {
     const f = whole.get(b.id) ?? b
     const field = keyField(f)
+    const own = b.value === undefined ? ownNumber(f) : null
     const expr = field ? (b.exprs ?? f.exprs ?? {})[field] : undefined
     const row = {
       id: b.id,
@@ -165,8 +187,8 @@ export function summarizeModel(brief, full, parameters) {
       ...(madeFrom(f).length ? { from: madeFrom(f) } : {}),
       ...(patternOf(f) ? { pattern: patternOf(f) } : {}),
     }
-    if (b.value !== undefined && field) {
-      Object.assign(row, { value: round(b.value), unit: b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
+    if ((b.value !== undefined || own) && field) {
+      Object.assign(row, { value: round(own?.value ?? b.value), unit: own?.unit ?? b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
     }
     if (f.kind === 'sketch' && f.sketch) {
       const entities = f.sketch.entities ?? []

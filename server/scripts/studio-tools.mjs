@@ -231,6 +231,12 @@ const TRIED = {
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
   'fit-point': { on: 'the plate’s top', box: () => ({ at: TOP }), said: (j) => j.element.name },
   'fit-patch': { on: 'the lump', box: () => ({ box: LUMP }), said: (j) => isTrue(j.best === 'quadric', 'read as a dome') },
+  curve: {
+    on: 'the middle of the bent bar, from two clicks',
+    // As curveform.js sends it: the start under the wall clicked, the way to the second click.
+    run: () => call('reverse_feature_add', { feature: { kind: 'curve', source: { by: 'tube', start: [12, 26, 14], dir: [0, 0, 1], both: true } } }),
+    said: (j) => `${near(j.result.curve.tubeSize, 6, 0.05, 'tube’s size')}, ${near(j.result.curve.length, 14 + 5 * Math.PI + 28, 6, 'length')}`,
+  },
   system: { on: 'a name, zero at the fitted ball', box: async () => ({ name: 'Jig', origin: { element: await fitted('sphere', [-45, 20, 24]) } }), said: (j) => near(j.system.origin[0], -45, 0.05, 'zero along X in mm') },
   construct: { on: 'a fitted plane', box: async () => ({ refs: [await fitted('plane', TOP)], params: [5] }), said: (j) => j.element.name },
   // The one that asks the most of its box: three datums and a place. The bore is drawn 45 and 57 mm from the two sides.

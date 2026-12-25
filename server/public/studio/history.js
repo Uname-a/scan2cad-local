@@ -133,15 +133,17 @@ function lightKin(id) {
 const rollTo = (f) => run('reverse_feature_rollback', { after: f.id })
 export const bringAllBack = () => run('reverse_feature_rollback', { to: null })
 
+/** What the view lights of a feature: a sketch's lines, a curve's, or its faces. */
+const litAs = (f) => (['sketch', 'curve'].includes(f?.kind) ? 'sketch' : 'feature')
 function open(f) {
   if (session.busy) return
-  setPicked({ type: f.kind === 'sketch' ? 'sketch' : 'feature', id: f.id })
+  setPicked({ type: litAs(f), id: f.id })
   editFeature(f.id)
 }
 
 /** What it is made on, and what is made on it, each to go to. */
 function kinItems(f, of) {
-  const row = (id) => ({ label: featureOf(id)?.name ?? '', icon: kindIcon(featureOf(id)?.kind), run: () => setPicked({ type: featureOf(id)?.kind === 'sketch' ? 'sketch' : 'feature', id }) })
+  const row = (id) => ({ label: featureOf(id)?.name ?? '', icon: kindIcon(featureOf(id)?.kind), run: () => setPicked({ type: litAs(featureOf(id)), id }) })
   const part = (words, ids) => (ids.length ? [{ say: words }, ...ids.slice(0, 6).map(row), ...(ids.length > 6 ? [{ say: tn(ids.length - 6, 'and one more', 'and {n} more') }] : [])] : [])
   const { on: from = [], under = [] } = of.get(f.id) ?? {}
   const got = [...part(t('Made on'), from), ...part(t('Made on it'), under)]
@@ -223,7 +225,7 @@ function row(f, i) {
     }
     several = new Set()
     const again = picked()?.id === f.id && ['feature', 'sketch'].includes(picked()?.type)
-    setPicked(again ? null : { type: f.kind === 'sketch' ? 'sketch' : 'feature', id: f.id })
+    setPicked(again ? null : { type: litAs(f), id: f.id })
   }
   const more = make('button', { class: 'ghost st-more', 'aria-haspopup': 'menu', 'aria-label': t('What to do with {name}', { name: f.name }), title: t('More') }, picture('more'))
   more.onclick = () => featureMenu(f, more)

@@ -94,7 +94,7 @@ const LEAVE_MS = 30 * 1000
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 /** Features that make no solid by themselves: on them alone there is none to wait for. */
-const NO_BODY = new Set(['sketch', 'plane', 'axis', 'point'])
+const NO_BODY = new Set(['sketch', 'curve', 'plane', 'axis', 'point'])
 /**
  * The session is saved after every change, before the next one is taken up. Where that takes longer than this, as it does
  * on a scan of millions of triangles, all of which are written each time, it waits for a pause: twice as long as a save takes,
@@ -138,9 +138,9 @@ const ONLY_WRITES = /^(export_|reverse_export_|mesh_export|deviation_export$|pro
 /** Tools that only read, by their names: for an engine that does not say. */
 const READS = /(_list|_read|_get|_describe|_check|_compare|_review|_probe|_schema|_state|_recent|_query|_nearest|_inspect|_doctor|_candidates|_preview|_hotspots|_evidence)$|^(scan_qa|guide_read|view_render|history_checkpoint|reverse_build)$/
 
-/** Whether a tool may change the part: false only where it is known not to, as a cut's pieces only looked at (args), by preview: true and nothing like it. */
+/** Whether a tool may change the part: false only where it is known not to, as a cut's pieces only looked at (args), by preview: true and nothing like it, or the planes along a path with none made. */
 export function toolChanges(tool, args = null) {
-  if (ONLY_WRITES.test(tool.name) || (tool.name === 'reverse_feature_add' && args?.preview === true)) return false
+  if (ONLY_WRITES.test(tool.name) || (tool.name === 'reverse_feature_add' && args?.preview === true) || (tool.name === 'reverse_plane_along_path' && args?.create === false)) return false
   const says = tool.annotations?.readOnlyHint
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }

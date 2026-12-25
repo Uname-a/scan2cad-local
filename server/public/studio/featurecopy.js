@@ -227,6 +227,9 @@ const SQUARE = (n) => {
  * by its first sketch, else its first hole; or { why }. fulls: the features whole, in order.
  */
 export function takenFrom(fulls) {
+  const ids = new Set(fulls.map((f) => f.id))
+  const led = fulls.find((f) => f.kind === 'curve' || [f.path, ...(f.guides ?? [])].some((id) => Number.isInteger(id) && !ids.has(id)))
+  if (led) return { why: t('“{name}” goes by a curve read off the scan where it lies: that cannot be copied to another place.', { name: led.name }) }
   const s = fulls.find((f) => f.kind === 'sketch')
   const user = fulls.find((f) => typeof f.body === 'number' || typeof f.target === 'number')
   if (s) return { frame: s.frame, from: middleOf(s.sketch), body: s.plane?.body ?? user?.body ?? user?.target ?? null, sketch: s }

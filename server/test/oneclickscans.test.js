@@ -14,6 +14,7 @@ import { writeMarkerFile } from '../src/cloud/markerfile.js'
 import { applyTo, compose, invert } from '../src/cloud/register.js'
 import { runClean } from '../src/cloud/cleanjobs.js'
 import { BUILT_IN } from '../src/cloud/cleanpresets.js'
+import { markersElsewhere } from '../src/cloud/placescans.js'
 import { unsureText } from '../public/clean/unsure.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oneclickscans-'))
@@ -131,6 +132,15 @@ test('placed by markers, a shape the close fit slides along: not settled, left o
   const markers = compose(POSES[0], invert(POSES[1]))
   const off = Math.hypot(...applyTo(at, 0, 0, 40).map((v, i) => v - applyTo(markers, 0, 0, 40)[i]))
   assert.ok(Math.abs(off - 1) < 0.05, `offered ${off} mm from the part's place (the markers': 1)`)
+})
+
+test('the markers’ place is not kept where it passes through the others, though the shape is open between two places of its own (CLEANUP.md K58)', () => {
+  // The plate below: laid turned over by its markers, 9 % through the other; its shape fits as well at two places.
+  const plate = { pose: [], apart: 21.8, spacing: 0.6, shared: 0, ambiguous: true, here: { overlap: 0.91, inside: 0.094, score: -0.97 }, there: { overlap: 0.3, inside: 0, score: 0.3 } }
+  assert.equal(markersElsewhere(plate), true)
+  assert.equal(markersElsewhere({ ...plate, ambiguous: false }), true)
+  // A round part, its shape open between its turns: the markers' place passes through nothing, and is kept.
+  assert.equal(markersElsewhere({ ...plate, here: { overlap: 0.38, inside: 0.01, score: 0.18 } }), false)
 })
 
 test('placed by markers, the part turned over on the mat between scans: not placed so, its shape decides (K76)', async () => {

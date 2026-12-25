@@ -220,6 +220,15 @@ export function markerFilesIn(jobDir, scans) {
 }
 
 /**
+ * The markers the scans' own marker files list, for telling a mesh's holes apart (holeclass.js, K52): { markers (as
+ * markersPlaced), every (each scan has a file) }, or null where none has one.
+ */
+export function markersListed(jobDir, scans) {
+  const markers = markersPlaced(jobDir, scans)
+  return markers.length ? { markers, every: scans.every((s) => markers.some((m) => m.k === s.k)) } : null
+}
+
+/**
  * The cutting planes the scans' own marker files hold (a P3's, CLEANUP.md K61), where each stands with its scan's pose:
  * [{ k, name (the file), point, normal }], for the cutting plane (K66). A frame's plane is left out: it is in the
  * frame's own place, which no scan's pose says.

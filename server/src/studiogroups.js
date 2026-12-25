@@ -30,8 +30,8 @@ export function writeGroups(dir, groups) {
   return { groups: list }
 }
 
-/** What may wait to be built with others: changes to what stands, none that needs the part built to be picked on. */
-export const WAITS = new Set(['reverse_feature_update', 'reverse_feature_suppress', 'reverse_feature_move', 'reverse_feature_remove', 'reverse_parameter_set'])
+/** What may wait to be built with others: changes to what stands, none that needs the part built to be picked on; and a sketch's steps, which sketch-edit.js sends in one go. */
+export const WAITS = new Set(['reverse_feature_update', 'reverse_feature_suppress', 'reverse_feature_move', 'reverse_feature_remove', 'reverse_parameter_set', 'reverse_sketch_edit'])
 
 /** Calls that waited, checked, as the engine's batch takes them: built once, at the last; none of them where one is refused. */
 export function togetherArgs(calls, check) {

@@ -17,7 +17,7 @@ import { liesAsDrawn, nearOf, openingCut, playOp, scanCut, sheetOf, vanished } f
 import { ask, fail, notify } from '../ui.js'
 import { findAll } from '../windows.js'
 import { api } from './api.js'
-import { call, emit, featureFull, on, refreshShape, save, session } from './session.js'
+import { call, emit, featureFull, joinSteps, on, refreshShape, save, session, together } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { plainly } from './tool-run.js'
 import { picked, seeThrough, setPicked, viewer } from './view.js'
@@ -255,6 +255,12 @@ async function asOne(now, from) {
     await setWhole(now, sketch)
     return true
   } catch (err) {
+    // Set whole it would lie elsewhere: its steps then, in one go and with nothing held back, as a feature held back keeps the regions it had (src/sketchedit.js).
+    const calls = now.done.map(({ op }) => ({ tool: 'reverse_sketch_edit', args: { sketch: now.id, ...op, detail: 'brief' } }))
+    if (!session.ended && (await back(from))) {
+      const { steps } = session.state
+      if ((await together(calls).catch(() => null))?.ok) return joinSteps(steps, session.state.steps), true
+    }
     if (session.ended || !(await restart(now))) throw err
     await replay(now)
     return false

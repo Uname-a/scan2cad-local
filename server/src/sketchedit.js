@@ -7,10 +7,10 @@
 // A change is a list of steps, not the sketch it comes to: a fitted piece
 // moved by hand lets its scan points go, and a sketch handed back whole has
 // them again and pulls it back. Played from the part as saved, the same steps
-// come to the same sketch. They are played with the rollback bar just under
-// the sketch, so that nothing is built but once, after the last.
+// come to the same sketch. They are played in one go, so that nothing is built
+// but once, after the last.
 
-import { playOp } from '../public/sketchmath.js'
+import { refusedOf } from './studiogroups.js'
 
 // Shared with the page: Studio's window plays the steps itself, in its own session (public/studio/sketch-edit.js).
 export { followed, nearOf, openingCut, playOp, scanCut, sheetOf, vanished } from '../public/sketchmath.js'
@@ -24,6 +24,8 @@ const FIT_KEYS = new Set(['chains', 'within', 'share', 'joinCorners', 'detail', 
 const SHAPES = new Set(['rectangle', 'slot', 'polygon', 'polyline', 'ellipse', 'circle'])
 export const RELATIONS = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'concentric', 'equal', 'pointOn', 'collinear', 'symmetric', 'length', 'distance', 'radius', 'diameter', 'angle']
 export const MAX_OPS = 300
+/** The engine takes so many calls in one go. */
+const BATCH = 200
 const MAX_CHARS = 200000
 
 /** Every number in it a number, and nothing deeper than a step is. */
@@ -93,13 +95,15 @@ export function opsWords(ops) {
   return [...n(moved.size, 'piece moved', 'pieces moved'), ...n(drawn, 'drawn', 'drawn'), ...n(gone, 'piece taken out', 'pieces taken out'), ...n(trimmed, 'trimmed', 'trimmed'), ...n(held, 'relation or dimension set', 'relations or dimensions set'), ...n(freed, 'relation let go', 'relations let go')].join(', ')
 }
 
-/** The steps played on a sketch, the features above it held back meanwhile and built once after, up to where the part is rolled back to. */
+/**
+ * The steps played on a sketch in one go, the part built once, after the last. The features above it are not held back by
+ * the rollback bar for it: those it holds back the engine passes over when a sketch changes, and a body made of a region
+ * that a step cuts in two would be made of one part of it alone.
+ */
 export async function playOps(call, sketch, ops) {
-  const { at, of } = (await call('reverse_feature_list', { detail: 'brief' }))?.json?.rollback ?? {}
-  await call('reverse_feature_rollback', { after: sketch, detail: 'none' })
-  try {
-    for (const op of ops) await playOp(call, sketch, op)
-  } finally {
-    await call('reverse_feature_rollback', { to: at < of ? at : null, detail: 'none' })
+  const calls = ops.map((op) => ({ tool: 'reverse_sketch_edit', arguments: { sketch, ...op, detail: 'brief' } }))
+  for (let i = 0; i < calls.length; i += BATCH) {
+    const no = refusedOf((await call('bananascan_batch', { calls: calls.slice(i, i + BATCH), build: 'end' }))?.json)
+    if (no) throw new Error(no.error)
   }
 }

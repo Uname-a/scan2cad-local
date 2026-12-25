@@ -14,12 +14,15 @@
 // cloud. Everything stays where the person made surface on purpose (a cut
 // closed, a side mirrored, a body joined, a wall thickened), which lies off
 // the points as well, and where a scan's own triangles were kept: the points
-// there are their corners alone.
+// there are their corners alone. The other side brought across the part's
+// mirror plane (otherside.js, K91) was asked for as well: the points laid
+// across count as scanned here.
 // A mesh made open is left so already, by the same reading.
 
 import fs from 'node:fs'
 import path from 'node:path'
 import { cleanDir, readState } from './clean.js'
+import { across } from './otherside.js'
 import { readCloud } from './store.js'
 import { weldStl } from './spikes.js'
 import { medianSpacing } from '../pointcloud.js'
@@ -51,10 +54,21 @@ export function leaveOut({ from, out, cloud }) {
   }
   // The triangles' own size, as if each were equilateral: a mesh may be coarser than its points.
   const h = Math.sqrt((4 * area) / n / Math.sqrt(3))
-  const { scanned, openArea } = scannedOf(mesh, { P: cloud.positions, N: cloud.normals ?? null, n: cloud.count, h, spacing: medianSpacing(cloud.positions, cloud.count) })
+  const { scanned, openArea } = scannedOf(mesh, { P: cloud.positions, N: cloud.normals ?? null, n: cloud.count, h, spacing: cloud.spacing ?? medianSpacing(cloud.positions, cloud.count) })
   if (!(openArea > 0) || openArea > MOST * area) return null
   writeMeshStl(out, { positions: Q, triangles: scanned })
   return { triangles: n - scanned.length / 3, area: Math.round(openArea), share: +(openArea / area).toFixed(4) }
+}
+
+/** A cloud with itself laid across a mirror plane { point, normal } beside it, and its own spacing: the two together lie closer where both sides were scanned. */
+function withAcross({ positions: P, normals: N, count }, plane) {
+  const both = (A, opts) => {
+    const out = new Float32Array(6 * count)
+    out.set(A.subarray(0, 3 * count))
+    out.set(across(A, count, plane, opts), 3 * count)
+    return out
+  }
+  return { positions: both(P), normals: N ? both(N, { directions: true }) : null, count: 2 * count, spacing: medianSpacing(P, count) }
 }
 
 /** The mesh of the cleanup in jobDir (stl), as the part is to be modelled from it: written to out without what was made up, or null where it goes as it is. */
@@ -63,7 +77,9 @@ export function onlyScanned({ jobDir, stl, out }) {
   const points = path.join(cleanDir(jobDir), 'result.s2cc')
   if (['scan', 'open'].includes(mesh.method) || !fs.existsSync(points)) return null
   if ((mesh.steps ?? []).some((s) => s.enabled && !AS_MADE.has(s.op))) return null
-  return leaveOut({ from: stl, out, cloud: readCloud(points, { only: ['positions', 'normals'] }) })
+  const cloud = readCloud(points, { only: ['positions', 'normals'] })
+  const other = mesh.current?.otherSide
+  return leaveOut({ from: stl, out, cloud: other?.points > 0 ? withAcross(cloud, other) : cloud })
 }
 
 /** What was left out of a scan, kept in the part's folder with the scan's name; and read again by its run, where that is the scan it opens. */

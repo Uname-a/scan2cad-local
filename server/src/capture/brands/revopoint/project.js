@@ -106,6 +106,15 @@ export function lacksIn(j) {
 }
 
 /**
+ * The scanner's temperature at the ball plate check a project was made for, and at its calibration (Y88): { scanner,
+ * calibrated } in °C, or null. The program writes both as 0 where no check was made, as in every project seen so far.
+ */
+function plateTemperature(m) {
+  const c = (v) => (typeof v === 'number' && v > 0 && v < 100 ? v : null)
+  return m && c(m.scan_temp) !== null ? { scanner: c(m.scan_temp), calibrated: c(m.cal_temp) } : null
+}
+
+/**
  * One project, read: { id, dir, name, version, known, created, edited, preview, markers, scanMode, lineType,
  * lacks (lacksIn), scans: [{ kind: 'cloud' | 'mesh', name, rel, file, count, faces, spacing, bytes, mtime }],
  * raw: the points as scanned, a scan of the same shape with raw: true, or null }, the scans whose file is there, newest first. null when the folder has no .revox or one that is not JSON.
@@ -174,6 +183,7 @@ export function readProject(dir) {
       globalMarkers: j.is_global_marker_based_scan === true,
     },
     scanner: scannerKey(ID, j.scan?.scanner_sn),
+    temperature: plateTemperature(j.measurement),
     lacks: lacksIn(j),
     scans,
     raw: rawStat?.isFile() && rawStat.size > 1024 ? { kind: 'cloud', raw: true, name: 'points as scanned', rel: RAW, file: path.join(dir, RAW), count: null, faces: null, spacing: null, bytes: rawStat.size, mtime: rawStat.mtimeMs } : null,
@@ -226,6 +236,16 @@ export function markerList(file) {
     const st = fs.statSync(file)
     if (!st.isFile() || st.size > 4 * 1024 * 1024) return null
     return readMarkerFile(fs.readFileSync(file))
+  } catch {
+    return null
+  }
+}
+
+/** The scanner's serial number as a project has it, or null: for a fault report the person ticked it for, never kept. */
+export function serialIn(dir) {
+  try {
+    const sn = JSON.parse(fs.readFileSync(path.join(dir, revoxIn(dir)), 'utf8')).scan?.scanner_sn
+    return typeof sn === 'string' && sn.trim() ? sn.trim().slice(0, 60) : null
   } catch {
     return null
   }

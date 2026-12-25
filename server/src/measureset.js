@@ -215,10 +215,13 @@ export const wholeOf = (inspect) => inspect?.datums?.verdict ?? inspect?.whole ?
  * (kept apart as inspect.whole, so a measurement added later is judged with it) taken together with theirs. Set by
  * datums, the whole part is judged as it lies by them.
  */
-export function takeMeasured(result, read, { measure = null, every = false } = {}) {
+export function takeMeasured(result, read, { measure = null, every = false, unfit = null } = {}) {
   const i = result.inspect
   i.whole ??= i.verdict
-  for (const k of [...KINDS, 'datums']) delete i[k]
+  for (const k of [...KINDS, 'datums', 'unfit']) delete i[k]
+  // What a study of the plan (repeatability.js) found the measuring not fit for, of what is measured here.
+  const shaky = (unfit ?? []).filter((x) => [...(measure?.points ?? []), ...(measure?.sizes ?? [])].some((m) => m.id === x.id))
+  if (shaky.length) i.unfit = shaky
   if (read?.points) {
     const { list, ...n } = read.points
     i.points = { file: measure?.list?.file ?? null, points: list, ...n }
@@ -280,9 +283,11 @@ export function measuredTables(inspect, { t, sz }) {
   const onCut = (x) => (x.cut ? `, ${cutName(x.cut, mm)}` : '')
   const word = (x) => (x.gone ? t(mark('not on this CAD part')) : t(VERDICT[x.verdict]))
   // Where no check of the scanner is on record, each ± is the scan's own scatter alone.
-  const own = inspect.check
+  const scanners = inspect.check
     ? t(mark('Each value has its own ±, at 95 in 100: from the scatter of its points, how much of it was seen, and the scanner’s error by its last check.'))
     : t(mark('Each value has its own ±, at 95 in 100, from the scatter of its points and how much of it was seen. No check of the scanner is on record, so its own error is not in it.'))
+  // Brought back to 20 °C (parttemp.js): what that leaves open, by each value's own length.
+  const own = (inspect.whole ?? inspect.verdict)?.tempMm ? `${scanners} ${t(mark('What bringing the part back to 20 °C leaves open is in it too, by the length it is of.'))}` : scanners
   const add = (title, note, heads, all, cells) =>
     out.push({ title: t(title), note: `${note} ${own}`, heads: heads.map(([text, num]) => ({ text: sz.words(t(text)), num: Boolean(num) })), rows: all.slice(0, SHOWN).map((x) => ({ cells: cells(x), out: x.verdict === 'out' })), more: Math.max(0, all.length - SHOWN) })
   const d = inspect.datums
@@ -344,24 +349,34 @@ export function measuredTables(inspect, { t, sz }) {
 /** The names given to what was measured, and its list's file: left as they are where a paper turns mm to inches. */
 export const measuredNames = (inspect) => (inspect ? [inspect.points?.file, ...KINDS.flatMap((k) => readOf(inspect, k).map((x) => x.name))] : [])
 
+/** What a repeatability study found the measuring not fit for (CAPTURE.md Y93), in words, or null. */
+export function unfitWords(inspect, t) {
+  if (!inspect?.unfit?.length) return null
+  return t(mark('Not fit to be measured this way: {which}. A repeatability study of this plan found that over 30 % of the tolerance is taken by the scatter from scan to scan and person to person, so a pass or fail of these says little.'), { which: inspect.unfit.map((x) => `${x.name} (${Math.round(100 * x.share)} %)`).join(', ') })
+}
+
 const moreWords = (n, t) => t(mark('And {n} more, in the CSV beside this report.'), { n })
 
 /** The tables as the inspection report on paper has them (inspection.js), HTML. */
 export function measuredHtml(inspect, { t, sz, esc }) {
   const cls = (h, out) => [h.num ? 'n' : '', out ? 'warning' : ''].filter(Boolean).join(' ')
   const cell = (tag, text, c) => `<${tag}${c ? ` class="${c}"` : ''}>${esc(text)}</${tag}>`
-  return measuredTables(inspect, { t, sz })
+  const unfit = unfitWords(inspect, t)
+  const tables = measuredTables(inspect, { t, sz })
     .map((x) => {
       const rows = x.rows.map((r) => `<tr>${r.cells.map((c, i) => cell('td', c, cls(x.heads[i], r.out && i === r.cells.length - 1))).join('')}</tr>`)
       return `<h2>${esc(x.title)}</h2><p class="note">${esc(x.note)}</p><table><thead><tr>${x.heads.map((h) => cell('th', h.text, cls(h))).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>${x.more ? `<p class="note">${esc(moreWords(x.more, t))}</p>` : ''}`
     })
     .join('\n')
+  return unfit ? `<p class="warning">${esc(unfit)}</p>\n${tables}` : tables
 }
 
 /** The tables as the Markdown report has them (report.js): its lines. */
 export function measuredMarkdown(inspect, { t, sz }) {
   const row = (cells) => `| ${cells.map((c) => String(c).replace(/\|/g, '/')).join(' | ')} |`
-  return measuredTables(inspect, { t, sz }).flatMap((x) => [`**${x.title}.** ${x.note}`, '', row(x.heads.map((h) => h.text)), `| ${x.heads.map((h) => (h.num ? '---:' : '---')).join(' | ')} |`, ...x.rows.map((r) => row(r.cells)), '', ...(x.more ? [moreWords(x.more, t), ''] : [])])
+  const unfit = unfitWords(inspect, t)
+  const tables = measuredTables(inspect, { t, sz }).flatMap((x) => [`**${x.title}.** ${x.note}`, '', row(x.heads.map((h) => h.text)), `| ${x.heads.map((h) => (h.num ? '---:' : '---')).join(' | ')} |`, ...x.rows.map((r) => row(r.cells)), '', ...(x.more ? [moreWords(x.more, t), ''] : [])])
+  return unfit ? [`**${unfit}**`, '', ...tables] : tables
 }
 
 /** The faces and sizes measured, as a CSV: one line each, mm (an angle: degrees). */

@@ -31,11 +31,15 @@ import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from '../mesh/viewmouse.js'
 import { MeshTriangles } from '../mesh/meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
+import { countWords } from './countline.js'
 import { resized } from './resized.js'
+import { folded } from './selectrow.js'
 import { initStop } from './stopwork.js'
 import { addPlace } from '../mesh/stroke.js'
 import { meshColours, movedWords, pointColours, readMoved } from './movedlook.js'
 import { wipeOver } from './wipe.js'
+import { popMenu } from '../popmenu.js'
+import { comparedOther, comparedWith, comparing, initKept, showKept } from './keptlists.js'
 import { FIT_WORDS, copyNote, fitBeside, fitChanged, fitDid, fitFields, fitForget, fitFrom, fitRead, fitShown } from './fitform.js'
 import { initMends, mendPressed, mendsFit, restOf, showMends } from './mendlist.js'
 import { dropMeasures, initMeasure, measureAt, measured, measuresFit, measuring, unpickMeasure } from './measuretool.js'
@@ -448,16 +452,17 @@ function workAttrs() {
 }
 
 function status() {
-  const s = []
-  if (sample) s.push(sampleBox ? t('{n} of the {total} points here', { n: fmt(sample.count), total: fmt(sample.total) }) : sample.count < sample.total ? t('{n} of {total} points shown', { n: fmt(sample.count), total: fmt(sample.total) }) : tn(sample.total, '{n} point', '{n} points', { n: fmt(sample.total) }))
-  // The box of the points, or of the selection, beside the count (CLEANUP.md K73).
-  if (sample && !sampleBox && !sel && view?.current?.bounds?.size && sample.total) s.push(sizeText(view.current.bounds.size))
+  const onMesh = target === 'mesh'
+  const counted = countWords({ mesh: onMesh && triangles && !split ? triangles.count : null, sample, place: Boolean(sampleBox) })
+  const s = counted ? [counted] : []
+  // The box of the points or the mesh, or of the selection, beside the count (CLEANUP.md K73).
+  const box = onMesh && !split ? view?.mesh?.current?.box?.size : !sampleBox && sample?.total ? view?.current?.bounds?.size : null
+  if (box && !sel) s.push(sizeText(box))
   if (split) s.push(t('Pairs picked: {a} and {b}', { a: pairs.a.length, b: pairs.b.length }))
   $('#cl-status').textContent = s.join(' · ')
   if (job && sample) readSize(sample.total ? view?.current?.bounds?.size : null)
   // How much is selected, over the strip (W8).
   $('#cl-picked').hidden = !sel || split
-  const onMesh = target === 'mesh'
   write($('#cl-picked-n'), sel ? [onMesh ? tn(selCount, '{n} triangle selected', '{n} triangles selected', { n: fmt(selCount) }) : tn(selCount, '{n} point selected', '{n} points selected', { n: fmt(selCount) }), ...(selSize && selCount ? [sizeText(selSize.size)] : [])].join(' · ') : '')
   strip()
   // The selection still being worked out: said beside the count that is on the screen, which is the one before it (none yet: alone).
@@ -520,8 +525,8 @@ const joined = (op, a, b) => (a.kind === 'many' && (a.op ?? 'or') === op && !a.i
 /** The selection made so far, joined with a new one, drawn on what is shown now: added to it, or taken away from it. */
 function compose(next, how) {
   if (how === 'replace') return next
-  if (how === 'remove') return sel ? joined('and', sel, others(next)) : null
-  return sel ? joined('or', sel, next) : next
+  if (how === 'remove') return sel ? folded(joined('and', sel, others(next))) : null
+  return sel ? folded(joined('or', sel, next)) : next
 }
 
 async function choose(next, how, shown = shownNow()) {
@@ -1149,7 +1154,7 @@ function setTarget(what, { show = true } = {}) {
     $('#cl-show').value = what
     showWhat()
   }
-  strip()
+  status()
 }
 
 // ---------------------------------------------------------------- the cutting plane
@@ -2178,8 +2183,7 @@ function showSteps() {
   const tidied = view.steps.some((s) => s.enabled)
   $('#cl-to-mesh').hidden = !tidied
   leads()
-  $('#cl-lists').innerHTML = view.saved.map((s) => `<option>${esc(s.name)}</option>`).join('')
-  $('#cl-use-list').disabled = !view.saved.length
+  showKept(view.saved)
   const out = job.outputs?.find?.((f) => /_clean\.ply$/i.test(f))
   $('#cl-save').hidden = !out
   if (out) $('#cl-save').href = `/api/jobs/${job.id}/out/${encodeURIComponent(out)}`
@@ -2752,6 +2756,7 @@ function readMeshFields(op) {
 const MOP_WORDS = {
   delete: () => t('Delete the selection'),
   keep: () => t('Keep only the selection'),
+  onto: () => t('Make a face flat or round'),
   fillHoles: () => t('Fill holes'),
   leave: () => t('Leave a hole open'),
   bridge: () => t('Bridge a hole'),
@@ -2788,6 +2793,11 @@ function meshDidWords(s, d) {
     return dv.max > 0.1 ? `${w} · ${tu('past ±0.1 mm')}` : w
   }
   if (s.op === 'leave') return ''
+  // Laid on the shape that fits it (CLEANUP.md K92): which, and how far that moved it; past half of ±0.1 mm, said so.
+  if (s.op === 'onto' && d.did) {
+    const { radius, max, median, past } = d.did
+    return [radius ? tu('round, Ø{d} mm', { d: lenAsIs(+(2 * radius).toFixed(2)) }) : t('flat'), tu('moved at most {max} mm, most of it {median} mm', { max: lenAsIs(max), median: lenAsIs(median) }), past ? tu('past half of ±0.1 mm') : null].filter(Boolean).join(' · ')
+  }
   if (fitDid(s, d) !== null) return fitDid(s, d)
   if (d.did?.missing) return tn(d.did.missing, '{n} hole not found any more', '{n} holes not found any more')
   if (s.op === 'fillHoles' && d.did?.keptOpen?.length) return `${tn(d.did.filled ?? 0, '{n} filled', '{n} filled', { n: fmt(d.did.filled ?? 0) })} · ${tn(d.did.keptOpen.length, '{n} bore end left open', '{n} bore ends left open')}`
@@ -2822,6 +2832,9 @@ function showMeshPanel() {
   $('#cl-mesh-most').value = m.triangles ?? ''
   $('#cl-mesh-spikes').checked = m.spikes === true
   $('#cl-mesh-even').checked = m.even === true
+  // The mesh as scanned keeps its own triangles: nothing is brought to it.
+  $('#cl-mesh-other').disabled = m.method === 'scan'
+  $('#cl-mesh-other').value = m.otherSide ? (m.otherSide.find ? 'find' : 'plane') : ''
   $('#cl-mesh-holes-at').hidden = m.method !== 'half'
   for (const b of document.querySelectorAll('[data-mformat]')) b.checked = m.formats.includes(b.dataset.mformat)
   for (const b of document.querySelectorAll('[data-cformat]')) b.checked = m.cloudFormats.includes(b.dataset.cformat)
@@ -2836,7 +2849,7 @@ function showMeshPanel() {
   $('#cl-mesh-note').hidden = !c && !m.stale
   const about = !c
     ? ''
-    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
+    : `${tn(c.triangles ?? 0, '{n} triangle', '{n} triangles', { n: fmt(c.triangles ?? 0) })}${c.edge ? ` ${tu('about {mm} mm', { mm: lenAsIs(Number(c.edge).toPrecision(2)) })}` : ''} · ${c.closed ? t('closed') : tn(c.holes.count, 'open: {n} rim', 'open: {n} rims')}${c.area ? ` · ${tu('area {mm2} mm²', { mm2: areaNum(c.area, 0) })}` : ''}${c.closed && c.volume ? ` · ${tu('volume {mm3} mm³', { mm3: volumeNum(c.volume, 0) })}` : ''}${c.box ? ` · ${sizeText(c.box.size)}` : ''}${c.half ? ` · ${tnu(c.half.filled ?? 0, 'half-closed: {n} hole round under {mm} mm shut', 'half-closed: {n} holes round under {mm} mm shut', { n: fmt(c.half.filled ?? 0), mm: lenAsIs(c.half.perimeter) })}` : ''}${c.spikes?.moved ? ` · ${tn(c.spikes.moved, '{n} spike taken off', '{n} spikes taken off', { n: fmt(c.spikes.moved) })}` : ''}${c.even ? ` · ${tu('even triangles about {mm} mm, at most {max} mm off', { mm: lenAsIs(c.even.size), max: lenAsIs(c.even.deviation?.max ?? '?') })}` : ''}${c.shaped?.said === 'coarser already' ? ` · ${t('coarser than the size asked already: Fine quality makes it finer')}` : ''}${c.shaped?.deviation?.max > 0.1 ? ` · ${tu('reduced past ±0.1 mm, as asked')}` : ''}${c.madeUp?.share >= 0.001 ? ` · ${t('{pct} % made up rather than scanned, in amber', { pct: (100 * c.madeUp.share).toFixed(1) })}` : ''}${c.otherSide ? ` · ${c.otherSide.points ? `${tu('the sides not scanned from the other side, {n} points', { n: fmt(c.otherSide.points) })}${c.otherSide.ends ? `, ${t('its middle told only by where the faces end, to a few tenths of a millimetre')}` : ''}` : c.otherSide.error ? t('no mirror plane found: the sides as the scan has them') : t('nothing to bring from the other side')}` : ''}${c.texture ? ` · ${c.texture.from === 'frames' ? t('textured from {n} colour pictures: {seen} triangles coloured, {unseen} seen in none', { n: fmt(c.texture.frames), seen: fmt(c.texture.seen), unseen: fmt(c.texture.unseen) }) : t('textured: {kept} triangles as scanned, {baked} laid on again', { kept: fmt(c.texture.kept), baked: fmt(c.texture.baked) })}` : ''}${m.stale ? ` · ${t('the points changed since: make it again to follow them')}` : ''}`
   write($('#cl-mesh-note'), about)
   $('#cl-mesh-files').innerHTML = (c?.files ?? []).map((f) => `<li><a href="/api/jobs/${job.id}/out/${encodeURIComponent(f)}?download" download>${esc(f)}</a>${copyNote(m, f) ? ` <span class="dim small">${esc(copyNote(m, f))}</span>` : ''}</li>`).join('')
   write($('#cl-files-fit'), fitChanged(m))
@@ -3047,7 +3060,7 @@ async function loadMesh() {
   $('#cl-show').value = view.mesh.stale ? 'points' : 'mesh'
   showWhat()
   targetShown()
-  strip()
+  status()
 }
 
 /** The strip turned to what is shown: the mesh alone, or the points alone; with both it stays. */
@@ -3062,14 +3075,19 @@ function targetShown() {
 let beforeLayer = null
 async function compare() {
   let how = $('#cl-compare').value
+  // Another than the view has: in Simple it is always the scan as read.
+  if (beforeLayer && comparedOther()) {
+    dropBefore()
+    $('#cl-compare').value = how
+  }
   // The side by side view has no line; what is selected is selected on the result, all of it seen.
   wipe ??= wipeOver(main.el)
-  wipe.shown(how === 'line', { middle: !wipe.on })
+  wipe.shown(how === 'line', { middle: !wipe.on, before: comparedWith() })
   if (how === 'line' && tool !== 'orbit') setTool('orbit')
   if (how !== 'after' && !beforeLayer) {
     const gone = leaving()
     try {
-      const res = await fetch(`/api/jobs/${job.id}/clean/points?before&max_points=${SAMPLE}`)
+      const res = await fetch(`/api/jobs/${job.id}/clean/points?before${comparing()}&max_points=${SAMPLE}`)
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText)
       const got = unpack(await res.arrayBuffer())
       if (gone()) return
@@ -3170,9 +3188,13 @@ function makeMesh() {
   const triangles = num('#cl-mesh-most')
   const spikes = $('#cl-mesh-spikes').checked
   const even = $('#cl-mesh-even').checked
+  // CLEANUP.md K91: across the cutting plane as it stands, or the one picked before where it is put away.
+  const other = $('#cl-mesh-other').value
+  const otherSide = other === 'find' ? { find: true } : other !== 'plane' ? null : plane ? planeNow() : v.otherSide?.normal ? v.otherSide : undefined
+  if (otherSide === undefined) return fail(new Error(t('Put the cutting plane across the part’s middle first.')))
   // As it is asked for already: made again, of the points as they are now where they changed since.
-  if (v.current && v.method === method && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size && (v.holes ?? null) === holes && (v.triangles ?? null) === triangles && (v.spikes === true) === spikes && (v.even === true) === even) return changed(post('remesh'))
-  return meshPost({ wanted: true, method, quality: $('#cl-mesh-quality').value, detail, size, holes, triangles, spikes, even, defaults: true, preset: $('#cl-preset').value })
+  if (v.current && v.method === method && v.quality === $('#cl-mesh-quality').value && (v.detail ?? 'high') === detail && (v.size ?? null) === size && (v.holes ?? null) === holes && (v.triangles ?? null) === triangles && (v.spikes === true) === spikes && (v.even === true) === even && JSON.stringify(v.otherSide ?? null) === JSON.stringify(otherSide)) return changed(post('remesh'))
+  return meshPost({ wanted: true, method, quality: $('#cl-mesh-quality').value, detail, size, holes, triangles, spikes, even, otherSide, defaults: true, preset: $('#cl-preset').value })
 }
 
 function stopMeshEditing() {
@@ -3203,6 +3225,7 @@ function initMesh() {
   $('#cl-mesh-method').onchange = (e) => {
     e.target.dataset.chosen = '1'
     $('#cl-mesh-holes-at').hidden = e.target.value !== 'half'
+    $('#cl-mesh-other').disabled = e.target.value === 'scan'
   }
   // Send to Scan to CAD (CLEANUP.md K79): a new part made from the mesh, for what Scan to CAD last had chosen
   // (checking against a CAD part needs that part, so editing in CAD then), its STEP made there; the app turned to
@@ -3409,6 +3432,13 @@ function init() {
     if (target !== 'mesh') addStep('delete', { selection: selNow() })
     else if (selCount) addMeshStep('delete', { selection: selNow(), fill: $('#cl-fill').checked })
   }
+  $('#cl-onto').onclick = async (e) => {
+    const b = e.currentTarget
+    if (!(await selected())) return
+    const selection = selNow()
+    const lay = (shape) => () => addMeshStep('onto', { selection, shape })
+    popMenu(b, [{ label: t('Flat'), icon: 'refPlane', run: lay('plane') }, { label: t('Round, a cylinder'), icon: 'refCylinder', run: lay('cylinder') }], { label: t('Flat or round') })
+  }
   // What is not shown is neither selected nor let go: kept with the selection.
   $('#cl-keep').onclick = async () => {
     if (!(await selected())) return
@@ -3421,7 +3451,7 @@ function init() {
   $('#cl-invert').onclick = () => {
     if (!sel) return
     const whole = sel.kind === 'many' && sel.invert && !sel.shown && sel.parts.length === 1
-    sel = whole ? sel.parts[0] : others(sel)
+    sel = whole ? sel.parts[0] : folded(others(sel))
     preview()
   }
   $('#cl-clear').onclick = clearSelection
@@ -3554,7 +3584,7 @@ function init() {
     choose({ kind: 'piece', point: at }, howOf(e))
   }
   // By two spacings of the points, or by a ring of triangles.
-  const resize = (kind) => sel && ((sel = resized(sel, kind, target === 'mesh' ? { rings: 1 } : { by: growBy() })), preview())
+  const resize = (kind) => sel && ((sel = folded(resized(sel, kind, target === 'mesh' ? { rings: 1 } : { by: growBy() }))), preview())
   $('#cl-grow').onclick = () => resize('grow')
   $('#cl-shrink').onclick = () => resize('shrink')
   $('#cl-pane-a').onchange = () => {
@@ -3571,7 +3601,17 @@ function init() {
   $('#cl-strip-undo').onclick = () => $('#cl-undo').click()
   $('#cl-strip-redo').onclick = () => $('#cl-redo').click()
   $('#cl-keep-list').onclick = () => changed(post('lists', { name: $('#cl-list-name').value }))
-  $('#cl-use-list').onclick = () => $('#cl-lists').value && changed(post(`lists/${encodeURIComponent($('#cl-lists').value)}`))
+  initKept({
+    post,
+    remove: (part) => api(`/api/jobs/${job.id}/clean/${part}`, { method: 'DELETE' }),
+    changed,
+    compared: () => {
+      const how = $('#cl-compare').value
+      dropBefore()
+      $('#cl-compare').value = how
+      compare()
+    },
+  })
   $('#cl-whole').onclick = () => {
     fit(main, view.current.bounds)
     if (sampleBox) loadPoints(null).catch(fail)

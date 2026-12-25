@@ -34,7 +34,7 @@ import { MAX_OWN_PRESETS, keptPresets, meshFor, presetFromState, presetNamed, re
 /** The mesh's settings and steps, as a run makes the mesh from them: a change to these makes it again. */
 /** What a part sent to Scan to CAD may be for (modelIt): checking needs its CAD part, so it is not offered. */
 const MODEL_PURPOSES = ['cad', 'print', 'sheet']
-const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.formats, m.cloudFormats, m.wanted, stepsAsAsked(m)])
+const meshAsAsked = (m) => JSON.stringify([m.method, m.quality, m.detail, m.size, m.holes, m.triangles, m.spikes, m.even === true, m.otherSide ?? null, m.formats, m.cloudFormats, m.wanted, stepsAsAsked(m)])
 
 /**
  * The mesh's steps that make it what it is: an opening left open on purpose (CLEANUP.md K83) is one of them where the
@@ -936,9 +936,11 @@ export class CleanJobs {
   }
 
   /** The first max points of the result (an even sample), or, with box, the first max inside it. */
-  points(id, { max = 500000, box = null, before = false, signal } = {}) {
+  points(id, { max = 500000, box = null, before = false, list = null, signal } = {}) {
     this.#job(id, { idle: false })
     const m = Math.max(1000, Math.min(5_000_000, Math.floor(Number(max) || 500000)))
+    // What a kept list leaves of the scans, beside what the steps do now (CLEANUP.md K94).
+    if (list) return this.#work(id, 'keptList', { jobDir: this.#dir(id), state: useList(readState(this.#dir(id)), list), max: m }, { signal })
     // The scans as read, before the steps (CLEANUP.md K23).
     if (before) return this.#work(id, 'before', { jobDir: this.#dir(id), scans: readState(this.#dir(id)).scans.filter((s) => !s.made), max: m }, { signal })
     return box ? this.#work(id, 'box', { jobDir: this.#dir(id), box, max: m }, { signal }) : this.#work(id, 'sample', { jobDir: this.#dir(id), max: m }, { signal })

@@ -9,7 +9,7 @@ import { refitSaid } from '../public/studio/refitsaid.js'
 import { caliperSaid, dimensionSaid, referencesSaid, roundsSaid } from '../public/studio/answersaid.js'
 import { folded, forPerson, shortHelp } from '../public/studio/plaintext.js'
 import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
-import { argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
+import { allOrNone, argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
 
 const obj = (properties, required = [], more = {}) => ({ type: 'object', properties, required, additionalProperties: false, ...more })
 const num = (description, more = {}) => ({ type: 'number', description, ...more })
@@ -254,6 +254,20 @@ test('a pick as the engine takes it', () => {
   assert.deepEqual(pickedValue(f, top), { kind: 'oriented', point: [0, 0, 5], normal: [0, 0, 1] })
   assert.deepEqual(pickedValue(f, { ...top, body: 2, value: 8 }), { kind: 'bodyFace', body: 2, face: 8 })
   assert.deepEqual(trip([f], { plane: 'XY' }), { plane: 'XY' })
+})
+
+test('a surface’s open edge is found on the surface, not on the solid beside it', async () => {
+  const asked = []
+  const call = async (tool, args) => {
+    asked.push(tool)
+    if (tool === 'reverse_body_probe') return { ok: true, json: { points: [{ distance: 0, body: { id: 2 }, face: { index: 4 } }] } }
+    return { ok: true, json: { bodies: [{ id: 5, edgeList: [{ index: 7, faces: [1, 0], fingerprint: { kind: 'line' } }, { index: 3, faces: [0], fingerprint: { kind: 'line', origin: 5 } }] }] } }
+  }
+  const rim = { near: [60, 15, 20], faces: null, open: 5 }
+  assert.deepEqual(await pickResolver(call)('edge', rim), { ...rim, body: 5, value: 3 })
+  assert.deepEqual((await pickResolver(call, { fingerprint: true })('edge', rim)).value, { kind: 'line', origin: 5 })
+  assert.ok(!asked.includes('reverse_body_probe'), 'which knows solids alone')
+  assert.equal(await pickResolver(async () => ({ ok: true, json: { bodies: [{ id: 2, edgeList: [{ index: 7, faces: [1, 4] }] }] } }))('edge', rim), null)
 })
 
 test('a pick in short', () => {
@@ -593,4 +607,22 @@ test('a least above its greatest is put right, a box number by number, and a too
   assert.deepEqual(valueOf(fields, raw), { within: { min: [1, 0, -2], max: [5, 4, 9] }, radius: { min: 2, max: 6 }, extent: { from: 5, to: 0 }, from: 1, to: 9 })
   assert.deepEqual(putRight(fields, raw), [])
   assert.deepEqual(putRight(fields, rawOf(fields, { radius: { min: 6 } })), [], 'one of them alone')
+})
+
+test('a box that makes several things leaves none where one fails, answers an error or throws', async () => {
+  const run = async (fails) => {
+    const part = { made: 0, changes: 0 }
+    const add = () => (part.made++, part.changes++)
+    const got = await allOrNone(async () => (add(), fails()), { seq: () => part.changes, back: () => ((part.made = 0), (part.changes += 1)) })
+    return [part.made, got.why]
+  }
+  assert.deepEqual(await run(() => ({ ok: true, json: {} })), [1, null])
+  assert.deepEqual(await run(() => ({ ok: false, error: 'no' })), [0, 'no'])
+  assert.deepEqual(await run(() => ({ ok: true, json: { result: { status: 'failed', message: 'does not build' } } })), [0, 'does not build'])
+  assert.deepEqual(await run(() => Promise.reject(new Error('thrown'))), [0, 'thrown'])
+  // Nothing made: nothing to take back. A session that ended says so itself.
+  let backs = 0
+  await allOrNone(async () => ({ ok: false, error: 'no' }), { seq: () => 1, back: () => backs++ })
+  assert.equal(backs, 0)
+  await assert.rejects(allOrNone(async () => { throw Object.assign(new Error('over'), { code: 'ended' }) }, { seq: () => 1, back: () => backs++ }), /over/)
 })

@@ -4,13 +4,15 @@
 //   GET    /api/plans                     the plans, each with its folder run and its last runs' tally
 //   POST   /api/plans                     { job, name, onFail }: one made of what is measured on a finished check
 //   GET    /api/plans/<id>                one, with its history
-//   POST   /api/plans/<id>                { name, onFail, asideTo, tolerance, fromJob }: changed; fromJob: it takes the
+//   POST   /api/plans/<id>                { name, onFail, asideTo, scanName, tolerance, fromJob }: changed; fromJob: it takes the
 //                                         list as it is on that job now
 //   DELETE /api/plans/<id>
 //   GET    /api/plans/<id>/history.csv
 //   PUT    /api/plans/<id>/part?name=     the CAD part changed for the file sent; ?leave: what is not on it left out
 //   POST   /api/plans/<id>/run            { folder, count, hours, fromNow }; { stop: true }
 //   POST   /api/plans/<id>/release        go on after a part that did not pass
+//   POST   /api/plans/<id>/study          { on }: a repeatability study begun, or ended (repeatability.js, Y93)
+//   GET    /api/plans/<id>/study.csv
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -18,9 +20,10 @@ import path from 'node:path'
 import { countOf } from './measureset.js'
 import { chartsOf, lotCsv } from './plancharts.js'
 import { historyCsv, planRef } from './plans.js'
+import { studyCsv, studyFrom } from './repeatability.js'
 import { shownStep } from './stepfaces.js'
 
-const PATH = /^\/api\/plans(?:\/([\w-]+))?(?:\/(history\.csv|lot\.csv|part|run|release))?$/
+const PATH = /^\/api\/plans(?:\/([\w-]+))?(?:\/(history\.csv|lot\.csv|study\.csv|part|run|release|study))?$/
 const refuse = (why, status = 400) => Object.assign(new Error(why), { status })
 
 /** A plan as the window lists it. */
@@ -30,7 +33,7 @@ export function planSummary(p, { runs, plans, history = plans.history(p.id) }) {
   const seen = new Set()
   const partOf = (l) => (l.serial ? `no ${l.serial.toLowerCase()}` : l.job)
   for (const l of history) if (!seen.has(partOf(l)) && seen.add(partOf(l))) tally[l.error ? 'error' : l.pass === true ? 'pass' : l.pass === false ? 'fail' : 'untold']++
-  return { id: p.id, name: p.name, rev: p.rev, changed: p.changed, part: p.part, alignment: p.alignment, tolerance: p.tolerance, fields: p.fields ?? {}, onFail: p.onFail, asideTo: p.asideTo, aside: plans.asideFolder(p), held: p.held, count: countOf(p.measure), items: Object.fromEntries(['points', 'faces', 'sizes'].map((k) => [k, p.measure[k].length])), run: runs.of(p.id), runs: history.length, tally, last: history[0] ? { at: history[0].at, scan: history[0].scan, job: history[0].job } : null }
+  return { id: p.id, name: p.name, rev: p.rev, changed: p.changed, part: p.part, alignment: p.alignment, tolerance: p.tolerance, fields: p.fields ?? {}, onFail: p.onFail, asideTo: p.asideTo, aside: plans.asideFolder(p), scanName: p.scanName ?? '', held: p.held, count: countOf(p.measure), items: Object.fromEntries(['points', 'faces', 'sizes'].map((k) => [k, p.measure[k].length])), run: runs.of(p.id), runs: history.length, tally, last: history[0] ? { at: history[0].at, scan: history[0].scan, job: history[0].job } : null }
 }
 
 export async function planRoutes({ req, res, p, m, url, send, readJson, receiveUpload, plans, runs, jobs, maxUpload }) {
@@ -65,7 +68,7 @@ export async function planRoutes({ req, res, p, m, url, send, readJson, receiveU
     if (!plan) throw refuse('No such measuring plan.', 404)
     if (!what && m === 'GET') {
       const history = plans.history(id)
-      return send(res, 200, { ...planSummary(plan, { runs, plans, history }), measure: plan.measure, history, charts: chartsOf(plan, plans.history(id, Infinity)) }), true
+      return send(res, 200, { ...planSummary(plan, { runs, plans, history }), measure: plan.measure, history, charts: chartsOf(plan, plans.history(id, Infinity)), study: studyFrom(plan, plans.history(id, Infinity)) }), true
     }
     if (!what && m === 'POST') {
       const { fromJob, ...patch } = await readJson(req)
@@ -85,11 +88,11 @@ export async function planRoutes({ req, res, p, m, url, send, readJson, receiveU
       plans.remove(id)
       return send(res, 200, { ok: true }), true
     }
-    if (['history.csv', 'lot.csv'].includes(what) && m === 'GET') {
-      const lot = what === 'lot.csv'
-      const lines = plans.history(id, Infinity)
-      const body = Buffer.from(`\uFEFF${lot ? lotCsv(plan, lines) : historyCsv(lines)}`)
-      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="plan-${what}"; filename*=UTF-8''${encodeURIComponent(`${plan.name} ${lot ? 'lot' : 'history'}.csv`)}`, 'Cache-Control': 'no-store' })
+    const csv = { 'history.csv': ['history', (_, lines) => historyCsv(lines)], 'lot.csv': ['lot', lotCsv], 'study.csv': ['repeatability', studyCsv] }[what]
+    if (csv && m === 'GET') {
+      const [name, of] = csv
+      const body = Buffer.from(`\uFEFF${of(plan, plans.history(id, Infinity))}`)
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="plan-${what}"; filename*=UTF-8''${encodeURIComponent(`${plan.name} ${name}.csv`)}`, 'Cache-Control': 'no-store' })
       res.end(body)
       return true
     }
@@ -113,6 +116,7 @@ export async function planRoutes({ req, res, p, m, url, send, readJson, receiveU
       else runs.start(id, { folder: b.folder, count: b.count ?? null, hours: b.hours ?? null, fromNow: b.fromNow === true })
       return send(res, 200, say(plans.get(id))), true
     }
+    if (what === 'study' && m === 'POST') return send(res, 200, say(plans.study(id, (await readJson(req)).on === true))), true
     if (what === 'release' && m === 'POST') return send(res, 200, say(plans.release(id))), true
     return false
   } catch (err) {

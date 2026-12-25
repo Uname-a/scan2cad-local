@@ -17,9 +17,11 @@ export { followed, openingCut, playOp, scanCut, sheetOf, vanished } from '../pub
 
 /** A step's parts, and what each may hold. */
 const OP_KEYS = new Set(['set', 'add', 'remove', 'trim'])
-const ADD_KEYS = new Set(['entities', 'shapes', 'constraints', 'rounds', 'infer'])
+const ADD_KEYS = new Set(['entities', 'shapes', 'constraints', 'patterns', 'rounds', 'fit', 'infer'])
 const PIECES = new Set(['line', 'arc', 'circle', 'point', 'spline'])
-const SHAPES = new Set(['rectangle', 'slot', 'polygon', 'polyline'])
+/** What of the scan's cut a step fits a piece to: a stretch a stroke was drawn along (public/sketchtools.js stretchStep). */
+const FIT_KEYS = new Set(['chains', 'within', 'share', 'joinCorners', 'detail', 'arcs', 'spline', 'level'])
+const SHAPES = new Set(['rectangle', 'slot', 'polygon', 'polyline', 'ellipse', 'circle'])
 export const RELATIONS = ['coincident', 'horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'concentric', 'equal', 'pointOn', 'collinear', 'symmetric', 'length', 'distance', 'radius', 'diameter', 'angle']
 export const MAX_OPS = 300
 const MAX_CHARS = 200000
@@ -59,9 +61,10 @@ export function checkOps(ops) {
       const a = op.add
       if (!plain(a)) bad('add lists what is new')
       for (const k of Object.keys(a)) if (!ADD_KEYS.has(k)) bad(`“${k}” cannot be added`)
-      for (const k of ['entities', 'shapes', 'constraints', 'rounds']) if (a[k] !== undefined && (!Array.isArray(a[k]) || !a[k].every(plain))) bad(`${k} is a list`)
+      for (const k of ['entities', 'shapes', 'constraints', 'patterns', 'rounds']) if (a[k] !== undefined && (!Array.isArray(a[k]) || !a[k].every(plain))) bad(`${k} is a list`)
       if (a.entities?.some((e) => !PIECES.has(e.kind) || 'source' in e || 'projected' in e)) bad('a line, an arc, a circle, a point or a curve')
-      if (a.shapes?.some((s) => !SHAPES.has(s.kind))) bad('a rectangle, a slot or a polygon')
+      if (a.shapes?.some((s) => !SHAPES.has(s.kind))) bad('a rectangle, a slot, a polygon or an ellipse')
+      if (a.fit !== undefined && !(plain(a.fit) && plain(a.fit.within) && Object.keys(a.fit).every((k) => FIT_KEYS.has(k)))) bad('fit names a stretch of the scan’s cut')
       if (a.constraints?.some((c) => !RELATIONS.includes(c.kind))) bad('a relation or a dimension')
     }
   })
@@ -78,7 +81,7 @@ export function opsWords(ops) {
   let trimmed = 0
   for (const op of ops) {
     for (const id of Object.keys(op.set ?? {})) moved.add(id)
-    drawn += (op.add?.entities?.length ?? 0) + (op.add?.shapes?.length ?? 0) + (op.add?.rounds?.length ?? 0)
+    drawn += (op.add?.entities?.length ?? 0) + (op.add?.shapes?.length ?? 0) + (op.add?.rounds?.length ?? 0) + (op.add?.patterns?.length ?? 0) + (op.add?.fit ? 1 : 0)
     gone += op.remove?.pieces?.length ?? 0
     // A dimension given another value is taken out and put back: one change.
     const back = new Set((op.add?.constraints ?? []).map((c) => c.id).filter((id) => id !== undefined))

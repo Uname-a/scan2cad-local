@@ -29,7 +29,7 @@ import { LETTERS, datumRules, laidBy, moveSize, moved, setBy, turned } from './d
 import { readDeviationPly } from './deviation.js'
 import { across, along, angleBetween, axisAt, fitElement, independentOf, limitVerdict, meetsAt, moveRow, planeAt, planeHit, readSize, scatterOf, sizeOf, spread, unit, weigh } from './featurefit.js'
 import { lengthOf, middleOff, slotsIn } from './slots.js'
-import { PASS_PCT, scannerCheck } from './inspect.js'
+import { PASS_PCT, errorWith, scannerCheck } from './inspect.js'
 import { SEARCH_MM, nearestOn, triangleTree } from './livemeasure.js'
 import { FEWEST, RADIUS, WIDEST, readPoint } from './points.js'
 import { readCloudPly } from './scancheck.js'
@@ -857,7 +857,7 @@ function cutFitOf(ctx, g) {
 }
 
 /** What the readings are made on: the scan where the best fit has it, which face each of its points is on, the fits made so far. */
-function contextOf(dir, part, calibration = null) {
+function contextOf(dir, part, calibration = null, twenty = null) {
   const scan = readScan(dir)
   const { mid, size, corners } = middleOf(scan)
   let under = null
@@ -866,7 +866,7 @@ function contextOf(dir, part, calibration = null) {
     scan,
     mid,
     corners,
-    check: scannerCheck(calibration, size),
+    check: errorWith(scannerCheck(calibration, size), twenty, size),
     normalAt: (p) => nominalAt(part, p)?.normal ?? [0, 0, 1],
     fits: new Map(),
     laid: null,
@@ -944,13 +944,14 @@ const tally = (list) => ({ in: 0, out: 0, untold: 0, none: 0, ...Object.fromEntr
 /**
  * All that is asked of a finished check, read (in the worker, scanwork.js measuredApart): dir, the job's folder; items
  * { points, faces, sizes } (measureset.js); T, the part's tolerance, for what has none of its own; calibration, the
- * run's (result.calibration), for the scanner's error; features: every feature of the CAD part read too (readFeatures).
+ * run's (result.calibration), for the scanner's error; twenty, the run's (result.twenty: parttemp.js), for the ± of a part
+ * brought back to 20 °C, by each value's own length; features: every feature of the CAD part read too (readFeatures).
  * Returns { points, faces, sizes }, each { list, in, out, untold, none } or null, each of the list its item with what was
  * read and its verdict.
  */
-export function measureItems({ dir, items, T, calibration = null, features = false }) {
+export function measureItems({ dir, items, T, calibration = null, twenty = null, features = false }) {
   const part = readFaces(path.join(dir, 'faces.bin'))
-  let ctx = contextOf(dir, part, calibration)
+  let ctx = contextOf(dir, part, calibration, twenty)
   let datums = null
   if (items.datums) {
     const set = setOn(dir, ctx, items.datums)

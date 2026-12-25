@@ -56,6 +56,7 @@ const FEATURES = {
   moveBody: [mark('move body'), 'moveBody'],
   import: [mark('import'), 'importStep'],
   surface: [mark('surface'), 'surface'],
+  extend: [mark('extend'), 'extend'],
   network: [mark('freeform'), 'freeform'],
   trim: [mark('trim'), 'trim'],
 }

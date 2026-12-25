@@ -5,11 +5,14 @@
 // scan held every request for seconds. Results come back as typed arrays
 // handed over, not copied.
 
+import fs from 'node:fs'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { beforePoints, importScans, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writeResultPly } from './clean.js'
+import { pickMesh } from '../../public/mesh/meshpick.js'
+import { stlPositions } from './triangles.js'
+import { beforePoints, importScans, playedPoints, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writePly, writeResultPly } from './clean.js'
 import { markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
-import { MARKER_FORMATS, writeCloudAs, writeMarkersAs } from './files.js'
+import { MARKER_FORMATS, writeCloudAs, writeMarkersAs, writeMeshAs } from './files.js'
 import { cleanedMarkers } from './markersout.js'
 import { analyseDots, analysePieces, analysePlanes, checkCloud } from './analyse.js'
 import { alignAuto, alignFine, alignMarkers, alignPairs, alignPicked, alignShape, scanGaps } from './align.js'
@@ -22,6 +25,8 @@ import { despikeStl } from './spikes.js'
 import { remeshStl } from './remesh.js'
 import { evenFlatStl } from './capflat.js'
 import { dropFoldsStl } from './folds.js'
+import { ontoShapeStl } from './ontoshape.js'
+import { withOtherSide } from './otherside.js'
 import { bodyStep } from './bodystep.js'
 import { verticesWithin } from './smoothplaces.js'
 import { textureOfJob } from './texture.js'
@@ -34,6 +39,8 @@ import { sliceOf } from './slice.js'
 import { writeSelected, writeSplit } from './splitoff.js'
 import { placeAndRead } from './addedread.js'
 import { scanAgainFrom } from '../scanagain.js'
+import { seenFrom } from '../capture/seen.js'
+import { planMarkers } from '../capture/planmarkers.js'
 import { cardWords, openCard } from './card.js'
 import { cardHostNow } from './cardhost.js'
 import { makePicture } from '../listpicture.js'
@@ -46,6 +53,11 @@ const TASKS = {
     const r = beforePoints(jobDir, scans, max)
     return { result: r, transfer: buffersOf(r) }
   },
+  // What a kept list of steps leaves of the scans (CLEANUP.md K94).
+  keptList: ({ jobDir, state, max }) => {
+    const r = playedPoints(jobDir, state, max)
+    return { result: r, transfer: buffersOf(r) }
+  },
   snap: ({ jobDir, point }) => ({ result: snapAt(readCloud(resultFile(jobDir)), point, { listed: markersPlaced(jobDir, readState(jobDir).scans).map((m) => m.centre) }) }),
   kept: ({ jobDir }) => ({ result: keptTriangles(jobDir) }),
   despike: ({ from, to }) => ({ result: despikeStl(from, to) }),
@@ -53,6 +65,10 @@ const TASKS = {
   evenFlat: ({ from, to, plane }) => ({ result: evenFlatStl(from, to, plane) }),
   // A hollow without the pairs of triangles that lie on each other (CLEANUP.md K90).
   dropFolds: ({ from, to }) => ({ result: dropFoldsStl(from, to) }),
+  // The cleaned scan with its other side brought across a mirror plane where it has none (CLEANUP.md K91).
+  otherSide: ({ jobDir, planes, file }) => ({ result: withOtherSide(readCloud(resultFile(jobDir)), planes, file, writePly) }),
+  // Triangles laid onto the plane or the cylinder that fits them (CLEANUP.md K92).
+  onto: ({ from, to, selection, shape }) => ({ result: ontoShapeStl(from, to, selection, shape) }),
   // A body to cut away or join, as the engine takes one (CLEANUP.md K90).
   bodyStep: async ({ from, to, shift }) => ({ result: await bodyStep(from, to, shift) }),
   // The vertices a stroke of the Smooth brush covers (CLEANUP.md K18).
@@ -97,6 +113,10 @@ const TASKS = {
     writeCloudAs(file, readCloud(resultFile(jobDir)), format)
     return { result: true }
   },
+  // How many corners an STL has, those at one place joined (meshing.js, STUDIO.md W76).
+  corners: ({ stl }) => ({ result: pickMesh(stlPositions(fs.readFileSync(stl))).corners.count }),
+  // The mesh written in a format that has a place for its colours (files.js writeMeshAs, CLEANUP.md K48, K53, K63).
+  meshAs: ({ jobDir, stl, file, format, madeUp, reach, texture }) => ({ result: writeMeshAs(stl, file, format, { madeUp, colours: { cloud: readCloud(resultFile(jobDir), { only: ['positions', 'colors'] }), reach }, texture }) }),
   pieces: ({ jobDir, first, box }) => {
     const r = analysePieces(jobDir, { first, box })
     return { result: r, transfer: [r.first.buffer] }
@@ -117,6 +137,10 @@ const TASKS = {
   addScan: (args, log) => ({ result: placeAndRead(args, log) }),
   // Where a part and its scan part company for want of scan (CAPTURE.md Y91).
   scanAgain: (args) => ({ result: scanAgainFrom(args) }),
+  // What a scan a scanner's program just made still lacks, and the faces of its CAD part it saw (CAPTURE.md Y42, Y78).
+  scanSeen: (args) => ({ result: seenFrom(args) }),
+  // Where the markers go on a part to be scanned (CAPTURE.md Y95).
+  planMarkers: (args) => ({ result: planMarkers(args) }),
   alignShape: ({ jobDir, state, move, onto }) => ({ result: alignShape(jobDir, state, { move, onto }) }),
   aiPrepare: ({ jobDir, closeups }) => ({ result: prepareForAi(jobDir, { closeups }) }),
   aiRender: ({ jobDir, focus }) => ({ result: renderForAi(jobDir, focus) }),

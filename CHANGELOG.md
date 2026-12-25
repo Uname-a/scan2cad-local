@@ -18,6 +18,49 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
   shape or a key's socket, are listed under *Scan faces* as one hexagon with
   its size across flats, to make with a click.
+- **From scanner to inspection report, nothing clicked.** Choose a measuring
+  plan before *Scan with Revo Scan* and the scan is measured by it as it lands.
+  Or give the plan a name in *Measuring plans*: every new scan Revo Scan has
+  under that name is measured by itself, one after another. A plan that stops
+  at a part that does not pass keeps the next ones waiting (Engineer).
+- **Your first scan, step by step.** Eight steps from warming up to taking the
+  scan into the app, each shown on a recorded scan played back, so it can be
+  practised with no scanner. A scan of your own can be played back too.
+- **Your AI agent sees your scanner's scans.** Over MCP it can list what Revo
+  Scan has made (`scan2cad_scans`) and model, build or clean one of them,
+  nothing looked for on disk. It cannot start the scanner.
+- **Scan one part after another.** After *Scan with Revo Scan*, press *Keep
+  taking scans*: every scan made there is taken in by itself and waits its
+  turn, while you scan the next. Scans made before can be ticked and taken the
+  same way, *Each a part of its own* (Engineer).
+- **How far your measuring can be trusted, on your own part.** A measuring plan
+  can hold a repeatability study (gauge R&R): the same parts scanned several
+  times by several people. For each point and size it shows how much of the
+  tolerance the scatter alone takes, from repeat and from person. Over 30 % is
+  not fit for that dimension, and the reports after it say so (Engineer).
+- **What a scan still lacks, before you put the scanner down.** Each scan
+  Revo Scan makes is read as it lands: a side not seen, a surface that reads
+  noisy, holes not seen to their ends. Give the CAD part's STEP and the faces
+  no scan has seen yet are named and shown.
+- **Where the marker dots go, before you scan.** *Where do the markers go?*
+  takes the part's sizes or its STEP and says how many dots, how far apart, and
+  whether they go on the part, on a mat or on a frame round it, with a picture
+  to work from.
+- **A part measured warm is checked at 20 °C.** Type its temperature and its
+  material: the check against its CAD part brings the scan back to 20 °C, where
+  a drawing has its sizes, and the report says by how much. What that leaves
+  open counts in each size's ±: a size it could turn either way "cannot be
+  told", not pass or fail (Engineer).
+- **A mat's or a fixture's markers kept by name.** *Keep its markers…* under a
+  scan, take away a marker that came off and set the origin on the others.
+  Scans made on it later are placed on it by themselves, to clean or to model
+  (Engineer).
+- **A fault report to send** when the scanner, tracking or a scan fails: one
+  text file you read first. No scan in it, names and serial number only when
+  ticked, and the app sends nothing.
+- **Fuse a place of a scan finer than the rest.** Under a Revo Scan scan,
+  *Finer in a place*: click it on the scan, and *Fuse again* makes the points
+  dense there and leaves the rest as light as asked (Engineer).
 - **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.
@@ -74,6 +117,33 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **The note before the engine starts names all that an AI model reads:** the
   part's name, your description and your hints too. And the app no longer has
   spelling dictionaries fetched from Google (Windows and Linux).
+- **Cleaning: with the tools on the mesh, the line under the view counts its
+  triangles,** with the mesh's size, not the points.
+- **Cleaning: a change to the mesh no longer makes every step again.** The mesh
+  is kept as each of its last few states: a new step is made on the one before
+  it, and Undo and Redo bring one back without the engine. On a mesh of 2.4
+  million triangles a stroke of Smooth took 49 seconds in place
+  of 99, and Undo 10 in place of 104.
+- **Cleaning: a face of the mesh made flat or round** (Engineer). For putty, a
+  label or a dent: select the face, press **Flat or round**, and it is laid on
+  the plane or the cylinder that fits it. The step says how far that moved it,
+  and says so where it is more than half of ±0.1 mm.
+- **Cleaning: a side not scanned, from the part's other side** (Engineer). For a
+  part that is its own mirror image, "Sides not scanned" under Mesh brings the
+  other side across the middle, found by the app or laid by hand with the
+  cutting plane, only where there is no scan. What it brings is marked as made
+  up and counted in the report. A hole of one side alone stays open. Tried on
+  made-up parts; on a scan with thin walls it may bring nothing.
+- **Cleaning: the 3MF has its colours:** the points' own, amber where the mesh is
+  made up, or the scan's picture.
+- **Cleaning: kept lists put right.** A kept list of steps can be deleted; in
+  Simple, **Go back to…** brings one back; and in Engineer Compare sets one
+  beside the steps as they are, with the line to drag.
+- **Cleaning: many cleanups in one table.** Select them in the list and press
+  **Results as CSV**: points in and out, what each step took, the holes, what was
+  made up, the mesh and what the one press was unsure of, a line each.
+- **Cleaning: a selection can be made in as many steps as you like.** Past 200
+  grown, shrunk, added or taken away one on another it was refused.
 - **Cleaning: a long brush stroke is quick on a large scan.** It is looked
   through once, however many places it was painted at; before, once for each.
   Damaged or made-up LAS, OBJ, text and cleanup files are refused sooner, and
@@ -104,6 +174,26 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   clearance". Each has how far off it is in the scan's own scatter; what the scan
   cannot tell from exact is ticked. The fits are drawn over the scan first, with
   how far each face then lies off, and OK makes them all in one step.
+- **The sketch editor draws more, and changes what is drawn.** Slot, polygon,
+  ellipse and text; mirror, offset, a row, copies round a point, extend, split
+  and chamfer of the pieces picked, in a window too. *Trace* takes a stroke along
+  the scan's cut and puts a line, an arc or a curve on just that stretch, or a
+  circle, a rectangle, a slot or a hexagon where it goes all the way round. In
+  Studio *Part's edges* takes in edges of the part. And Done in Studio no longer
+  moves a sketch by joining ends that only lay near each other.
+- **Sketches go to CAD with their relations and sizes.** The FreeCAD macro, the
+  Fusion script and add-in and the SOLIDWORKS macro now hold a sketch's pieces as
+  the part does, with sizes tied to the parameters; what a program refuses is named
+  and its pieces are held where they lie. Run in FreeCAD; not yet in the other two.
+- **A smooth surface through a region, seen as you set it.** Studio's *Fit a
+  surface* draws the net on the scan with how far it lies off as you move two
+  sliders or drag how far it reaches.
+- **Patch networks drawn on the scan.** With *Draw a patch network* you click curves
+  along the scan in Studio: each region they close is filled at once, and points,
+  curves, creases and spans are changed in the view.
+- **Studio at 1000 px wide:** a tool's box now opens over the lists where the accuracy
+  panel is open, so that the part stays in view. A box that makes several things
+  leaves none of them where one fails.
 - **How far the scan is off, while you drag.** *Accuracy* at the foot of Studio
   opens a panel that stays open: the share within the tolerance, a histogram,
   the worst places, and the scan in its colours over the part. As you drag an
@@ -178,9 +268,24 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the scan, over a wall or across a gap, with nothing fitted first; with too
   few points under a jaw it says the width is only a bound. A part with one of
   these in it does not open in an earlier version of the app.
-- **The engine is Banana Scan `7300ac9`.** Slots and the virtual caliper are
-  in it; its wall thickness and deviation share one search tree, with the same
-  readings.
+- **Studio: Extend.** A surface is carried on past its open edges by a
+  distance, straight or as it bends there, so that surfaces made short of one
+  another meet, to be split by each other and combined (*Surface › Extend*).
+  Click the edges in the view, or *Loop* for the whole rim: the open edges of
+  a surface are drawn there in red now. How far it goes on can be changed in
+  the tree afterwards.
+- **Studio: four more ways to construct.** The mean of several planes, a line
+  parallel to another through a point, and the scan's furthest point along a
+  direction, or a plane there. Each follows what it was made from. A part with
+  one of these in it, or with an Extend, does not open in an earlier version of
+  the app.
+- **A patch network's time limit counts laying out the scan too,** which on a
+  large scan takes longer than the patches. Past the limit it now ends.
+- **The engine is Banana Scan `365280f`.** The above is in it, with slots and
+  the virtual caliper; its wall thickness and deviation share one search tree,
+  with the same readings. What a flatness, a profile and the deviation's fit
+  read is now the very points the surface was fitted on, so these can shift a
+  little.
 - **Another scan can be added to a cleanup already begun:** the underside,
   say, scanned afterwards. Drop it on the cleanup, or press "Add a scan" in its
   list of scans: it is read, placed on the scans there and merged with them.

@@ -214,6 +214,11 @@ test('a cleanup: what the person made on purpose is no guess, nor is a scan’s 
   assert.equal(ask(), null)
   mesh({ steps: [{ id: 'b', op: 'mirror', params: {}, enabled: false }] })
   assert.equal(ask().triangles, 200)
+  // The other side brought across a mirror plane (K91): asked for, so it stays; none brought, and the top is a guess again.
+  mesh({ steps: [], current: { otherSide: { point: [5, 5, 5], normal: [0, 0, 1], points: 100 } } })
+  assert.equal(ask(), null)
+  mesh({ current: { otherSide: { point: [5, 5, 5], normal: [0, 0, 1], points: 0 } } })
+  assert.equal(ask().triangles, 200)
   for (const method of ['scan', 'open']) {
     mesh({ method, steps: [] })
     assert.equal(ask(), null, method)

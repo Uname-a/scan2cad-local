@@ -12,7 +12,8 @@
 
 import { t } from '../i18n.js'
 import { dropSketch, initSketcher, openSketch, sketchKey } from '../sketcher.js'
-import { openingCut, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
+import { edgesOnSheet } from '../sketchpart.js'
+import { liesAsDrawn, openingCut, playOp, scanCut, sheetOf, vanished } from '../sketchmath.js'
 import { ask, fail, notify } from '../ui.js'
 import { api } from './api.js'
 import { call, emit, featureFull, on, refreshShape, save, session } from './session.js'
@@ -25,7 +26,7 @@ const FOLD = 40
 /** And after so many marks: the engine keeps the last 100. */
 const MARKS = 80
 /** The engine calls a step is made of: quick ones, given up where they never come back. */
-const STEP = /^(reverse_sketch_edit|reverse_section_(stack|outline))$/
+const STEP = /^(reverse_sketch_edit|reverse_section_(stack|outline)|reverse_body_(section|describe))$/
 /** In place of the mark before a sketch made just now, once the engine it was taken in is gone: no such mark, so Cancel takes the sketch out by hand. */
 const GONE = 'gone'
 
@@ -165,15 +166,27 @@ async function replay(now) {
   for (const op of ops) await step(now, op)
 }
 
+/** A sketch set whole with the relations it has and no more: the engine would else hold ends that lie near each other, and move what is drawn. */
+const asItIs = (sketch) => ({ ...sketch, infer: false })
+/** The sketch set whole as it stands; refused where it would not lie as it was drawn. */
+async function setWhole(now, sketch) {
+  await tool('reverse_feature_update', { feature: now.id, set: { sketch: asItIs(sketch) } })
+  if (!liesAsDrawn(sketch, (await wholeNow(now)).sketch)) throw Object.assign(new Error('the sketch would lie elsewhere'), { code: 'refused' })
+}
+
 /** The steps so far made one step of the engine's history, the sketch set as it stands. An undo past here plays them again. */
 async function fold(now) {
   if (now.unfolded < FOLD && now.marks < MARKS) return
   const { sketch } = await wholeNow(now)
   if (!(await restart(now))) return
   try {
-    await tool('reverse_feature_update', { feature: now.id, set: { sketch } })
-  } catch {
-    return replay(now)
+    await setWhole(now, sketch)
+  } catch (err) {
+    if (!(await restart(now))) throw err
+    await replay(now)
+    // Tried again once as many more are made, not at each.
+    now.unfolded = now.marks = 0
+    return
   }
   for (const d of now.done) d.mark = null
   now.done.at(-1).mark = await markNow()
@@ -190,7 +203,7 @@ async function backTo(now, n) {
   }
   now.done = []
   if (!(await restart(now))) {
-    await tool('reverse_feature_update', { feature: now.id, set: { sketch: now.whole.sketch } })
+    await tool('reverse_feature_update', { feature: now.id, set: { sketch: asItIs(now.whole.sketch) } })
     now.mark = await markNow()
   }
   for (const { op } of kept) {
@@ -204,6 +217,14 @@ async function cutAt(now, offset) {
   const cut = async (at) => ({ offset: at, chains: await scanCut(tool, now.plane, at) })
   if (offset !== null) return cut(offset)
   return openingCut(cut, now.plane, now.pieces, () => session.state.elements)
+}
+
+/** The part's edges as they lie on the sheet, and the part cut there (sketchpart.js): as it stood when the sketch was made. */
+const partPieces = () => {
+  const now = e
+  const run = work.then(async () => edgesOnSheet(tool, now.plane, sheetOf(await wholeNow(now)).frame))
+  work = run.catch(() => {})
+  return run
 }
 
 // ---- the end
@@ -230,7 +251,7 @@ async function asOne(now, from) {
   const { sketch } = await wholeNow(now)
   if (!(await back(from))) return false
   try {
-    await tool('reverse_feature_update', { feature: now.id, set: { sketch } })
+    await setWhole(now, sketch)
     return true
   } catch (err) {
     if (session.ended || !(await restart(now))) throw err
@@ -245,7 +266,7 @@ async function cancel() {
   if (now.start && !(await back(now.start))) {
     // Past what the engine's history holds: put back by hand.
     if (now.fresh) await tool('reverse_feature_remove', { feature: now.id })
-    else if (now.opened) await tool('reverse_feature_update', { feature: now.id, set: { sketch: now.whole.sketch } })
+    else if (now.opened) await tool('reverse_feature_update', { feature: now.id, set: { sketch: asItIs(now.whole.sketch) } })
     await tool('reverse_feature_rollback', now.bar)
   }
   after = rebuild
@@ -281,6 +302,7 @@ export function initSketchEdit() {
     solve,
     done,
     cancel,
+    partPieces,
     show: () => {
       hold(true)
       $('#sk-sheet').focus({ preventScroll: true })

@@ -114,6 +114,22 @@ test('the scanner’s last check widens each ±, and it is that which leaves a v
   assert.deepEqual([by.Thickness.verdict, by.Bore.verdict], ['untold', 'untold'])
 })
 
+test('the ± of a part brought back to 20 °C is in each value’s, by its own length, and can leave its verdict open', () => {
+  const m = { sizes: items().sizes }
+  const read = (twenty, calibration = null) => Object.fromEntries(measureItems({ dir, items: m, T: 0.1, calibration, twenty }).sizes.list.map((s) => [s.name, s]))
+  const cold = read(null)
+  // 0.5 % of a length: 0.05 mm on the 10 mm thickness, 0.09 on the 18 mm pitch, nothing on an angle.
+  const warm = read({ c: 60, uPct: 0.5 })
+  const added = (name) => Math.sqrt(warm[name].u ** 2 - cold[name].u ** 2)
+  near(added('Thickness'), 0.05, 0.001)
+  near(added('Pitch'), 0.09, 0.001)
+  assert.equal(warm.Square.u, cold.Square.u)
+  assert.equal(warm.Thickness.value, cold.Thickness.value, 'only its ± is wider')
+  assert.deepEqual([cold.Thickness.verdict, warm.Thickness.verdict, cold.Pitch.verdict, warm.Pitch.verdict], ['in', 'untold', 'in', 'untold'])
+  assert.ok(read({ c: 60, uPct: 0.5 }, { name: 'bar', uPct: 0.5, rmsMm: 0 }).Pitch.u > warm.Pitch.u, 'with the scanner’s own')
+  assert.deepEqual(read({ c: 60, unknown: true }), cold)
+})
+
 test('part of a hole seen has a larger ±, and says how much was seen', () => {
   const some = tempDir('s2c-measured-')
   const { gauss } = seeded(5)

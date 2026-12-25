@@ -30,7 +30,8 @@ import { pairsFromPlaces, partPieces } from './cloud/piecepairs.js'
 import { boxInRun, makePrepare, prepareInRun } from './prepare.js'
 import { dropParts } from './partsplit.js'
 import { dropLook, lookFrame, lookTools, lookUnits } from './look.js'
-import { changedFields, fieldsOf } from './partfields.js'
+import { changedFields, fieldsOf, printedFields } from './partfields.js'
+import { describe } from './presets.js'
 import { MARKS, MARK_POINTS, SCAN_POINTS_NOTE, keepMarks } from './marks.js'
 import { writeFileAtomic } from './atomic.js'
 import { MAX_VERSIONS, VERSIONS, keepVersion, listVersions, restoreVersion, stateOf } from './versions.js'
@@ -139,6 +140,8 @@ export function cleanableFiles(jobDir, kinds) {
   // The pictures the model looked at as it worked; the part's own pictures are outputs, in out/.
   if (kinds.pictures) list('agent').filter((f) => f !== 'transcript.jsonl').forEach((f) => add(`agent/${f}`))
   if (kinds.checkpoints) CHECKPOINT_FILES.forEach(add)
+  // A cleanup's mesh as its steps left it before, kept for the next change to go on from (cloud/meshplayed.js).
+  if (kinds.checkpoints) list('clean').filter((f) => f.startsWith('mesh-played')).forEach((f) => add(`clean/${f}`))
   if (kinds.readings) READING_FILES.forEach(add)
   // The part as it was before each change (versions.js): the part as it stands stays.
   if (kinds.versions) add(VERSIONS)
@@ -728,6 +731,12 @@ export class JobStore {
     if (!this.canLook(job)) throw Object.assign(new Error('What a part is to be is set before its first run: this one has run. Build it again, or use its tools.'), { status: 409 })
     const has = (k) => Object.hasOwn(patch, k)
     if (has('description')) job.description = String(patch.description ?? '').slice(0, 4000)
+    // A check's material, which its panel asks for apart: the words it opened the description with follow it.
+    if (has('material')) {
+      const { description } = printedFields(job)
+      job.fields = fieldsOf({ ...job.fields, material: patch.material ?? '' })
+      if (!has('description')) job.description = describe({ ...job.fields, description })
+    }
     job.fields = changedFields(job.fields, patch, has('description') ? job.description : undefined)
     if (has('tolerance')) job.tolerance = Number(patch.tolerance) > 0 ? Number(patch.tolerance) : null
     if (has('sprayMm')) job.sprayMm = Number(patch.sprayMm) > 0 ? Math.min(0.2, Number(patch.sprayMm)) : null

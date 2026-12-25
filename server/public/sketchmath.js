@@ -355,8 +355,8 @@ export function nearestAnchor(pieces, p, reach, skip = () => false) {
 const ID_ROOM = 1000
 const isEnd = (kind, at) => kind !== 'point' && (at === 'a' || at === 'b')
 /** An id for a piece drawn, past every one the sheet and the steps have; a shape's pieces take it and those after it. */
-function nextId(pieces, relations, ops, waiting) {
-  const given = ops.flatMap((op) => [...(op.add?.entities ?? []).map((x) => x.id ?? 0), ...(op.add?.shapes ?? []).map((x) => (x.id ?? 0) + SIDES - 1)])
+export function nextId(pieces, relations, ops, waiting) {
+  const given = ops.flatMap((op) => [...(op.add?.entities ?? []).map((x) => x.id ?? 0), ...(op.add?.shapes ?? []).map((x) => (x.id ?? 0) + Math.max(SIDES, (x.sides ?? 0) + 2) - 1)])
   return Math.max(0, ...pieces.map((x) => x.id), ...relations.map((x) => x.id), ...given) + (waiting ? ID_ROOM : 1)
 }
 const SIDES = 4
@@ -619,9 +619,19 @@ export function roundStep(a, b, { pieces, relations, radius = null }) {
   const op = { add: { rounds: [{ a, b, ...(radius ? { radius } : {}) }], infer: false } }
   const [l, m] = [of(a), of(b)]
   if (l?.kind !== 'line' || m?.kind !== 'line') return op
-  const near = (e, p) => (dist(e.a, p) < dist(e.b, p) ? 'a' : 'b')
   // Where they meet: the ends nearest each other.
   const corner = [l.a, l.b].flatMap((p) => [m.a, m.b].map((q) => ({ d: dist(p, q), p }))).sort((x, y) => x.d - y.d)[0].p
+  const { gone, held } = heldFromFar(l, m, corner, { pieces, relations })
+  if (gone.length) {
+    op.remove = { constraints: gone }
+    op.add.constraints = held
+  }
+  return op
+}
+
+/** The lengths of two lines whose corner is cut back, held from their far ends to the other line instead: { gone: the relations to take out, held: those in their place }. */
+export function heldFromFar(l, m, corner, { pieces, relations }) {
+  const near = (e, p) => (dist(e.a, p) < dist(e.b, p) ? 'a' : 'b')
   const d = (e) => sub(e.b, e.a)
   const square = Math.abs(dot(d(l), d(m))) / ((len(d(l)) || 1) * (len(d(m)) || 1)) < 1e-4
   const gone = []
@@ -635,11 +645,7 @@ export function roundStep(a, b, { pieces, relations, radius = null }) {
       held.push({ ...dim, value: measured(dim, pieces), ...(c.expr && square ? { expr: c.expr } : {}) })
     }
   }
-  if (gone.length) {
-    op.remove = { constraints: gone }
-    op.add.constraints = held
-  }
-  return op
+  return { gone, held }
 }
 
 /** A dimension given another number, as a step: the one out, the same in its place under its own id. */
@@ -682,6 +688,20 @@ export async function lastAnswer(ask, wanted, waits = [0, 200, 600, 1500]) {
     await new Promise((done) => setTimeout(done, waits[i] * (0.5 + Math.random())))
     if (!wanted()) return r
   }
+}
+
+/**
+ * Whether a sketch set whole still lies as it was drawn, every piece within near mm. The engine solves it afresh, and one
+ * whose relations hardly hold it (lines in line with a hair's breadth of another) comes out elsewhere with all of them kept.
+ */
+export function liesAsDrawn(was, now, near = 0.005) {
+  const there = new Map((now?.entities ?? []).map((e) => [e.id, e]))
+  const same = (a, b) => (typeof a === 'number' ? Math.abs(a - b) <= near : Array.isArray(a) ? a.length === b?.length && a.every((x, i) => same(x, b[i])) : true)
+  const ends = (e) => ['start', 'sweep'].map((k) => (e[k] ?? 0) * (e.r ?? 0))
+  return was.entities.every((e) => {
+    const f = there.get(e.id)
+    return Boolean(f) && ['a', 'b', 'c', 'p', 'r', 'points'].every((k) => e[k] === undefined || same(e[k], f[k])) && same(ends(e), ends(f))
+  })
 }
 
 const r4 = (v) => Math.round(v * 1e4) / 1e4

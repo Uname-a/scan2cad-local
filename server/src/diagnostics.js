@@ -158,7 +158,7 @@ export function knownSecrets({ settings = null, rawSettings = null, extra = [], 
 }
 
 /** A file's text, its last `max` bytes when longer; null when it is not there. */
-function readTail(file, max) {
+export function readTail(file, max) {
   let fd
   try {
     fd = fs.openSync(file, 'r')

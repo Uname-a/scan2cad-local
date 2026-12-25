@@ -19,6 +19,7 @@ import { writeFileAtomic } from '../atomic.js'
 import { readPointCloud, finiteOnly } from '../pointcloud.js'
 import { scanPoints } from '../scanfile.js'
 import { MM_PER, chooseUnits } from '../units.js'
+import { planeAsked } from './otherside.js'
 import { ARRAYS, concat, interleaved, readCloud, readHeader, shuffled, pick, writeCloud, boundsOf } from './store.js'
 import { OPS, checkStep } from './ops.js'
 import { MESH_OPS, checkMeshStep } from './meshops.js'
@@ -31,6 +32,7 @@ import { markersPlaced } from './markerfile.js'
 import { spacingOf } from './grid.js'
 import { allScans, playedScans, playStep, scansAs } from './scanlist.js'
 import { MESH_READ_EXT, readMesh, plyTextureColours } from './meshread.js'
+import { startPoses } from '../capture/markerframes.js'
 
 export const CLEAN_DIR = 'clean'
 const STATE = 'clean.json'
@@ -52,7 +54,7 @@ export const resultFile = (jobDir) => path.join(jobDir, CLEAN_DIR, RESULT)
  * The mesh's part of a cleanup (meshing.js, CLEANUP.md phase 2): how it is made (closed or open, quick or fine), the
  * formats written, whether it is wanted, its own list of steps, and what the last run made of it.
  */
-export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, even: false, texture: true, brightness: 0, contrast: 0, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
+export const MESH_DEFAULTS = { method: 'closed', quality: 'quick', detail: 'high', size: null, holes: null, triangles: null, spikes: false, even: false, otherSide: null, texture: true, brightness: 0, contrast: 0, formats: ['stl'], cloudFormats: ['ply'], wanted: false, steps: [], raw: null, current: null, stale: false }
 
 /** A job's cleanup as it stands: { scans, steps, undo, redo, saved, current, mesh }; an empty one before its scans are read. */
 export function readState(jobDir) {
@@ -125,6 +127,8 @@ function readScanFile(file, chosenUnits) {
 export function importScans(jobDir, files, { units = null, ks = null, log = () => {} } = {}) {
   if (files.length > MAX_SCANS) throw new Error(`At most ${MAX_SCANS} scans in one cleanup.`)
   fs.mkdirSync(cleanDir(jobDir), { recursive: true })
+  // Scans made on a marker frame kept by name begin where it has them (capture/markerframes.js, CAPTURE.md Y80).
+  const starts = startPoses(jobDir)
   return files.map((file, i) => {
     const k = ks ? ks[i] : i
     const { cloud: read, units: u, notes } = readScanFile(file, units)
@@ -149,7 +153,7 @@ export function importScans(jobDir, files, { units = null, ks = null, log = () =
       intensity: Boolean(cloud.intensity),
       sureness: Boolean(cloud.scatter),
       normals: Boolean(cloud.normals),
-      pose: [...IDENTITY],
+      pose: [...(starts.get(path.basename(file)) ?? IDENTITY)],
       visible: true,
       locked: false,
     }
@@ -342,7 +346,7 @@ export function redo(state) {
 }
 
 /** How the mesh is made and written, and whether it is wanted: { method, quality, formats, cloudFormats, wanted }. */
-export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, even, texture, brightness, contrast, formats, cloudFormats, wanted } = {}) {
+export function meshSettings(state, { method, quality, detail, size, holes, triangles, spikes, even, otherSide, texture, brightness, contrast, formats, cloudFormats, wanted } = {}) {
   const m = { ...state.mesh }
   if (method !== undefined) {
     if (!['closed', 'half', 'open', 'scan'].includes(method)) throw new Error('A mesh is made closed, half-closed, open, or as scanned.')
@@ -379,6 +383,8 @@ export function meshSettings(state, { method, quality, detail, size, holes, tria
     if (typeof even !== 'boolean') throw new Error('Even triangles: made or not.')
     m.even = even
   }
+  // CLEANUP.md K91: where there is no scan, the other side's brought across the part's mirror plane: found, or picked.
+  if (otherSide !== undefined) m.otherSide = planeAsked(otherSide)
   // CLEANUP.md K63: the scans' texture on the mesh written (OBJ, PLY, glTF, GLB, FBX), its brightness and contrast.
   if (texture !== undefined) {
     if (typeof texture !== 'boolean') throw new Error('Texture: written or not.')
@@ -492,6 +498,23 @@ export function beforePoints(jobDir, scans, max) {
     at += c.count
   }
   return { count, total, positions, colors, scan }
+}
+
+/** As beforePoints, of what another list of steps leaves of the scans (state, K94): played here, and nothing written. */
+export function playedPoints(jobDir, state, max) {
+  let cloud = loadScans(jobDir, playedScans(state))
+  const ctx = stepContext(jobDir, state)
+  for (const step of state.steps) {
+    if (!step.enabled) continue
+    try {
+      cloud = playStep(cloud, step, ctx).cloud
+    } catch {
+      // Left out of what it does, as when the list is played (replay).
+    }
+  }
+  const count = Math.min(max, cloud.count)
+  // Copies of their own: handed to the page's request, the whole cloud's memory is not.
+  return { count, total: cloud.count, positions: cloud.positions.slice(0, 3 * count), colors: cloud.colors?.slice(0, 3 * count) ?? null, scan: cloud.scan?.slice(0, count) ?? null }
 }
 
 /** Of the result's points, the first max within a box (min, max), in the result's order: for the view zoomed in. */

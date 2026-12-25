@@ -421,6 +421,62 @@ class Runner(unittest.TestCase):
         (x,) = c.combines
         self.assertEqual((len(x.tools), x.isKeepToolBodies, x.target.name), (4, False, 'cut'))
 
+    def test_a_sketch_has_its_relations_and_its_sizes_and_the_rest_is_held(self):
+        class Point:
+            def __init__(self, x, y):
+                self.geometry, self.isFullyConstrained = Pt(x, y, 0), False
+
+        class Curve(types.SimpleNamespace):
+            isConstruction = isFullyConstrained = False
+
+        class Rules:
+            """Keeps what was asked, refuses a tangent."""
+            def __init__(self):
+                self.asked = []
+
+            def __getattr__(self, name):
+                def add(*on):
+                    if name == 'addTangent':
+                        raise RuntimeError('no')
+                    self.asked.append((name,) + on)
+                    return types.SimpleNamespace(parameter=types.SimpleNamespace(expression=None), on=on)
+                return add
+
+        class Sketch(types.SimpleNamespace):
+            isFullyConstrained = False
+
+        line = lambda p, q: Curve(startSketchPoint=Point(*p), endSketchPoint=Point(*q))
+        curves = types.SimpleNamespace(sketchLines=types.SimpleNamespace(addByTwoPoints=lambda p, q: line((0, 0), (1, 0))))
+        rules, sizes = Rules(), Rules()
+        # Fusion's own sheet is turned by a quarter from the part's: what is level there stands here.
+        sk = Sketch(geometricConstraints=rules, sketchDimensions=sizes, xDirection=Pt(0, 1, 0), yDirection=Pt(1, 0, 0), originPoint=Point(0, 0), sketchCurves=curves)
+        made = [line((0, 0), (4, 0)), line((4, 0), (4, 2)), Curve(centerSketchPoint=Point(1, 1), radius=0.3)]
+        s = {'name': 'S', 'origin': [0, 0, 0], 'u': [1, 0, 0], 'v': [0, 1, 0], 'helpers': [], 'pieces': [{'kind': 'line', 'a': [0, 0, 0], 'b': [40, 0, 0]}, {'kind': 'line', 'a': [40, 0, 0], 'b': [40, 20, 0]}, {'kind': 'circle', 'c': [10, 10, 0], 'r': 3}],
+             'ties': [{'kind': 'coincident', 'on': [[0, 'b'], [1, 'a']]}, {'kind': 'horizontal', 'on': [[0, '']]}, {'kind': 'length', 'on': [[0, '']], 'value': 40, 'expr': 'w * 2'}, {'kind': 'tangent', 'on': [[1, ''], [2, '']]}, {'kind': 'diameter', 'on': [[2, '']], 'value': 6}, {'kind': 'apart', 'on': [[2, 'c'], [-1, 'u']], 'value': 10}]}
+        missed = runner.tie_sketch(sk, s, made, [], lambda p: Pt(p[0] / 10, p[1] / 10, p[2] / 10), {'w'})
+        self.assertEqual(missed, ['S: a tangent refused in its sketch, its pieces held where they lie'])
+        self.assertEqual(rules.asked[0], ('addCoincident', made[0].endSketchPoint, made[1].startSketchPoint))
+        self.assertEqual(rules.asked[1], ('addVertical', made[0]))
+        self.assertEqual([a[0] for a in sizes.asked[:3]], ['addDistanceDimension', 'addDiameterDimension', 'addOffsetDimension'])
+        # The circle's centre, free still, is held from the sketch's zero both ways.
+        self.assertIn(made[2].centerSketchPoint, [a[2] for a in sizes.asked if a[0] == 'addDistanceDimension' and a[1] is sk.originPoint])
+
+    def test_a_sketch_on_a_face_stands_on_it_and_one_a_parameter_places_follows_it(self):
+        comp = Component()
+        comp.constructionPlanes.add = lambda inp: types.SimpleNamespace(geometry=types.SimpleNamespace(origin=Pt(0, 0, 1.0 if inp.base == 'top' else 0.5), normal=Pt(0, 0, 1)), base=inp.base, off=inp.off, deleteMe=lambda: None)
+        core.SurfaceTypes.PlaneSurfaceType = 'flat'
+        face = lambda z, n: types.SimpleNamespace(geometry=types.SimpleNamespace(surfaceType='flat', origin=Pt(0, 0, z), normal=Pt(0, 0, n)), z=z)
+        faces = Coll([face(0, -1), face(1.0, 1)])
+        body = types.SimpleNamespace(isValid=True, faces=faces)
+        app = types.SimpleNamespace(measureMinimumDistance=lambda f, p: types.SimpleNamespace(value=abs(f.z - p.z)))
+        seen = []
+        real = runner.plane_off
+        with mock.patch.object(runner, 'plane_off', side_effect=lambda root, base, *a: seen.append((base, a)) or 'plane'):
+            got = runner.stood_on(comp, {'face': 'b1', 'at': [0, 0, 10], 'normal': [0, 0, 1], 'offset': 0}, [0, 0, 10], [0, 0, 1], [5, 5, 10], {'b1': [body]}, {}, app, None)
+        self.assertEqual((got, seen[0][0]), ('plane', faces[1]))
+        made = real(comp, comp.xYConstructionPlane, 5, [0, 0, 5], 'h')
+        self.assertEqual((made.base, made.off), (comp.xYConstructionPlane, 'h'))
+
     def test_a_tool_that_is_kept_is_there_for_the_next(self):
         c = Component()
         sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}

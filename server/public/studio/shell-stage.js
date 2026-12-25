@@ -79,7 +79,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     scene,
     css,
     nearer: (m) => nearer(m),
-    own: () => ({ part, scan, dev, surface, shows, look, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
+    own: () => ({ part, scan, dev, surface, shows, look, analysed: over.length > 0, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
     coloured() {
       if (!part.coloured) {
         buildColoured()
@@ -200,6 +200,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     for (const o of over) o.removeFromParent()
     over = part?.mesh ? list : []
     if (over.length) part.mesh.add(...over)
+    wear.stale()
     draw()
   }
 

@@ -7,6 +7,20 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A shell with walls of their own.** Under *Walls of their own* in *Shell*, pick the
+  floor or a side and give it its thickness, or press *Read the wall off the scan*
+  under it: the scan is read over those faces alone. Each stands marked in the view,
+  and can follow a parameter.
+
+- **Rib, and a thin wall that follows its line.** *Rib* on Studio's Solid tab fills an
+  open line of a sketch down to the part. *Thin wall* is one feature now: change its
+  line and the wall goes along. In both, *Read it off the scan* gives the wall's
+  thickness at the line and its draft. Thin walls made before stay as they are.
+
+- **More to round.** *Round* takes a whole face, the top of a wall closed by one round
+  from side to side, and two sets of faces, rounded wherever they meet. *Read the
+  radius off the scan* stands under the radius.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and

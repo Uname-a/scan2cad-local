@@ -113,7 +113,7 @@ what the review of 2 December found.
 | K55 A cloud as OBJ | built |  |
 | K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
-| K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
+| K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on; none placed wrong in 72 runs of the cup and the plate (3 were) |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
@@ -909,8 +909,19 @@ In three groups: what is wrong now, what is missing, what could be better.
   pair and the base taken out first were tried on 25 December and not kept:**
   over 18 samples the first offered the cap's right fit once where it is
   offered 10 times now, and the second changed the cup only by holding another
-  scan still. Left: under some samples the shape alone still places a scan
-  wrong, the cup's in 2 of 18 and the plate's in 1.
+  scan still. Under some samples the shape alone placed a scan wrong, the
+  cup's in 2 of 18 and the plate's in 1.
+  **Mended (25 December).** The cup: where two scans share little (11 %, the
+  turntable), five or ten points passing inside told one turn from the next,
+  and the fit was called sure; two fits are now told apart so only beyond what
+  a count of that size scatters. The plate: a wrong fit that passed through
+  nothing kept the right one, reached by turning over the one that did pass
+  through, from being tried. In 36 runs each, the first 18 those above, none
+  is wrong (3 were) and none that was placed right is lost; none in 36 still
+  leaves room for one in twelve
+  ([measurements](docs/cleanup-measurements.md#k58-mended)). Left: the cup's
+  turn is told by its markers alone, without them it is offered at any turn;
+  one cap in 18 is offered turned the wrong way, as before.
 - **K59 · A part moved on its mat, said · Both · S · P2.** Markers place
   the mat, not the part: the cap and the D-shaped plate were turned over
   between scans, the markers matched at 0.06 mm, and 3 % of the cap lay on

@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Scans no longer laid wrong by their shape.** Aligning several scans by their
+  shape alone now and then laid one wrong without a word: a round part turned
+  about its axis (Revo's cup, 2 runs in 36), a plate turned over (1 in 36). The
+  round one is now left in doubt and offered, or placed by its markers, the
+  plate found the right way round, in each of 36 runs.
+
 - **A large mesh turns on a slow card.** On the cleanup page, where the graphics
   card cannot keep up, a mesh of millions of triangles is drawn coarser while
   you turn it, and whole as soon as you stop. Drawn by software alone, 4.4

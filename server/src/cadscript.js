@@ -40,7 +40,18 @@ export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations'
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
 
 /** A kind no script builds, in words; one not here by its own name. */
-const KIND_WORDS = { replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', fill: 'an opening filled', sheet: 'a sheet', rib: 'a rib filled in from one line' }
+const KIND_WORDS = { import: 'a body brought in from a STEP', replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', untrim: 'a face as a surface of its own', refitBody: 'a body’s faces moved onto the scan', moveFace: 'faces moved', fill: 'an opening filled', sheet: 'a sheet', rib: 'a rib filled in from one line' }
+
+/** The curves in 3D a feature is led by, by name (PARITY.md X15): a sweep's path, a loft's guides, what a pattern stands along. */
+function curvesOf(f, features) {
+  const refs = { sweep: [f.path, ...(f.guides ?? [])], loft: f.guides ?? [], pattern: f.mode === 'curve' ? [f.path] : [], split: f.tools ?? [], splitFace: [f.sheet] }[f.kind] ?? []
+  return features.filter((x) => x.kind === 'curve' && refs.some((r) => r === x.id || r === x.name)).map((x) => x.name)
+}
+/** A kind no script builds, in words, with the curves that lead it. */
+function unscripted(f, features) {
+  const led = curvesOf(f, features)
+  return `${KIND_WORDS[f.kind] ?? `a ${f.kind}`}${led.length ? ` led by ${led.join(' and ')}, ${led.length > 1 ? 'curves' : 'a curve'} read off the scan` : ''}`
+}
 
 /** What is of a kind the scripts build, but made in a way they have no step for (PARITY.md X18, X19, X22), in words; null where it is not. */
 const WHOLE = {
@@ -401,7 +412,8 @@ export function patternMoves(f, axis, axis2) {
  */
 function patternCopies(f, { features, steps, elements }) {
   // Of features, not of the body: what each took and put on, which no copy of a sketch is.
-  if (f.features?.length) return `of ${f.features.map((id) => features.find((x) => x.id === id || x.name === id)?.name ?? id).join(', ')}, ${f.count * (f.axis2 ? (f.count2 ?? 1) : 1) - (f.skip?.length ?? 0)} in all`
+  if (f.features?.length) return `of ${f.features.map((id) => features.find((x) => x.id === id || x.name === id)?.name ?? id).join(', ')}, ${f.count * (f.axis2 ? (f.count2 ?? 1) : 1) - (f.skip?.length ?? 0)} in all${curvesOf(f, features).map((name) => ` along ${name}`).join('')}`
+  if (f.mode === 'curve') return `its copies stand along ${features.find((x) => x.id === f.path || x.name === f.path)?.name ?? 'a curve'}`
   const src = features.find((x) => x.id === f.body || x.name === f.body)
   if (src?.kind !== 'extrude') return 'its body is not extruded from a sketch'
   const sk = sketchOf(features, src.sketchId)
@@ -564,7 +576,7 @@ function sketchStand(f, bodyKey, lost) {
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
 export function leftOutWords(features) {
   const n = new Map()
-  for (const f of features) if (!SCRIPTED.has(f.kind) && !gearStep(f, null)) n.set(f.kind, (n.get(f.kind) ?? 0) + 1)
+  for (const f of features) if (!SCRIPTED.has(f.kind) && f.kind !== 'curve' && !gearStep(f, null)) n.set(f.kind, (n.get(f.kind) ?? 0) + 1)
   return [...n].map(([k, c]) => `${c} ${k}${c === 1 ? '' : 's'}`).join(', ')
 }
 
@@ -781,12 +793,14 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
     } else if (f.kind === 'surface' && (cutters.has(f.id) || cutters.has(f.name))) return
     else if (f.kind === 'split' && f.heights) steps.push({ kind: 'trim', name: f.name, body: bodyKey(f.body), away: f.heights.away, surface: heightSurface(f.heights) })
     else if (f.kind === 'split') missed.push(`${f.name}: a split — the body is not cut there`)
+    // Nothing of the part by itself, in the STEP no more than here: what it leads names it.
+    else if (f.kind === 'curve') return
     else if (f.kind === 'gear') {
       const gear = gearStep(f, bodyKey)
       if (gear) (steps.push(gear), made.add(f.id))
       else missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
     }
-    else missed.push(`${f.name}: ${KIND_WORDS[f.kind] ?? `a ${f.kind}`}`)
+    else missed.push(`${f.name}: ${unscripted(f, features)}`)
   }
   // Of no solid by themselves: said as missing only where nothing brought in after them holds them.
   let waiting = []

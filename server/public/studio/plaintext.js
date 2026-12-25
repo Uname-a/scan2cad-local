@@ -71,6 +71,14 @@ const REWORDED = [
   // A pick lost by a change above it: what it was is said, and what to do.
   [/^((?:The|A) .+ is gone) \(was: (.+)\)\.$/s, (m) => t('{what} (was: {where}). Pick it again in the feature’s box, or undo the change above it.', { what: m[1], where: m[2] })],
   [/^Reading STEP: .*no shapes found/, () => t('There is no shape in this file to bring in.')],
+  [/^The faces beside (.+) at \(.*\) lie along its plane: a loft cannot go on from them\.$/, (m) => t('The faces beside “{name}” lie flat along it, so nothing goes on from them. Take Square there, or leave it empty.', { name: m[1] })],
+  // A section's place on a curve, and a curve too tight for it: what puts it right, of which the engine tells a program only.
+  [/^(.+?)['’]s plane stands ([\d.]+)° off square to it where it starts, more than the ([\d.]+)° it is turned by\. (.+) starts at /, (m) => t('“{name}” is {off}° off square to the start of “{path}” ({most}° at most). Draw it across the start: “With a sketch across its start” in the curve’s box makes a sketch there.', { name: m[1], off: m[2], most: m[3], path: m[4] })],
+  [/^(.+?)['’]s (?:plane lies|profile stands) (\S+ \S+) (?:off|aside of) it where it starts.*? (?:reach of|reaches only) \S+ \S+\. (.+?) starts at /, (m) => t('“{name}” lies {far} from the start of “{path}”. Draw it across the start: “With a sketch across its start” in the curve’s box makes a sketch there.', { name: m[1], far: m[2], path: m[3] })],
+  [/^(.+) bends (?:to a radius of (\S+ \S+)|too tightly) at (\(.*?\)) and the section reaches (\S+ \S+) to the inside of it/, (m) => (m[2] ? t('“{path}” bends to a radius of {radius}, the section reaches {reach} inwards. Take a smaller section or a gentler path: for a curve, “One smooth curve” or fewer places. It is at {at}.', { path: m[1], radius: m[2], reach: m[4], at: m[3] }) : t('“{path}” bends too tightly for a section that reaches {reach} inwards. Take a smaller section or a gentler path: for a curve, “One smooth curve” or fewer places. It is at {at}.', { path: m[1], reach: m[4], at: m[3] }))],
+  [/^The face has (\d+) rims: this is the longest\. A point beside another picks that one \(near\)\.$/, (m) => t('The face has {n} rims: this is the longest. A click beside another picks that one.', { n: m[1] })],
+  [/^The surface ends (\S+ \S+) from the curve at (\(.*?\)): there is nothing to carry it on over\./, (m) => t('The surface ends {far} from the curve at {at}. Take a smaller distance or the other side, or a curve further from the edge.', { far: m[1], at: m[2] })],
+  [/^(.+) turns a corner of ([\d.]+)° at (\(.*?\)): a section cannot follow it round\./, (m) => t('“{path}” turns a corner of {deg}° at {at}, which the section cannot follow. Round it (for a curve, “One smooth curve”), or sweep each side on its own and join them.', { path: m[1], deg: m[2], at: m[3] })],
   [/^no place over T to point at$/, () => t('No place lies outside the tolerance.')],
   [/^weakDeg \(([\d.]+)\) is over strongDeg \(([\d.]+)\)/, (m) => t('“Weak” ({a}°) must be smaller than “Strong” ({b}°).', { a: m[1], b: m[2] })],
   [/^(.+) make no dimension on their own — name a type\.$/, (m) => t('{name} cannot be measured like this: choose a type, or add what to measure to.', { name: m[1] })],
@@ -86,6 +94,8 @@ export function plainly(said, { bare = false } = {}) {
   text = text.replace(/(?:plane )?\{ kind: "world", axis: "([xyz])", offset: (-?[\d.]+) \}/g, (_, axis, n) => `${PLANE_OF[axis]} plane at ${axis.toUpperCase()} = ${n} mm`)
   // What was found on trying says it better than what was read off the body before.
   text = text.replace(/^(Read off the body before .*?) What the \w+['’]s tries found: (.*)$/s, '$2 $1')
+  // Its own window for elements, which nobody sees.
+  text = text.replace('check the line in Measure before', 'check that line before')
   // It is drawn in the engine's own view, which nobody sees.
   text = text.replace(/(?: —|,) (?:drawn|marked|outlined) red on the part\b/g, '')
   // Rows or an object as JSON after a colon: what they hold is for a program to choose from.

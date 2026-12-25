@@ -62,6 +62,7 @@ import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pi
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
 import { readTrust, restsFor } from './trust.js'
+import { foundIn, guessesUnder } from '../public/studio/found.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { bodyShapeApart, layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
@@ -97,7 +98,7 @@ const LEAVE_MS = 30 * 1000
 /** How long a change is given to build a solid before it is said to leave none. */
 const SOLID_MS = 2000
 /** Features that make no solid by themselves: on them alone there is none to wait for. */
-const NO_BODY = new Set(['sketch', 'plane', 'axis', 'point'])
+const NO_BODY = new Set(['sketch', 'curve', 'plane', 'axis', 'point'])
 /**
  * The session is saved after every change, before the next one is taken up. Where that takes longer than this, as it does
  * on a scan of millions of triangles, all of which are written each time, it waits for a pause: twice as long as a save takes,
@@ -141,9 +142,9 @@ const ONLY_WRITES = /^(export_|reverse_export_|mesh_export|deviation_export$|pro
 /** Tools that only read, by their names: for an engine that does not say. */
 const READS = /(_list|_read|_get|_describe|_check|_compare|_review|_probe|_schema|_state|_recent|_query|_nearest|_inspect|_doctor|_candidates|_preview|_hotspots|_evidence)$|^(scan_qa|guide_read|view_render|history_checkpoint|reverse_build)$/
 
-/** Whether a tool may change the part: false only where it is known not to, as a cut's pieces only looked at (args), by preview: true and nothing like it. */
+/** Whether a tool may change the part: false only where it is known not to, as a cut's pieces only looked at (args), by preview: true and nothing like it, or the planes along a path with none made. */
 export function toolChanges(tool, args = null) {
-  if (ONLY_WRITES.test(tool.name) || (tool.name === 'reverse_feature_add' && args?.preview === true)) return false
+  if (ONLY_WRITES.test(tool.name) || (tool.name === 'reverse_feature_add' && args?.preview === true) || (tool.name === 'reverse_plane_along_path' && args?.create === false)) return false
   const says = tool.annotations?.readOnlyHint
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }
@@ -169,7 +170,7 @@ export function toolList(tools) {
   return { tools: list, kinds: feature?.properties?.kind?.enum ?? [] }
 }
 
-/** What a call did, in a line: the tool's title, and the names of what it made or changed. */
+/** What a call did, in a line: the tool's title, the names of what it made or changed, and a guess it is or stands on. */
 export function didLine(tool, args, json, state) {
   const title = tool?.title || tool?.annotations?.title || tool?.name || 'A change'
   const named = (v, list) => {
@@ -189,7 +190,9 @@ export function didLine(tool, args, json, state) {
   ]
   const names = [...new Set(tries.map((t) => of(...t)).find((n) => n.length) ?? [])]
   const said = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
-  return `${title}${said ? `: ${said}` : ''}${typeof args?.expression === 'string' ? ` = ${args.expression}` : ''}`.slice(0, 200)
+  const under = guessesUnder(args?.feature, state?.elements ?? []).map((e) => e.name)
+  const guess = foundIn(json?.element)?.guess ? ' (a guess)' : under.length ? ` (on a guess: ${under.join(', ')})` : ''
+  return `${title}${said ? `: ${said}` : ''}${typeof args?.expression === 'string' ? ` = ${args.expression}` : ''}${guess}`.slice(0, 200)
 }
 
 /** The part's features as the engine's list of them has them. */

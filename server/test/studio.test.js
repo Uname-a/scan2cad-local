@@ -806,10 +806,16 @@ test('the engine’s tools as the window lists them', () => {
   assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview: true }), false, 'the pieces of a cut only looked at')
   for (const preview of [false, null, undefined, 1, 'true', 'brief', {}, []]) assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview }), true, `preview: ${JSON.stringify(preview)} is no look`)
   assert.equal(toolChanges({ name: 'reverse_feature_remove' }, { preview: true }), true, 'nor is it on another tool')
+  assert.equal(toolChanges({ name: 'reverse_plane_along_path' }, { create: false }), false, 'where a curve runs, only read')
+  assert.equal(toolChanges({ name: 'reverse_plane_along_path' }, { path: { curve: 1 } }), true, 'planes made across it')
   assert.equal(toolList(new Map([['a_b', { name: 'a_b', description: 'Does it. Well.' }]])).tools[0].title, 'Does it.')
   const s = { features: [{ id: 3, name: 'Lug pad' }], parameters: [{ id: 1, name: 'width' }] }
   assert.equal(didLine({ title: 'Suppress features' }, { features: [3, 'Hole 1'] }, {}, s), 'Suppress features: Lug pad, Hole 1')
   assert.equal(didLine({ title: 'Set a parameter' }, { parameter: 1, expression: '12 mm' }, {}, s), 'Set a parameter: width = 12 mm')
+  // A line the scan tells only weakly, and what is turned about it: the report has these lines (PARITY.md X10).
+  const weak = { id: 4, name: 'Axis 1', source: { type: 'constructed', method: 'line-turned-axis', refs: [], found: { guess: true } } }
+  assert.equal(didLine({ title: 'Construct an element' }, { kind: 'line' }, { element: weak }, s), 'Construct an element: Axis 1 (a guess)')
+  assert.equal(didLine({ title: 'Add a feature' }, { feature: { kind: 'revolve', name: 'Turned', axis: { kind: 'element', id: 4 } } }, { feature: { id: 9, name: 'Turned' } }, { ...s, elements: [weak] }), 'Add a feature: Turned (on a guess: Axis 1)')
 })
 
 test('what the engine refuses or cannot build is counted beside the part, once; what the app did not send is not (PARITY.md X2)', async () => {

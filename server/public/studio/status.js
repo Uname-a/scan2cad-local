@@ -69,7 +69,7 @@ function pickedLine() {
   }
   const f = featureOf(p.id)
   if (!f) return ''
-  const n = f.kind === 'sketch' ? 0 : facesOf(f.id).length
+  const n = ['sketch', 'curve'].includes(f.kind) ? 0 : facesOf(f.id).length
   return [f.name, kindWord(f.kind), f.value !== undefined ? `${f.unit === 'mm' ? len(f.value) : num(f.value)} ${unitWord(f.unit ?? '')}`.trim() : '', f.plane && f.kind === 'sketch' ? t('on {plane}', { plane: f.plane }) : '', n ? tn(n, '{n} face', '{n} faces') : '', stateWord(f)].filter(Boolean).join(' · ')
 }
 function sayPicked() {

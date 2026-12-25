@@ -39,6 +39,7 @@ import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, joinSteps, lists, on, refreshShape, session, stop, toolDef } from './session.js'
 import { holdFor, sameNow } from './keyplace.js'
 import { afterTool } from './another.js'
+import { badlyLed } from './ledwell.js'
 import { drawPlaces, leavePlaces } from './places.js'
 import { $, make, picture } from './shell-ui.js'
 import { kindMenu } from './regionbar.js'
@@ -55,7 +56,11 @@ import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
+import { toolButton } from './ribbonfold.js'
 import { copyForm } from './copyform.js'
+import { refitForm } from './refitform.js'
+import { curveForm } from './curveform.js'
+import { runOf } from './curveline.js'
 import { repeatForm } from './repeatform.js'
 import { howOf } from './repeatmaths.js'
 import { stepBox } from './stepbox.js'
@@ -99,6 +104,8 @@ const OWN = {
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  'refit-body': { form: refitForm, ok: mark('Keep'), wait: mark('Move it first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  curve: { form: curveForm, ok: mark('Keep'), wait: mark('There is no curve yet'), then: () => refreshShape() },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: () => refreshShape() },
   step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
@@ -124,7 +131,7 @@ export function saysFailed(id) {
 
 /** What the Reference tab's buttons fit, which regions and a selection on the scan can be given to whole. */
 const SHAPES = { 'fit-plane': 'plane', 'fit-cylinder': 'cylinder', 'fit-cone': 'cone', 'fit-sphere': 'sphere' }
-const regionButton = async (what) => (what === 'kind' ? kindMenu(document.querySelector('#st-tools [data-command="region-kind"]')) : regionCommand(what))
+const regionButton = async (what) => (what === 'kind' ? kindMenu(toolButton('region-kind')) : regionCommand(what))
 
 /** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it; seen: its faces and edges, each with its value in the form. */
 export async function openCommand(id, preset = {}, from = null, seen = []) {
@@ -169,6 +176,16 @@ export async function editFeature(id) {
   if (row.kind === 'pattern') {
     const full = await featureFull(id).catch(() => null)
     if (full && howOf(full)) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'repeatFeature', entry: { ...commandOf('repeat-features'), ok: mark('OK') } }, { editing: full })
+  }
+  // A body moved onto the scan: its faces' rows, as it was made.
+  if (row.kind === 'refitBody') {
+    const full = await featureFull(id).catch(() => null)
+    if (full) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'refitBody', entry: { ...commandOf('refit-body'), ok: mark('OK') } }, { editing: full })
+  }
+  // A curve: its places on the scan, to be dragged.
+  if (row.kind === 'curve') {
+    const full = await featureFull(id).catch(() => null)
+    if (full?.source) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'curve', entry: { ...commandOf('curve'), ok: mark('OK') } }, { editing: full })
   }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   // An extrude along a line is Thin wall's; that is known once it is read whole.
@@ -692,14 +709,18 @@ async function run(how) {
   if (now.made?.failed) {
     const message = plainly(now.made.failed)
     const path = fieldSpokenOf(message, now.form.value())
-    return complain([{ text: message }, ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
+    // Sections out of order come out as "not a closed solid" as well: why, where it can be told.
+    const led = await badlyLed(now.kind, now.form.value(), { featureFull, runOf })
+    if (box !== now) return
+    return complain([{ text: message }, ...led.map((text) => ({ text })), ...(path ? [{ path, text: t('It does not build with this.'), bare: true }] : [])])
   }
   if (now.entry?.draws) {
     const { made, mark: before } = now
     shut()
     return editSketch(made.id, { before })
   }
-  const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json), ...(now.note ? [now.note] : [])]
+  const warnings = [...warningsOf(r.json), ...(await badlyLed(now.kind, now.form.value(), { featureFull, runOf })), ...othersFailed(now, r.json), ...(now.note ? [now.note] : [])]
+  if (box !== now) return
   // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
   if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
   if (how === 'preview') now.aids?.stood?.()

@@ -70,6 +70,25 @@ test('a new number becomes the field Banana Scan’s panel sets', () => {
   assert.throws(() => keySet({ kind: 'boolean', name: 'e' }, 1), /no number/)
 })
 
+test('a curve beside another and a twisted sweep have their number in the tree, to be read and set (PARITY.md X15, X17)', () => {
+  const rows = [
+    { id: 1, name: 'Row line', kind: 'curve', status: 'ok', source: { by: 'points', on: 'scan', points: [[0, 0, 0], [9, 0, 0]] } },
+    { id: 2, name: 'Second row', kind: 'curve', status: 'ok', source: { by: 'offset', curve: 1, distance: 5 } },
+    { id: 3, name: 'Rib', kind: 'sweep', status: 'ok', profile: 9, path: 2, twistDeg: 10 },
+    { id: 4, name: 'Plain rib', kind: 'sweep', status: 'ok', profile: 9, path: 2 },
+  ]
+  const short = rows.map(({ id, name, kind, status }) => ({ id, name, kind, status }))
+  const [line, beside, twisted, plain] = summarizeModel({ features: short }, { features: rows }, []).features
+  assert.equal(line.value, undefined)
+  assert.equal(plain.value, undefined)
+  assert.deepEqual([beside.value, beside.unit, beside.label, beside.editable], [5, 'mm', 'distance', true])
+  assert.deepEqual([twisted.value, twisted.unit, twisted.label, twisted.editable], [10, '°', 'twist angle', true])
+  assert.deepEqual(keySet(rows[1], -7), { source: { by: 'offset', curve: 1, distance: -7 } })
+  assert.throws(() => keySet(rows[1], 0), /above 0, or below it/)
+  assert.throws(() => keySet(rows[0], 3), /no number/)
+  assert.deepEqual(keySet(rows[2], 0), { twistDeg: 0 })
+})
+
 test('edits are checked against the tree, and ordered: parameters, features, one update per sketch', () => {
   const t = summarizeModel(brief, full, parameters)
   const plan = planEdits(t, [

@@ -21,11 +21,13 @@ const unit = (a) => {
 export const pitchOf = ({ count, span }) => (count < 2 ? 0 : Math.abs(Math.abs(span) - 360) < 1e-6 ? span / count : span / (count - 1))
 
 /**
- * The copies of how: { mode: 'round' | 'row' | 'grid', axis: { origin, dir }, count, span (degrees) or step (mm), axis2, count2, step2 }.
- * [{ k: its number, 0 the features themselves, i, j, deg?, by? }]: turned about the axis, or moved.
+ * The copies of how: { mode: 'round' | 'row' | 'grid', axis: { origin, dir }, count, span (degrees) or step (mm), axis2, count2, step2 },
+ * or { mode: 'curve', frames: the planes across the curve where they stand (curveline.js), turn }.
+ * [{ k: its number, 0 the features themselves, i, j, deg?, by?, to? }]: turned about the axis, moved, or carried from the first frame to its own.
  */
 export function copiesOf(how) {
   const out = []
+  if (how.mode === 'curve') return how.frames.map((f, k) => ({ k, i: k, j: 0, ...(how.turn ? { to: [how.frames[0], f] } : { by: f.origin.map((x, a) => x - how.frames[0].origin[a]) }) }))
   if (how.mode === 'round') {
     const pitch = pitchOf(how)
     for (let i = 0; i < how.count; i++) out.push({ k: i, i, j: 0, deg: i * pitch })
@@ -40,6 +42,11 @@ export function copiesOf(how) {
 /** What a copy does to a place, and to a way: { at(p), way(n) }. */
 export function motionOf(copy, axis) {
   if (copy.by) return { at: (p) => p.map((x, i) => x + copy.by[i]), way: (n) => n }
+  if (copy.to) {
+    const [a, b] = copy.to
+    const way = (v) => ['basisU', 'basisV', 'normal'].reduce((s, k) => s.map((x, i) => x + dot(a[k], v) * b[k][i]), [0, 0, 0])
+    return { way, at: (p) => way(p.map((x, i) => x - a.origin[i])).map((x, i) => x + b.origin[i]) }
+  }
   const u = unit(axis.dir)
   const [c, s] = [Math.cos(copy.deg * RAD), Math.sin(copy.deg * RAD)]
   const way = (v) => {
@@ -160,12 +167,20 @@ export function notRepeated(fulls, rows) {
   return fulls.some((f) => f.kind !== 'sketch') && named.some((b) => !own.has(Math.floor(b))) ? null : t('Nothing here changes a body: pick a cut, a hole, a boss, with what is made on it.')
 }
 
-/** The engine's pattern of features: ids, in the list's order (their sketches change nothing and are left out); how: copiesOf's, its axes with `ref`, the engine's own word for each; wanted: the numbers of the copies to make. */
+/** The feature a pattern goes straight after, so that what stands on what it repeats goes on standing on it: the last it repeats, or the line it runs along where that was made later. null where that is the last of all. all: every feature, in order. */
+export function placeAfter(all, { features, path }) {
+  const at = Math.max(...[...features, path].map((id) => all.findIndex((f) => f.id === id)))
+  return at < 0 || at === all.length - 1 ? null : all[at].id
+}
+
+/** The engine's pattern of features: ids, in the list's order (their sketches change nothing and are left out); how: copiesOf's, its axes with `ref`, the engine's own word for each, its curve as `path` with step 0 for evenly to its end; wanted: the numbers of the copies to make. */
 export function patternFor({ ids, rows, how, wanted }) {
   const grid = how.mode === 'grid' && how.count2 > 1
   const skip = copiesOf(how).flatMap((c) => (c.k && !wanted.has(c.k) ? [c.k] : []))
+  const features = ids.filter((id) => makers(rows, id)?.kind !== 'sketch')
+  if (how.mode === 'curve') return { features, mode: 'curve', path: how.path, turn: how.turn, count: how.count, step: how.step, skip: skip.length ? skip : null }
   return {
-    features: ids.filter((id) => makers(rows, id)?.kind !== 'sketch'),
+    features,
     mode: how.mode === 'round' ? 'circular' : 'linear',
     axis: how.axis.ref,
     count: how.count,
@@ -177,8 +192,9 @@ export function patternFor({ ids, rows, how, wanted }) {
 }
 const refOf = (a, posed = 'was') => (a?.kind === 'world' ? (a.pose || a.system ? posed : a.axis) : a?.kind === 'element' && Number.isInteger(a.id) ? String(a.id) : null)
 
-/** A pattern of features as the box shows it: { mode, axis, axis2, count, span, step, count2, step2, out: the copies left out }; null for one it has no words for. full: it whole. */
+/** A pattern of features as the box shows it: { mode, axis, axis2, count, span, step, count2, step2, out: the copies left out }, along a curve { mode, path, turn, count, step, out }; null for one it has no words for. full: it whole. */
 export function howOf(full) {
+  if (full.kind === 'pattern' && full.features?.length && full.mode === 'curve') return Number.isInteger(full.path) ? { mode: 'curve', path: full.path, turn: full.turn === true, count: full.count, step: full.step ?? 0, out: full.skip ?? [] } : null
   const [axis, axis2] = [refOf(full.axis), full.axis2 ? refOf(full.axis2, 'was2') : 'y']
   if (full.kind !== 'pattern' || !full.features?.length || !axis || !axis2) return null
   const round = full.mode === 'circular'
@@ -189,7 +205,8 @@ export function howOf(full) {
 export function changedIn(full, now) {
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
   const axis = (a) => (a ? [refOf(a), a.pose ?? null] : null)
-  return Object.fromEntries(Object.entries(now).filter(([k, v]) => !(k.startsWith('axis') ? same(axis(full[k]), axis(v)) : same(full[k], v))))
+  // An angle, a spacing or one along a curve: with another mode the step is said anew.
+  return Object.fromEntries(Object.entries(now).filter(([k, v]) => (k === 'step' && now.mode !== full.mode) || !(k.startsWith('axis') ? same(axis(full[k]), axis(v)) : same(full[k], v))))
 }
 
 /** What the engine says of a pattern made: the copies that lie beside the body and take nothing from it, by the numbers the box shows. */

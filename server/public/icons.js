@@ -174,6 +174,8 @@ export const ICONS = {
   offsetBody: p('M8 8h8v8H8z') + dash('M3.5 3.5h17v17h-17z', '2.5 2') + p('M16 12h2.5'),
   moveFace: p('M12 5H4v14h8') + `<path d="M12 4h2.5v16H12z" fill="currentColor" fill-opacity="0.35"/>` + p('M17 12h5M19.5 9.5L22 12l-2.5 2.5'),
   deleteFace: p('M12 21l-8-4.5v-9L12 3l8 4.5v3M4 7.5l8 4.5v9M12 12l4-2.2M15.5 14.5l6 6M21.5 14.5l-6 6'),
+  replaceFace: p('M4 11v9h16v-9') + dash('M4 11h16', '2.5 2') + `<path d="M4 11c4-9.5 12-9.5 16 0z" fill="currentColor" fill-opacity="0.35"/>`,
+  splitFace: p('M3 16.5L8 5h13l-5 11.5zM9.5 16.5L14.5 5') + `<path d="M14.5 5H21l-5 11.5H9.5z" fill="currentColor" fill-opacity="0.35"/>` + p('M8 20.5L9.5 16.5'),
   moveBody: p('M12 2.5v19M2.5 12h19M9.7 4.8L12 2.5l2.3 2.3M9.7 19.2l2.3 2.3 2.3-2.3M4.8 9.7L2.5 12l2.3 2.3M19.2 9.7l2.3 2.3-2.3 2.3'),
   boolean: `${ring(9, 12, 6)}${ring(15, 12, 6)}<path d="M12 6.8a6 6 0 0 1 0 10.4 6 6 0 0 1 0-10.4z" fill="currentColor" fill-opacity="0.35" stroke="none"/>`,
   split: p('M10 4H4v16h6M14 4h6v16h-6') + dash('M12 2v20', '3 2'),

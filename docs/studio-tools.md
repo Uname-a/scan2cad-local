@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan 365280f (ScanRuler 0.15.11). Run of 2026-12-24.
+Engine: Banana Scan 7d8cde7 (ScanRuler 0.15.11). Run of 2026-12-24, late: every
+answer as on `365280f`, to the last digit shown.
 
-Seventy-four of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-seven of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
 stand here with the reason; in this run there is none. The other 31 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
@@ -58,6 +59,7 @@ Both are made in `server/bench/toolpart.js`.
 | Reference | Point | `element_fit` | the plate’s top | Point 1 |
 | Reference | Curved patch | `scan_fit_surface` | the lump | read as a dome |
 | Reference | Construct | `element_construct` | a fitted plane | Plane 2 |
+| Reference | Coordinate system | `align_system_add` | a name, zero at the fitted ball | zero along X in mm -44.999 |
 | Reference | Dimension | `dimension_add` | the bore, from the underside and two sides | true position in mm 0.008 |
 | Reference | Caliper | `dimension_caliper` | the slot, across | width 5.92 |
 | Sketch | Sketch from the scan’s cut | the page’s own | the plate’s scan, cut at 4 mm | a sketch of 11 lines and arcs |
@@ -87,6 +89,8 @@ Both are made in `server/bench/toolpart.js`.
 | Modify | Offset the body | kind `offsetBody` | a block | a larger block |
 | Modify | Move a face | kind `moveFace` | the plate’s side | volume in mm³ 68491.682 |
 | Modify | Delete a face | kind `deleteFace` | the bore | volume in mm³ 67200 |
+| Modify | Replace a face | kind `replaceFace` | a block’s top, by a slope pulled from a line short of its sides | volume in mm³ 6480 |
+| Modify | Split a face | kind `splitFace` | a block’s top, along a line across it | its larger half in mm² 288, volume in mm³ 6048 |
 | Modify | Move the body | kind `moveBody` | a block | height in mm 18 |
 | Modify | Combine bodies | kind `boolean` | the plate and a block | bodies 1 |
 | Modify | Split | kind `split` | the plate, with an open surface across it | volume in mm³ 33600 |
@@ -152,7 +156,10 @@ elements picked together, not through the Construct box.
 window on a made-up part of four planes, a cylinder and a domed top: six fitted
 surfaces closed into a solid in one press, its STEP read back closed; the same
 undone, done again and tried with nothing carried on; its top filled with a
-patch; the solid cut by a surface, each side clicked in turn.
+patch; the solid cut by a surface, each side clicked in turn. Again with the
+pieces shown: kept and dropped by clicks in the view and in the box; two sheets
+sewn over a gap of 0.3 mm; an opening filled from its edges alone, touching and
+tangent; a surface offset through *Offset the body*.
 
 What holds a sketch, and *Size it all* (X14), were tried in Studio's window on an
 outline fitted to the bench bracket: four pieces held by the scan alone, fully
@@ -169,10 +176,16 @@ both windows: a key given, one taken from another tool, S refused; saved, read b
 Studio and by one open already; six of the two programs' names looked up on the
 page and in the search.
 
+*Align the scan* with a part modelled (X8) was tried in the window on a plate with
+four holes: to a hole's centre and 45° round, by Quick, by symmetry, taken back and
+done again, the part going along each time. *On a CAD part or scan* laid the scan on
+a STEP of that plate with the part going along, then *Align the scan* took all
+three along.
+
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one
-red and left out by a click in the view; on that pocket, round an axis; and on a
-boss with a hole, in a grid.
+red and left out by a click in the view, and opened again to leave out another;
+about a line pointing down; and on a pocket with its rounds, round an axis.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six

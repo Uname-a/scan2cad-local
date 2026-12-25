@@ -231,6 +231,7 @@ const TRIED = {
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
   'fit-point': { on: 'the plate’s top', box: () => ({ at: TOP }), said: (j) => j.element.name },
   'fit-patch': { on: 'the lump', box: () => ({ box: LUMP }), said: (j) => isTrue(j.best === 'quadric', 'read as a dome') },
+  system: { on: 'a name, zero at the fitted ball', box: async () => ({ name: 'Jig', origin: { element: await fitted('sphere', [-45, 20, 24]) } }), said: (j) => near(j.system.origin[0], -45, 0.05, 'zero along X in mm') },
   construct: { on: 'a fitted plane', box: async () => ({ refs: [await fitted('plane', TOP)], params: [5] }), said: (j) => j.element.name },
   // The one that asks the most of its box: three datums and a place. The bore is drawn 45 and 57 mm from the two sides.
   dimension: { on: 'the bore, from the underside and two sides', box: async () => ({ type: 'loc-position', refs: [await fitted('cylinder', [-10, 22, 4]), await fitted('plane', [40, 25, 0]), await fitted('plane', [-60, 0, 4]), await fitted('plane', SIDE)], position: { x: 45, y: 57 } }), said: (j) => near(j.dimension?.value ?? j.value, 0, 0.1, 'true position in mm') },
@@ -307,6 +308,25 @@ const TRIED = {
   'offset-body': { on: 'a block', box: async () => ({ body: await block(), distance: 1, keep: false }), said: () => isTrue(last().volume > 24 * 18 * 14 * 1.2, 'a larger block') },
   'move-face': { on: 'the plate’s side', box: async () => ({ body: own(), faces: [await face(...SIDE)], offset: 2 }), said: () => volume(state.bodies[0], PLATE + 120 * 8 * 2, 0.001) },
   'delete-face': { on: 'the bore', box: async () => ({ body: own(), faces: [await face(-10, 22, 4)] }), said: () => volume(state.bodies[0], 120 * 70 * 8, 0.0001) },
+  'replace-face': {
+    on: 'a block’s top, by a slope pulled from a line short of its sides',
+    box: async () => {
+      const body = await block()
+      const line = await add({ kind: 'sketch', plane: upright(23), sketch: { entities: [{ kind: 'line', a: [20, 22], b: [26, 42] }] } })
+      return { body, faces: [await face(32, 23, 22)], sheet: (await add({ kind: 'sheet', sketchId: line.id, from: -20, to: 20 })).id }
+    },
+    // 23 mm high in its middle, where it was 22.
+    said: () => volume(last(), 24 * 18 * 15, 0.0001),
+  },
+  'split-face': {
+    on: 'a block’s top, along a line across it',
+    box: async () => {
+      const body = await block()
+      const line = await add({ kind: 'sketch', plane: 'XY', sketch: { entities: [{ kind: 'line', a: [28, 5], b: [28, 40] }] } })
+      return { body, faces: [await face(32, 23, 22)], sketchId: line.id }
+    },
+    said: (j) => `${near(j.result.parted.pieces[0].area, 16 * 18, 0.001, 'its larger half in mm²')}, ${volume(last(), 24 * 18 * 14)}`,
+  },
   'move-body': { on: 'a block', box: async () => ({ bodies: [await block()], translate: [0, 0, 10] }), said: () => near(last().bounds.min[2], 18, 0.001, 'height in mm') },
   boolean: { on: 'the plate and a block', box: async () => ({ body: own(), tool: await block(4) }), said: () => near(state.bodies.length, 1, 0, 'bodies') },
   split: {

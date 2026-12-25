@@ -167,3 +167,20 @@ test('a patch network by curves asks for a point in each region to fill', () => 
   assert.deepEqual(problemsOf(fields, rawOf(fields, { curves: [[0, 0, 0]] })).map((p) => p.path), ['fill'])
   assert.deepEqual(problemsOf(fields, rawOf(fields, { curves: [[0, 0, 0]], fill: [[1, 1, 0]] })), [])
 })
+
+test('replacing a face starts from the surface made last, and says how far the face moved; a split says how many faces came of it (PARITY.md X21)', async () => {
+  const { startFor } = await import('../public/studio/tool-run.js')
+  const was = session.state
+  session.state = { bodies: [{ id: 2, name: 'Block', solid: true }, { id: 5, name: 'Dome', solid: false }, { id: 7, name: 'Other', solid: true }] }
+  try {
+    const [replace, split] = ['replace-face', 'split-face'].map(commandOf)
+    assert.deepEqual(startFor(replace, { body: 2, faces: [4] }), { sheet: 5, body: 2, faces: [4] })
+    assert.equal(startFor(replace, { sheet: 9 }).sheet, 9, 'one that is given stays')
+    assert.equal(replace.told({ result: { replaced: { off: [4.03, 7.05], area: 10, healed: 4 } } }), 'The new face lies 4.03 mm to 7.05 mm off the old one. 4 faces beside it were healed over first.')
+    assert.equal(replace.told({ result: { replaced: { off: [2, 2], area: 10 } } }), 'The new face lies 2.00 mm off the old one.')
+    assert.equal(split.told({ result: { parted: { faces: 1, pieces: [{}, {}] } } }), 'It is 2 faces now.')
+    assert.equal(split.told({ result: {} }), '')
+  } finally {
+    session.state = was
+  }
+})

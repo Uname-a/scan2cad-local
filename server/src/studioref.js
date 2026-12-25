@@ -19,7 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { outline } from '../public/facemesh.js'
 import { nearestOn } from '../public/mesh/signed.js'
-import { after, back, placed, pointed } from '../public/studio/rigid.js'
+import { after, back, between, placed, pointed } from '../public/studio/rigid.js'
 import { writeFileAtomic } from './atomic.js'
 import { overSurface } from './cloud/placeadded.js'
 import { applyTo, compose, fitSteady, intrusion, invert, measure, pairsPose, poseFrom, prepareScan, rodrigues, solve6, voxelFor } from './cloud/register.js'
@@ -55,6 +55,41 @@ export function keepReference(dir, note) {
   writeFileAtomic(path.join(dir, NOTE), JSON.stringify(note))
   return note
 }
+/** Two places of the scan so near are one: Undo brings back the same numbers, a part opened again nearly so. */
+const SAME = 1e-6
+const samePose = (a, b) => (between(a, b) ? Object.entries(between(a, b)) : []).every(([k, list]) => list.every((v, i) => Math.abs(v - (k === 'r' && i % 4 === 0 ? 1 : 0)) < SAME))
+/** So many places of the scan are remembered with where the reference stood then. */
+const PLACES_KEPT = 200
+/**
+ * What is kept of a reference, as it stands with the scan where it lies now (scan: its pose) after so many steps of the history.
+ * One the scan was laid on goes along when that is aligned again (anew); one that was not stays as its file has it. How it stood
+ * is kept with each place of the scan (places: [{ steps, scan, pose, laid }]; at: which it is now), for Undo and Redo to bring back:
+ * by the steps too, as the scan may be aligned again to where it once lay. since: the session they are of; another begins with
+ * the one place, where the part was kept.
+ */
+export function standsWith(note, scan, { steps = 0, anew = false, since = null } = {}) {
+  let places = note.places ?? [{ steps, scan, pose: note.pose ?? null, laid: Boolean(note.pose) }]
+  let last = places[note.at ?? places.length - 1]
+  if (note.places && note.since !== since) {
+    if (!samePose(last.scan, scan)) last = places.findLast((p) => samePose(p.scan, scan)) ?? last
+    places = [(last = { ...last, steps: 0 })]
+  }
+  const same = places.flatMap((p, i) => (samePose(p.scan, scan) ? [i] : []))
+  const at = same.findLast((i) => places[i].steps <= steps) ?? same.at(-1) ?? -1
+  if (at >= 0 && (!anew || samePose(last.scan, scan))) return { ...note, since, places, at, pose: places[at].pose, laid: places[at].laid }
+  const now = { steps, scan, laid: last.laid, pose: last.laid ? after(between(last.scan, scan), last.pose) : last.pose }
+  // Aligned anew, what was undone before is not done again.
+  const before = anew ? places.filter((p) => p === last || p.steps < steps) : places
+  const all = [...before, now].slice(-PLACES_KEPT)
+  return { ...note, since, places: all, at: all.length - 1, pose: now.pose, laid: now.laid }
+}
+/** It stood elsewhere, with the scan where it is: pose; laid: whether the scan lies on it there. */
+export function stoodAt(note, scan, pose, laid = pose !== null, how = {}) {
+  const now = standsWith(note, scan, how)
+  return { ...now, places: now.places.with(now.at, { ...now.places[now.at], pose, laid }), pose, laid }
+}
+/** As the window is told it. */
+export const toldOf = ({ places: _p, at: _a, since: _s, ...note }) => note
 export function dropReference(dir) {
   for (const f of [NOTE, REFERENCE_FILE]) fs.rmSync(path.join(dir, f), { force: true })
 }

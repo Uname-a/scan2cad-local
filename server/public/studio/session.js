@@ -20,7 +20,7 @@ import { wholeSchema } from './formmodel.js'
  * null; ended: { why, code } or null; byAi: the features the AI model or the person's agent made or changed here, by id,
  * 'model' or 'agent' (ask.js); asker: who is at it now: 'model', 'agent', 'waiting' (for the agent) or null.
  */
-export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Map(), asker: null }
+export const session = { job: null, name: '', T: null, state: null, tools: [], kinds: [], shape: null, busy: false, doing: null, reading: 0, fitWas: null, shapeError: null, ended: null, byAi: new Map(), asker: null, stops: 0 }
 
 const listeners = new Map()
 /**
@@ -116,15 +116,17 @@ function take(state) {
   emit('state')
 }
 
+const NOT_BUILT = 'not built'
 /** The state as the last shape found it: the features it says failed, and its fit. */
 function takeShape(shape) {
   const failed = new Map(shape.failed.map((f) => [f.id, f.message]))
   const was = failedIds(session.state.features)
   const features = session.state.features.map((f) => {
     if (failed.has(f.id)) return { ...f, status: 'failed', message: failed.get(f.id) || f.message }
-    return was.has(f.id) ? { ...f, status: 'ok', message: undefined } : f
+    // Waiting to be built when the state was read (a sketch the part was turned with), and built since.
+    return was.has(f.id) || (f.status === NOT_BUILT && shape.unbuilt && !shape.unbuilt.includes(f.id)) ? { ...f, status: 'ok', message: undefined } : f
   })
-  session.state = { ...session.state, features, fit: shape.fit, before: shape.before ?? session.state.before, building: false }
+  session.state = { ...session.state, features, bodies: shape.bodies ?? session.state.bodies, fit: shape.fit, before: shape.before ?? session.state.before, building: false }
 }
 
 /** What the part is built from, as the state says it: the same twice, the same part. Names, elements, dimensions and sections are not of it. */
@@ -137,7 +139,7 @@ const madeOf = (s) =>
     s.scan,
   ])
 /** Tools that write only beside the part: names, notes, reference geometry, dimensions. The part is not built again for them. */
-const BESIDE = /^(element_|dimension_|section_|thickness_|deviation_|flat_|view_|workspace_|reverse_(note|plan|feature_rename)|reverse_parameter_(add|rename|remove))/
+const BESIDE = /^(align_system_|element_|dimension_|section_|thickness_|deviation_|flat_|view_|workspace_|reverse_(note|plan|feature_rename)|reverse_parameter_(add|rename|remove))/
 
 /** A feature or a body given another name, and nothing else. */
 const onlyNamed = (tool, args) => (tool === 'reverse_feature_update' && args.set && Object.keys(args.set).join() === 'name') || (tool === 'reverse_body_set' && !('color' in args))
@@ -147,7 +149,7 @@ async function follow(was, tool = null, args = {}) {
   if (!session.state || session.ended) return
   if (was && was.seq === session.state.seq && !session.state.building && !session.shapeError) return
   const same = was && !session.state.building && madeOf(was) === madeOf(session.state)
-  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections])
+  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections, s.systems])
   // Undone or redone: beside the part only where something beside it is what changed.
   if (same && !session.shapeError && (tool ? BESIDE.test(tool) || onlyNamed(tool, args) : named(was) !== named(session.state))) return
   await shapeNow()
@@ -258,6 +260,8 @@ export async function reset() {
 
 /** Stop the step under way and those behind it. What was stopped answers for itself. */
 export async function stop() {
+  // Work of several calls (tries.js) hears it between two of them too.
+  session.stops++
   await api('studio', { body: { action: 'stop' } }).catch((err) => {
     throw noteEnd(err)
   })
@@ -379,13 +383,14 @@ export async function featureSchema(kind) {
   return schemas.get(kind)
 }
 
-/** The part's things by name, for a form's choices: { sketches, bodies, features, rounds, networks, elements, parameters, sections, dimensions }, each [{ id, name, kind? }]. */
+/** The part's things by name, for a form's choices: { sketches, bodies, features, rounds, networks, elements, parameters, sections, dimensions, systems }, each [{ id, name, kind? }]. */
 export function lists() {
   const s = session.state
   const rows = (list) => (list ?? []).map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
   return {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
     bodies: rows(s?.bodies),
+    surfaces: rows(s?.bodies.filter((b) => !b.solid)),
     features: rows(s?.features),
     rounds: rows(s?.features.filter((f) => ['fillet', 'chamfer'].includes(f.kind))),
     networks: rows(s?.features.filter((f) => f.kind === 'network')),
@@ -393,6 +398,8 @@ export function lists() {
     parameters: rows(s?.parameters),
     sections: rows(s?.sections),
     dimensions: rows(s?.dimensions),
+    // By name alone, as the engine takes them; the scanner's own is always there.
+    systems: [...(s?.systems ?? []).map(({ name }) => ({ id: name, name })), { id: 'scanner', name: t('The scanner’s') }],
   }
 }
 

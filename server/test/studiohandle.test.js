@@ -141,6 +141,8 @@ test('a revolve’s dot stands on the outermost place of its outline, turned rig
   near(turned(h.turn.start, h.turn, 90).slice(0, 2), [-3, 9])
   assert.equal(at(undefined).deg, 360, 'a whole turn where none is typed')
   near(at(10, { kind: 'world', axis: 'x' }).turn.axis, [1, 0, 0])
+  // One of the axes the part had before it was aligned again.
+  near(at(10, { kind: 'world', axis: 'x', pose: [0, 0, 1, 5, 1, 0, 0, 0, 0, 1, 0, 0] }).turn.axis, [0, 1, 0])
   near(at(10, { kind: 'element', name: 'Bore' }).turn.axis, [0, 0, 1])
   assert.equal(at(10, { kind: 'element', id: 7 }), null)
   assert.equal(at(720), null)

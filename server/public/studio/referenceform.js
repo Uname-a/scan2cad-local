@@ -25,10 +25,13 @@ const MOST = 12
 /** How far right of the view's middle what is clicked on stands, px: this box lies over the left. */
 const BESIDE = 120
 
+/** Where the reference stands, and whether the scan lies on it there. */
+const stands = () => ({ pose: referenceNow()?.pose ?? null, laid: Boolean(referenceNow()?.laid) })
+
 /** The box's form (toolbox.js OWN). */
 export function referenceForm(el, host) {
   /** mark: the engine's before the box moved the scan; was: the reference's place then; laid: the service's answer that stands, or null; pairs; faces: their numbers; turn: goes up with each way begun, so that the picks of the one before it end. */
-  const now = { mark: null, was: referenceNow()?.pose ?? null, laid: null, how: null, pairs: [], faces: [], turn: 0, gone: false, busy: null, moves: session.state?.features?.length ? 'reference' : 'scan' }
+  const now = { mark: null, was: stands(), laid: null, how: null, pairs: [], faces: [], turn: 0, gone: false, busy: null, moves: session.state?.features?.length ? 'reference' : 'scan' }
   const file = make('input', { type: 'file', accept: '.step,.stp,.stl,.ply,.obj,.3mf', hidden: true, 'aria-label': t('The reference’s file') })
   const choose = make('button', { class: 'small', click: () => file.click() })
   const away = make('button', { class: 'small', text: t('Take it away'), click: () => takeAway().then(() => !now.gone && start()).catch(told) })
@@ -69,7 +72,7 @@ export function referenceForm(el, host) {
   }
   /** The box for the reference there is now. */
   function start() {
-    Object.assign(now, { pairs: [], faces: [], how: null, laid: null, was: referenceNow()?.pose ?? null })
+    Object.assign(now, { pairs: [], faces: [], how: null, laid: null, was: stands() })
     host.say('')
     dress()
   }
@@ -224,12 +227,14 @@ export function referenceForm(el, host) {
     const { laid } = await change({ lay: { how, pairs: now.pairs, faces: now.faces, close: close.checked } })
     if (now.gone) return
     if (now.moves === 'reference') {
-      now.was = referenceNow().pose
-      await change({ pose: after(back(laid.move), now.was) })
+      now.was = stands()
+      await change({ pose: after(back(laid.move), now.was.pose), laid: true })
     } else {
       now.mark ??= (await quietly('history_checkpoint')).json?.checkpoint ?? null
-      const r = await quietly('align_datum', laid.args)
+      const r = await quietly('align_datum', { ...laid.args, ...(session.state?.features?.length ? { carry: true } : {}) })
       if (!r.ok) throw new Error(plainly(r.error))
+      // The scan came to it: it stays, and from now on goes with the scan.
+      await change({ pose: now.was.pose, laid: true })
     }
     now.laid = { ...laid, moved: now.moves }
     viewer().fit()
@@ -237,7 +242,7 @@ export function referenceForm(el, host) {
   /** The scan, and the reference, as they lay before the box. */
   async function undo() {
     if (!now.laid) return
-    if (now.laid.moved === 'reference') await change({ pose: now.was })
+    if (now.laid.moved === 'reference') await change(now.was)
     else {
       const r = await quietly('history_restore', { checkpoint: now.mark })
       if (!r.ok) throw new Error(plainly(r.error))

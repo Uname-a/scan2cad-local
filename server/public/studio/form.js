@@ -271,7 +271,8 @@ export function schemaForm(el, schema, opts = {}) {
     if (now < 0 && v !== undefined && v !== null && v !== '') {
       now = options.findIndex((o) => o.also !== undefined && o.also === v)
       if (now >= 0) options[now] = { ...options[now], value: v }
-      else now = options.push({ value: v, label: String(v) }) - 1
+      // A body that went into another is no body now: by the name of the feature that made it.
+      else now = options.push({ value: v, label: (f.list && lists.features?.find((x) => x.id === v)?.name) || String(v) }) - 1
     }
     const usual = options.find((o) => f.default !== undefined && same(o.value, f.default))
     const none = usual && !f.required ? t('Usual ({name})', { name: usual.label }) : list && !options.length ? t('None yet') : f.required ? t('Choose…') : '–'

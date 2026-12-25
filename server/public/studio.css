@@ -120,6 +120,18 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 .rp-copies { display: flex; flex-wrap: wrap; gap: 3px; max-height: 96px; overflow: auto; } .rp-copies button { min-width: 28px; padding: 1px 5px; }
 .rp-copies .rp-in { border-color: var(--accent); } .rp-copies .rp-bad { border-color: var(--bad); color: var(--bad); font-weight: 600; } .rp-copies .rp-out { opacity: .5; text-decoration: line-through; }
 .cp-along { display: grid; gap: 2px; max-height: 170px; overflow: auto; }
+/* A body moved onto the scan (refitform.js): a row a face. */
+.rb-form .cut-line > :is(label, .rb-label) { flex: 0 0 88px; }
+.rb-form ul, .rb-form ol { margin: 0; padding: 0; list-style: none; }
+.rb-held li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: var(--fs-s); }
+.rb-held:empty, .rb-rows:empty { display: none; }
+.rb-rows { display: grid; gap: var(--s1); }
+.rb-rows summary { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-s); }
+.rb-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.rb-rows ol { display: grid; gap: 1px; padding-top: 2px; }
+.rb-rows li > button.place { display: grid; justify-items: start; gap: 0; width: 100%; padding: 3px var(--s2); text-align: left; border-color: transparent; }
+.rb-rows li > button.place[aria-pressed="true"] { border-color: var(--accent); }
+.rb-whole { display: grid; gap: var(--s1); padding: var(--s1) var(--s2) var(--s2); font-size: var(--fs-xs); } .rb-whole p { margin: 0; } .rb-whole .rb-gone { color: var(--warn); }
 #st-history li.st-roll { gap: var(--s2); min-height: 22px; padding: 0 var(--s2); font-size: var(--fs-xs); color: var(--warn); }
 .st-roll span { flex: 1; display: flex; align-items: center; gap: var(--s2); }
 .st-roll span::before, .st-roll span::after { content: ''; flex: 1; border-top: 1px dashed var(--warn); }

@@ -282,7 +282,7 @@ rounded and patterned, and the speed of the job is the number of clicks from
 | Holes | Hole with its standard forms | By sketch and cut | A plain hole, a thread by its standard, the report's standard sizes; every form as one feature, by its screw or read off the scan (X19) | — |
 | Draft, shell, thicken | Draft about a neutral plane or a parting line, the angle estimated from the mesh; shell, thicken, offset (Plus and Pro) | Draft a face; shell; thicken and offset | Draft (the angle read off the scan), shell, thicken, offset; shell and thicken at the scan's own wall | Several thicknesses in one shell (X22, waits for the engine) |
 | Patterns, mirror | Linear, circular, along a curve (Pro); of faces; mirror | Linear, circular, mirror | Bodies in a row, a grid or round an axis; sketch pieces; mirror; the scan's repeats counted (`scan_pattern`) | Features repeated, along a curve, with gaps, straight from the count (X20) |
-| Faces moved | Delete, move, replace, split face; **Refit**: the faces of a body brought in from CAD fitted to the scan again, tightly, loosely or left | Move, offset, draft a face; a surface extended | Move, delete (healed), replace, split, offset the body, split by a surface; a feature's own numbers fitted to the scan again | A face replaced by a fitted one, a face split, a surface carried on past its edge: built 24 December. A face untrimmed, a brought-in body's faces refitted (X21) |
+| Faces moved | Delete, move, replace, split face; **Refit**: the faces of a body brought in from CAD fitted to the scan again, tightly, loosely or left | Move, offset, draft a face; a surface extended | Move, delete (healed), replace, split, offset the body, split by a surface; a feature's own numbers fitted to the scan again | A face replaced by a fitted one, a face split, a surface carried on past its edge: built 24 December. A face untrimmed, a brought-in body's faces refitted: built 25 December (X21) |
 | Special | Emboss, helix, spiral, unroll and roll (Pro) | Helix; roll and unroll; flatten with its strain | Wrap (emboss on a cylinder, cone or freeform), unroll, gear, thread, sheet with its flat pattern, a rib or a thin wall along a line (X19) | A rib drawn from the side (X19, the engine's) |
 
 The kinds are nearly all there. Both programs read a round's radius off the
@@ -856,8 +856,8 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   blocked hole) marked. *Done when:* the flange's bolt circle is one hole,
   one click on "Make the pattern", and a part with one of six holes plugged
   shows that copy in red.
-- **X21 · engine · M · P2 · Faces replaced, split and carried on: all but
-  untrim and refit built 24 December.**
+- **X21 · engine · M · P2 · Faces replaced, split and carried on:** *built
+  24 and 25 December.*
   **Replace a face**: a face of the body swapped for a surface fitted to
   the scan there, the neighbours carried on or cut back to meet it (the
   main window's "Cut the part to this surface" does a special case by a
@@ -888,10 +888,36 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   dome, a valid solid of 6 faces; its STEP read back closed. A block's side
   split at 5 mm, its upper half leaned 3° alone, volume as reckoned. (The kernel
   leans no half whose neighbour in the same plane stays, cut upright.)
-  Left: **Untrim** a face back to its whole surface. **Refit a brought-in body**: the faces of a STEP imported as
-  bodies moved onto the scan, each held tightly, loosely or left alone
-  (Design X's Refit; `reverse_feature_refit` does it for a feature's own
-  numbers today). *Done when:* the housing's
+  **Untrim** a face back to its whole surface: *built 25 December* (the
+  engine's `untrim`), *Untrim a face* on *Surface* and beside a face picked in
+  the view. The answer says how large the surface is beside the face, how many
+  holes closed and how far it goes on. An edge of a hole picked closes that one
+  alone, an outer edge carries the surface on past that side alone.
+  **Refit a brought-in body**: *built 25 December* (the engine's `refitBody`),
+  *Move onto the scan* on *Solid*, beside *Import a STEP*, and a double-click on
+  its row in the History (`studio/refitbody.js`, `studio/refitform.js`). The
+  faces are held tight to the scan, loosely or left, all alike or some of them
+  clicked otherwise; one press moves them, with the seconds counted and a Stop.
+  The engine names only the faces it judges of another shape than the scan, two
+  where thirteen stand off, so the app holds places all over every face against
+  the scan again itself: each face wears the colour of what became of it and has
+  a row, those off the scan first, with how far it went, how much of it is off
+  and by how much, why one stayed, and which others it is still square or in line
+  with. A click on a row turns the view to the face, one on a face opens its row.
+  *Tried* in the window on a real scan, the m12-charger, with both its STEPs.
+  The engineer's (98 faces): 64 of 74 moved, by 0.18 mm at most; the 10 that
+  stay are two bent pins, and say so; none stands off; 98.2 % of the scan
+  within 0.1 mm before, 98.9 % after. A plain one (54 faces): all 50 moved, by
+  0.20 mm at most, and 13 still stand 0.4 to 2.3 mm off, each named, for the
+  model lacks what the scan has there. A side of the made-up plate, 0.3 mm too far
+  out, came back to 0.001 mm. The engine takes 23 to 29 s for these alone, the
+  window 35 to 70 s on a busy machine; a Stop was answered after 15 s. *Not every
+  body goes:* held loosely all round, the plain one is refused, as its faces do
+  not close where they then stand. The box lists the four faces it breaks at, each
+  with a *Leave it*. A ring-shaped or freeform face is never moved by the engine,
+  nor what runs on smoothly from it. Kept, opened again and opened from the
+  History it has its rows again; the CAD scripts bring the body in after it.
+  *Done when:* the housing's
   flat roof is replaced by its fitted dome in one feature that survives a
   change of the wall's height.
 - **X22 · both · S · P3 · A shell at the scan's own wall: the app's half

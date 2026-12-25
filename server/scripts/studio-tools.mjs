@@ -298,6 +298,14 @@ const TRIED = {
     },
     said: () => volume(others()[0], PLATE),
   },
+  'refit-body': {
+    on: 'the plate with a side 0.3 mm too far out',
+    run: async () => {
+      await add({ kind: 'moveFace', body: own(), faces: [await face(...SIDE)], offset: 0.3 })
+      return call('reverse_feature_add', { feature: { kind: 'refitBody', body: own() } })
+    },
+    said: (j) => `${near(Math.max(...j.result.refit.faces.map((f) => f.shift)), 0.3, 0.1, 'the farthest face moved, mm')}, ${volume(state.bodies[0], PLATE, 0.002)}`,
+  },
 
   // Modify
   round: { on: 'an upright edge of the plate', box: async () => ({ body: own(), edges: [await edge(60, 35, 4)], radius: 5 }), said: () => volume(state.bodies[0], PLATE - (25 - (Math.PI * 25) / 4) * 8, 0.0001) },
@@ -370,6 +378,11 @@ const TRIED = {
       return { body: sheet, edges: [await rim(sheet, 32, 14, 20)], distance: 5 }
     },
     said: () => near(last().bounds.max[2], 25, 0.001, 'top in mm'),
+  },
+  untrim: {
+    on: 'the plate’s top, its bores closed, 5 mm past it',
+    box: async () => ({ body: own(), faces: [await face(...TOP)], by: 5 }),
+    said: (j) => `${near(j.result.untrimmed.area, 130 * 80, 1, 'area in mm²')}, ${near(j.result.untrimmed.holes, 0, 99, 'holes closed')}`,
   },
   extract: { on: 'the ball’s fitted sphere', box: async () => ({ element: await fitted('sphere', [-45, 20, 24]) }), said: () => volume(last(), (4 / 3) * Math.PI * 729) },
   wrap: {

@@ -29,6 +29,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   part should lie before you get it, and the CAD scripts say so where the STEP
   beside them lies in the scanner's coordinates and not in the part's.
 
+- **A STEP moved onto the scan.** *Move onto the scan* on Studio's Solid tab takes a
+  body brought in from a STEP file and moves, turns and resizes its faces until they
+  lie on the scan. Each face can be held tight, loosely or left where it is. Every
+  face is then held against the scan again and wears the colour of what became of it:
+  its row says how far it went, or why it stayed, and which faces still stand off
+  because the part has a shape there that the file lacks. A hundred faces take up to
+  a minute, with a Stop.
+
+- **A face untrimmed.** *Untrim a face* on the Surface tab makes a surface of its own
+  of a face of the body: whole, its holes closed and its sides carried on, or past
+  the edges you pick alone. To split, sew or replace a face with.
+
 - **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
   a flat roof the dome fitted to the scan there, in one step that holds when
   the walls below it change. *Split a face* parts a face along a sketch, a surface

@@ -29,6 +29,19 @@ function onFaces(from, colours) {
   return g
 }
 
+/** Each face in a colour of its own, by its number; one without keeps a pale grey. parts: the stage's faceParts(). */
+export function tintLook({ shape, read }, colours) {
+  const all = new Float32Array(read.positions.length)
+  const grey = new THREE.Color('#c3c9d2')
+  read.faces.forEach(({ tris: [from, n] }, i) => {
+    const c = colours.has(i) ? new THREE.Color(colours.get(i)) : grey
+    for (let k = 3 * from; k < 3 * (from + n); k++) c.toArray(all, 3 * read.indices[k])
+  })
+  const g = onFaces(shape, null)
+  g.setAttribute('color', new THREE.BufferAttribute(all, 3))
+  return [new THREE.Mesh(g, skin({ vertexColors: true }))]
+}
+
 /** Pieces of the skin (body.worker.js), each in its colour. */
 export function piecesLook({ positions, normals }, colours) {
   const g = new THREE.BufferGeometry()

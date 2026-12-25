@@ -25,14 +25,14 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
   sketch: ['extrude', 'revolve', 'thin-wall', 'sketch-edit'],
-  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'replace-face', 'split-face', 'round', 'chamfer', 'measure'],
+  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'replace-face', 'split-face', 'untrim', 'round', 'chamfer', 'measure'],
   edge: ['round', 'chamfer', 'rounds-read', 'extend', 'measure'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
-  body: ['move-body', 'shell', 'body-check'],
+  body: ['move-body', 'shell', 'refit-body', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature', 'measure'],
 }
 /** Those that take one thing only, where several faces, edges or bodies are picked. */
-const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read'])
+const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read', 'untrim', 'refit-body'])
 /** An element of these kinds does for an entry where the entry's own `takes` is of faces. */
 const ELEMENTS = { 'sketch-new': ['plane'], hole: ['cylinder', 'circle', 'line'] }
 

@@ -57,6 +57,7 @@ import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
 import { copyForm } from './copyform.js'
+import { refitForm } from './refitform.js'
 import { repeatForm } from './repeatform.js'
 import { howOf } from './repeatmaths.js'
 import { stepBox } from './stepbox.js'
@@ -100,6 +101,7 @@ const OWN = {
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  'refit-body': { form: refitForm, ok: mark('Keep'), wait: mark('Move it first'), then: (r) => joinSteps(r.from, session.state.steps) },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: () => refreshShape() },
   step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
@@ -171,6 +173,11 @@ export async function editFeature(id) {
   if (row.kind === 'pattern') {
     const full = await featureFull(id).catch(() => null)
     if (full && howOf(full)) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'repeatFeature', entry: { ...commandOf('repeat-features'), ok: mark('OK') } }, { editing: full })
+  }
+  // A body moved onto the scan: its faces' rows, as it was made.
+  if (row.kind === 'refitBody') {
+    const full = await featureFull(id).catch(() => null)
+    if (full) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'refitBody', entry: { ...commandOf('refit-body'), ok: mark('OK') } }, { editing: full })
   }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)

@@ -1604,13 +1604,16 @@ on the strip or in the stage it belongs to.
   middle elsewhere, so the same levels fitted 22.2 % of the scan and not 0.3, just
   over the 20 % under which surfaces were tried. A run of the built-in route cut
   short before its part is built prepares its scan again now, and comes out as one
-  that was not. Surfaces are tried under 60 % and kept where they win by enough, 20 points from 40 % on; the
-  scan in slabs too where one body over the whole wins but fits under 90 %; a part
-  that 45 % of its sides say is turned, and not 60, as one more candidate where
+  that was not. Surfaces are tried under 60 % and kept where they win by enough, 20
+  points from 40 % on; the scan in slabs too where one body over the whole wins but
+  fits under 90 %; a part that 45 % of its sides say is turned, and not 60, as one more candidate where
   nothing else fits. **Before a merge that can reach the built-in route, the
   cleanup or the engine's pin, run `node bench/captures.mjs`** (from `server/`): it
   builds the captures and ends with an error where one is worse than the figures in
   `bench/captures.json` (`server/bench/README.md`).
+  f3759c9c is at 83.4 % again, and 44a8ac6f better than it was (57.5 % within 0.1 mm,
+  50.1 before). Cleaned by hand, f3759c9c gained more, 29 to 87 %, so its raw
+  capture is behind the hand's now.
   **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
   the route; where the route closes a profile over a side not scanned.
   A place with only a tool to settle it by sends the part on since, once the

@@ -2966,6 +2966,89 @@ again, its mesh made from it.
 
 <a id="k80"></a>
 
+## K80 · One capture lost by chance, and found again (25 December)
+
+The engine at `a37e1fa`, the app at `b6903c9` with the change below. The same
+measures as the sections below, whose figures "before" are.
+
+| Revo project | | within T | cover | fit | time |
+|---|---|---|---|---|---|
+| f3759c9c | raw, 24 December | 83.4 | 68.3 / 81.3 | 56.3 / 67.2 | 29 min |
+| | raw, 25 December, its engine frozen on the way | 22.1 | 16.9 / 34.6 | 17.6 / 36.5 | |
+| | raw, after | 83.4 | 68.3 / 81.3 | 56.3 / 67.2 | 24 min |
+| | hand, before | 29.4 | 33.3 / 66.8 | 31.4 / 62.7 | |
+| | hand, after | 87.2 | 93.5 / 99.1 | 93.9 / 99.2 | 9 min |
+| 44a8ac6f | raw, before | 50.1 | 64.4 / 79.0 | 57.1 / 70.2 | |
+| | raw, after | 57.5 | 71.2 / 82.9 | 61.4 / 71.3 | 34 min |
+| fc8168ec | raw, before, its engine lost once | 71.1 | 73.9 / 87.1 | 53.6 / 64.3 | |
+| | raw, after | 71.6 | 74.2 / 86.6 | 52.9 / 62.8 | 4 min |
+| 3aed2317 | raw, before and after | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | 5 min |
+| e529f51d | raw, before and after | 55.8 | 74.7 / 89.2 | 51.0 / 61.7 | 6 min |
+| 34cf221e | raw, before and after | 57.9 | 61.3 / 78.1 | 25.2 / 34.5 | 5 min |
+| 72f3b78a | raw, before and after | 51.2 | 52.3 / 86.6 | 27.0 / 45.2 | 7 min |
+
+The times are of a computer with two other engines at work. The closing of a half
+profile told of in the 25 December section on dev was not in this app.
+
+**It was chance, not the code and not the engine's pin.** The code and the engine of
+25 December give both parts. The engine's page freezes in some runs while a sketch
+is built (STUDIO.md W68); it is started afresh, and the run went on from the project
+saved before modelling. The engine then has the middle of the scan elsewhere: at
+0.76, −2.90, 12.17 mm in the session the scan was aligned in, at 0, 0, 20.37 in the
+same scan opened from its project. A section's axes start at that middle, and an
+outline fitted from another start comes out otherwise. f3759c9c's six slabs across Z
+fit 0.3 % of the scan in the one and 22.2 % in the other. That is just over the 20 %
+under which surfaces were tried, so they were not. The good runs were those that did
+not freeze. fc8168ec's half point between two runs was the same. The commit of
+24 December was not run again, nor the pins between: today's gives its figures to
+the tenth.
+
+**What was mended.**
+
+- A run of the built-in route cut short before its part is built, by a freeze or by
+  the app's stopping, prepares its scan again and models from that. f3759c9c, the app
+  stopped while it modelled and the engine frozen once more after: 14.7, 15.3 and
+  0.3 % for its levels across X, Y and Z, as in a run that went through.
+- Surfaces are tried wherever the best profile fits under 60 % of the scan, for 18
+  minutes at most. They have no sizes to change, so they have to win by the more, the
+  better the profiles fit: by nothing at 20 %, by 20 points from 40 % on. f3759c9c by
+  hand is the case: 26.6 % by its best profile, 86.6 by its surfaces.
+- Where one body over the whole scan is to be kept but follows it under 90 %, the scan
+  is tried in slabs too, and the better kept: 50.1 % and 57.2 on 44a8ac6f, 76.4 and
+  86.6 on f3759c9c by hand.
+- A part that 45 % of its sides say is turned, and not the 60 asked, is tried so
+  where nothing else fits 60 % of the scan. None of these captures came to it.
+- Under 20 %, the four combinations that could still reach it are tried.
+
+**Tried, and taken out:**
+
+- Every run modelling from the saved project, so that all are alike. f3759c9c came to
+  82.2 | 67.6 / 80.5 | 57.0 / 68.5, but e529f51d lost its spline, its revolve fitting
+  39 % and not 45.9: 38.9 | 64.1 / 77.3 | 53.0 / 63.5.
+- Surfaces kept where they win by 10 points. 72f3b78a's did, 59.4 % against 48.7:
+  59.6 | 61.3 / 85.9 | 28.7 / 40.3, no sizes left, in 17 minutes and not 7.
+
+**What it costs.** Preparing the scan again, 10 to 60 s, after a freeze alone.
+Surfaces tried and not kept: 1.8 min on 3aed2317, 2.5 on 34cf221e, 3.4 on 72f3b78a.
+Slabs beside a whole that closed: 11 min on 44a8ac6f.
+
+**Still by the clock.** An engine call has its time limit (180 s for a surface body's
+layouts), the slabs 12 minutes together, and the cones and spheres asked for stop
+after some 30 s: a computer slow enough can still give another part. The slabs took
+5 to 7 of their 12 minutes here.
+
+**Left.** The STL of a part of surfaces is open, and of 3 to 5.6 million triangles
+(f3759c9c, 44a8ac6f, and 72f3b78a's in one body); it was so on 24 December. f3759c9c is
+behind its hand's arm now, as that one gained more: "Done when" is no nearer.
+
+**Bench parts,** built-in route, before and after. Eleven of them (plate, bracket, shaft,
+flange, link, housing, bolt, block, wedge, corner, hexes): every size, fit, cover
+and volume as before, to the figure printed; 11.2 and 11.7 minutes in all, one run
+of each. linklug and hexplate were not run.
+
+**Run before a merge:** `node bench/captures.mjs` in `server/`
+(`server/bench/README.md`). It holds these captures, raw, against the figures "after".
+
 ## K80 · Run again, with splines read (24 December, evening)
 
 The engine at `7300ac9`, the app at `a88012c` (a splined shaft's teeth read

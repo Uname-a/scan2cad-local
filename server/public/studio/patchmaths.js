@@ -39,6 +39,66 @@ export function layOf(P, { normal = null, out = null } = {}) {
   return { at, u, v: cross(n, u), n }
 }
 
+/** The same with its lines turned over the region, degrees from u towards v. */
+export function turnedLay({ at, u, v, n }, deg) {
+  if (!deg) return { at, u, v, n }
+  const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+  const to = unit(u.map((x, i) => c * x + s * v[i]))
+  return { at, u: to, v: cross(n, to), n }
+}
+/** How far a place lies round the region's middle, degrees from u towards v, within ±90: a line runs both ways. */
+export function turnTo({ at, u, v }, p) {
+  const d = p.map((x, i) => x - at[i])
+  const deg = (Math.atan2(dot(d, v), dot(d, u)) * 180) / Math.PI
+  return deg > 90 ? deg - 180 : deg <= -90 ? deg + 180 : deg
+}
+
+/** An even share of the places, about so many. */
+function some(P, most) {
+  const step = Math.max(1, Math.floor(P.length / 3 / most))
+  const out = new Float32Array(3 * Math.floor(P.length / 3 / step))
+  for (let i = 0; i < out.length; i += 3) out.set(P.subarray(i * step, i * step + 3), i)
+  return out
+}
+
+/** The net its bends are read off. */
+const READ = { u: 12, v: 12 }
+/** The places have to bend one way by this share of all their bending, and this far over the region, mm, for a way to be told. */
+const ONE_WAY = 0.12
+const BENDS_MM = 0.02
+/**
+ * How far the lines of a net are turned to run as the region bends, along its ridges and across them, degrees within ±45:
+ * past that it is the other family's turn. 0 where it bends alike all ways, as a dome does, or not enough to tell.
+ */
+export function flowFor(P, { reach, lay = layOf(P) } = {}) {
+  const few = some(P, 1200)
+  const patch = fitPatch(few, { net: READ, reach, lay })
+  if (!patch) return 0
+  const { at, u, v } = lay
+  const sides = patch.ranges.map(([lo, hi]) => hi - lo)
+  const h = Math.min(...sides) / 12
+  // Each place's bending, the part of it that differs by direction as one arrow (a, b) at twice its angle; those at twice
+  // that again are summed, so that a ridge and a furrow square to it tell the same way.
+  let [re, im, all, count] = [0, 0, 0, 0]
+  for (let i = 0; i < few.length; i += 3) {
+    const d = [few[i] - at[0], few[i + 1] - at[1], few[i + 2] - at[2]]
+    const [x, y] = [dot(d, u), dot(d, v)]
+    if (![x, y].every((c, k) => c - 1.5 * h > patch.ranges[k][0] && c + 1.5 * h < patch.ranges[k][1])) continue
+    const z = (dx, dy) => heightAt(patch, x + dx * h, y + dy * h)
+    const mid = 2 * z(0, 0)
+    const a = (z(1, 0) + z(-1, 0) - z(0, 1) - z(0, -1)) / (2 * h * h)
+    const b = (z(1, 1) + z(-1, -1) - z(1, -1) - z(-1, 1)) / (4 * h * h)
+    const mean = (z(1, 0) + z(-1, 0) + z(0, 1) + z(0, -1) - 2 * mid) / (2 * h * h)
+    re += a * a - b * b
+    im += 2 * a * b
+    all += a * a + b * b + mean * mean
+    count++
+  }
+  const told = Math.hypot(re, im)
+  if (!count || told < ONE_WAY * all || (Math.sqrt(told / count) * Math.min(...sides) ** 2) / 8 < BENDS_MM) return 0
+  return Math.round((Math.atan2(im, re) * 45) / Math.PI)
+}
+
 /** The knots of a clamped B-spline with so many heights over a span. */
 export function knotsOf(count, [lo, hi], degree = DEGREE) {
   const inner = count - degree - 1
@@ -109,11 +169,9 @@ function steps(places, i, order) {
  * choice, by size over scatter, comes to its most on any large face.) Tried on some of the places alone.
  */
 export function netFor(P, { reach, lay = layOf(P) } = {}) {
-  const step = Math.max(1, Math.floor(P.length / 3 / 1200))
-  const some = new Float32Array(3 * Math.floor(P.length / 3 / step))
-  for (let i = 0; i < some.length; i += 3) some.set(P.subarray(i * step, i * step + 3), i)
+  const few = some(P, 1200)
   const sizes = [LEAST, 5, 6, 8, 10, 12]
-  const tried = sizes.flatMap((u) => sizes.map((v) => ({ u, v, rms: fitPatch(some, { net: { u, v }, reach, lay })?.rms ?? Infinity })))
+  const tried = sizes.flatMap((u) => sizes.map((v) => ({ u, v, rms: fitPatch(few, { net: { u, v }, reach, lay })?.rms ?? Infinity })))
   const near = 1.15 * tried.at(-1).rms
   const { u, v } = tried.filter((x) => x.rms <= near).sort((x, y) => x.u * x.v - y.u * y.v || x.rms - y.rms)[0] ?? { u: LEAST, v: LEAST }
   return { u, v }
@@ -191,7 +249,7 @@ export function fitPatch(P, { net, reach = 35, smooth = 0.01, lay = layOf(P) } =
     sum += misses[i] ** 2
     worst = Math.max(worst, Math.abs(misses[i]))
   }
-  return { ...patch, misses, rms: Math.sqrt(sum / count), worst }
+  return { ...patch, reach, misses, rms: Math.sqrt(sum / count), worst }
 }
 
 const [AU, AV] = [new Float64Array(DEGREE + 1), new Float64Array(DEGREE + 1)]
@@ -217,6 +275,75 @@ export function netLines(patch, fine = 40) {
   const up = (x) => run((k) => placeAt(patch, x, v0 + k * (v1 - v0)))
   const across = (y) => run((k) => placeAt(patch, u0 + k * (u1 - u0), y))
   return { border: [up(u0), up(u1), across(v0), across(v1)], lines: [...inner(knots[0], net.u).map(up), ...inner(knots[1], net.v).map(across)] }
+}
+
+/** The net's edges by the engine's names, as netLines gives them. */
+export const EDGES = ['u0', 'u1', 'v0', 'v1']
+/** Places along an edge of the patch, clear of its ends: { at, normal: the way the patch faces there, out: the way past the edge }. reach: how far the patch goes past its region, %, left off: the edge is then the region's own. */
+export function alongEdge(patch, edge, { count = 9, reach = 0 } = {}) {
+  const { ranges, lay: { u, v, n } } = patch
+  const own = ([lo, hi]) => [lo, hi].map((x, k) => x + ((k ? -1 : 1) * ((hi - lo) * reach)) / (200 + 2 * reach))
+  const [[u0, u1], [v0, v1]] = ranges.map(own)
+  const on = (k) => (edge[0] === 'u' ? [edge === 'u0' ? u0 : u1, v0 + k * (v1 - v0)] : [u0 + k * (u1 - u0), edge === 'v0' ? v0 : v1])
+  const out = (edge[0] === 'u' ? u : v).map((c) => (edge[1] === '1' ? c : -c))
+  // Read just inside, where the patch's weights reach both ways.
+  const [hu, hv] = [1e-3 * (u1 - u0), 1e-3 * (v1 - v0)]
+  return Array.from({ length: count }, (_, i) => {
+    const [x, y] = on((i + 1) / (count + 1))
+    const [p, q] = [Math.max(u0 + hu, Math.min(u1 - hu, x)), Math.max(v0 + hv, Math.min(v1 - hv, y))]
+    const [du, dv] = [(heightAt(patch, p + hu, q) - heightAt(patch, p - hu, q)) / (2 * hu), (heightAt(patch, p, q + hv) - heightAt(patch, p, q - hv)) / (2 * hv)]
+    return { at: placeAt(patch, x, y), normal: unit(n.map((c, k) => c - du * u[k] - dv * v[k])), out }
+  })
+}
+
+/** The bend between the patch and a face up to which its edge is held tangent at first, not only touching, degrees. */
+const SMOOTH = 40
+/** Of the places along an edge, so many lie by the one face. */
+const MOSTLY = 0.5
+/**
+ * The face an edge of the patch lies by: along: alongEdge's; found: what the engine says is nearest each (reverse_body_probe:
+ * { body, face: { fingerprint }, distance, normal }); far: how far off one may lie, mm. { body, name, face, mode, off } or null.
+ */
+export function besideOf(along, found, far) {
+  const faces = new Map()
+  found.forEach((f, i) => {
+    if (typeof f?.face !== 'number' || !(Math.abs(f.distance) <= far)) return
+    const key = JSON.stringify([f.body, f.face])
+    if (!faces.has(key)) faces.set(key, { ...f, places: [] })
+    faces.get(key).places.push({ off: Math.abs(f.distance), deg: f.normal ? (Math.acos(Math.min(1, Math.abs(dot(f.normal, along[i].normal)))) * 180) / Math.PI : 90 })
+  })
+  const best = [...faces.values()].sort((a, b) => b.places.length - a.places.length || a.places[0].off - b.places[0].off)[0]
+  if (!best || best.places.length < MOSTLY * along.length) return null
+  const middle = (key) => best.places.map((p) => p[key]).sort((a, b) => a - b)[best.places.length >> 1]
+  return { body: best.body, name: best.name, face: best.face, mode: middle('deg') < SMOOTH ? 'tangent' : 'contact', off: middle('off') }
+}
+
+/** Over so much, mm, the region is taken onto the face its edge stops short of: the engine calls an edge on a face within 0.05. */
+const INTO = 0.06
+/** So near the surface as it goes on, mm, the scan there is the same skin. */
+const SAME_SKIN = 0.5
+/**
+ * How far past the edge the face beside it begins, mm: along: alongEdge's; nearest: the face's own nearest place to each.
+ * The engine holds an edge to a face it lies on, and a region of the scan ends a hair before the face that goes on from it.
+ * 0 where it lies on the face already.
+ */
+export function shortOf(along, nearest) {
+  const off = along.map(({ at, out }, i) => (nearest[i] ? dot(nearest[i].map((v, k) => v - at[k]), out) : 0))
+  const most = Math.max(...off)
+  return most > 0 ? most + INTO : 0
+}
+/** The vertex of the scan that carries a region that far past its edge and least further, near the edge's middle place: cloud: the engine's vertices, x, y, z each. Null where there is none within reach, mm. */
+export function vertexPast(cloud, { at, normal, out }, by, reach) {
+  const to = at.map((v, k) => v + by * out[k])
+  let best = null
+  let least = Infinity
+  for (let i = 0; i < cloud.length; i += 3) {
+    const [x, y, z] = [cloud[i] - to[0], cloud[i + 1] - to[1], cloud[i + 2] - to[2]]
+    const past = x * out[0] + y * out[1] + z * out[2]
+    if (past < 0 || past >= least || x * x + y * y + z * z > reach * reach) continue
+    if (Math.abs(x * normal[0] + y * normal[1] + z * normal[2]) <= SAME_SKIN) [best, least] = [i / 3, past]
+  }
+  return best
 }
 
 /** How far past the region a border dragged to a place reaches: % of its extent, as `reach` counts it (half a side), to whole per cent. */

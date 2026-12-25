@@ -441,6 +441,8 @@ export async function placesOf(ids, most = 2000) {
 
 /** The engine's own points in regions (or the selection, null), spread over them. */
 export const verticesOf = async (ids, most = 4000) => (await work('vertices', { ids, points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points`, most })).vertices
+/** The vertices that carry a region past its patch's edges: [{ place, by, reach }], a number or null each (patchmaths.js vertexPast). */
+export const verticesPast = async (edges) => (await work('past', { edges, points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points` })).vertices
 
 /** The engine's shape for a region's kind. */
 export const SHAPE = { flat: 'plane', round: 'cylinder', cone: 'cone', ball: 'sphere', ring: 'torus' }

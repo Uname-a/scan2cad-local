@@ -13,7 +13,7 @@ import { areaNum, len, unitWord } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
 import { api, jobId } from './api.js'
 import { ROW } from './labels.js'
-import { back, columns, placed, pointed } from './rigid.js'
+import { back, between, columns, placed, pointed } from './rigid.js'
 import { hasTriangles, moved, scanNow, scanWhole } from './scan.js'
 import { call, emit, on, session, stepsBeside, taken } from './session.js'
 import { plainly } from './tool-run.js'
@@ -22,6 +22,14 @@ import { pick, picked, redress, scanSurface, setPicked, viewer } from './view.js
 /** list: regionwork.js list() or null before the scan was cut into regions; chosen: { count, area } selected; fine: the slider, 0 coarse to 1 fine; busy: what runs, in words, or null. */
 export const now = { list: null, chosen: { count: 0, area: 0 }, fine: 0.5, busy: null, tab: false, ticked: false }
 let labels = null
+/** What each region is, beside the labels (regionwork.js kept()). */
+let meta = null
+/** After an edit of the scan's mesh: the regions as they were on each mesh of this session, by its key, and the mesh they were on last. */
+const had = new Map()
+let last = null
+/** The edit of the mesh the triangles drawn are of (the state's scan.edit). */
+let drawn = 0
+const editNow = () => session.state?.scan?.edit ?? 0
 let mesh = null
 let texture = null
 /** Region steps to undo and to redo: how many of the engine's stood when each was made. */
@@ -51,7 +59,7 @@ function work(what, args = {}, say = null) {
       const got = await whole.mesh.ask(what, args)
       if (got?.picture) paint(got.picture)
       // The regions as they are kept have theirs packed into words: not those a click is read by.
-      if (ArrayBuffer.isView(got?.labels)) labels = got.labels
+      if (ArrayBuffer.isView(got?.labels)) ({ labels, meta } = got)
       if (got?.runs) now.list = got
       if (got?.chosen) now.chosen = got.chosen
       else if (got && 'count' in got) now.chosen = { count: got.count, area: got.area }
@@ -82,6 +90,8 @@ function paint(picture) {
 /** The triangles in the view, each in the colour the picture has for it. */
 function lay(whole) {
   if (mesh?.geometry === whole.geometry || !viewer()) return
+  drawn = editNow()
+  lies = { P: whole.geometry.getAttribute('position').array, pose: whole.pose }
   const material = new THREE.MeshStandardMaterial({ flatShading: true, metalness: 0, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
   const colours = (material.userData.colours = { value: texture })
   material.onBeforeCompile = (sh) => {
@@ -100,6 +110,8 @@ function lay(whole) {
   place()
   viewer().setSurface(mesh)
 }
+/** The corners of the triangles drawn, and the pose they were read in. */
+let lies = null
 /** Where the scan lies now. */
 function place() {
   if (!mesh) return
@@ -200,7 +212,7 @@ export async function setTab(open) {
 }
 /** The scan read for the tab, once a session: the tab may be opened before the part is. */
 async function look() {
-  if (!now.tab || looked || !hasTriangles()) return
+  if (!now.tab || looked || session.ended || !hasTriangles()) return
   looked = true
   await ready().catch(fail)
 }
@@ -225,9 +237,17 @@ async function begin() {
   now.busy = t('Reading the scan…')
   emit('regions')
   try {
+    if (last) {
+      const { pose, ...of } = last
+      last = null
+      const got = await work('carry', { had: [...had.values()], last: of, move: between(pose, scanNow()?.pose ?? null) })
+      if (got.fits) return void keepSoon()
+      await work('show', {})
+      return notify(t('The edit left too little of the scan’s regions: cut it into regions again.'))
+    }
     const kept = doc ?? (await api('studio/regions')).regions
     doc = null
-    const got = kept ? await work('take', { doc: kept }) : null
+    const got = kept ? await work('take', { doc: kept, pose: (await scanWhole())?.pose ?? null }) : null
     if (got?.fits) now.fine = got.how.fine
     else await work('show', {})
     if (kept && !got.fits) notify(t('The regions kept with this part are of another scan: they are left out.'))
@@ -242,6 +262,8 @@ async function begin() {
 let doc = null
 on('opened', () => {
   drop()
+  had.clear()
+  last = null
   api('studio/regions').then(({ regions }) => {
     doc = regions
     if (regions && hasTriangles()) ready().catch(() => {})
@@ -250,7 +272,7 @@ on('opened', () => {
 function drop() {
   if (mesh) (viewer()?.setSurface(null), mesh.material.dispose())
   texture?.dispose()
-  mesh = texture = labels = coming = doc = null
+  mesh = texture = labels = meta = coming = doc = null
   looked = false
   made = []
   gone = []
@@ -261,11 +283,19 @@ on('ended', drop)
 on('scan', () => {
   // Another scan's triangles: nothing of the last one's holds.
   if (!mesh) return
+  // Its mesh edited: the regions go over to it.
+  if (drawn !== editNow() && labels && now.list?.regions.length) {
+    had.set(meta.key, { meta, labels })
+    if (had.size > 6) had.delete(had.keys().next().value)
+    last = { meta, labels, ...lies }
+  }
   drop()
-  look()
+  if (last) ready().catch(fail)
+  else look()
 })
 on('state', () => {
   look()
+  if (mesh && session.state && drawn !== editNow()) scanWhole().catch(fail)
   place()
   viewer()?.draw()
 })
@@ -281,7 +311,7 @@ export async function keepNow() {
   if (saving === null || !session.state || session.ended) return
   saving = null
   try {
-    const got = await work('kept', { pose: scanNow().pose })
+    const got = await work('kept', { pose: scanNow().pose, edited: Boolean(editNow() || had.size) })
     const { state } = await api('studio/regions', { body: { regions: got } })
     if (session.state && !session.ended) taken(state)
   } catch (err) {
@@ -439,8 +469,8 @@ export async function placesOf(ids, most = 2000) {
   return got
 }
 
-/** The engine's own points in regions (or the selection, null), spread over them. */
-export const verticesOf = async (ids, most = 4000) => (await work('vertices', { ids, points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points`, most })).vertices
+/** The engine's own points in regions (or the selection, null), spread over them. flat: of the flat face that is most of it alone, the rounding round it left out. */
+export const verticesOf = async (ids, most = 4000, flat = false) => (await work('vertices', { ids, flat, points: `/api/jobs/${jobId}/studio/scan/${scanNow().n}/points`, most })).vertices
 
 /** The engine's shape for a region's kind. */
 export const SHAPE = { flat: 'plane', round: 'cylinder', cone: 'cone', ball: 'sphere', ring: 'torus' }

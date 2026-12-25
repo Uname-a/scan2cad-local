@@ -28,7 +28,7 @@ let cloud = { at: null, points: null }
 function seen(answer, labels = false) {
   const picture = region().picture(look)
   const own = labels ? region().label.slice() : null
-  return [{ ...answer, picture, ...(own ? { labels: own } : {}) }, [picture.buffer, ...(own ? [own.buffer] : [])]]
+  return [{ ...answer, picture, ...(own ? { labels: own, meta: region().kept() } : {}) }, [picture.buffer, ...(own ? [own.buffer] : [])]]
 }
 
 serve({
@@ -97,24 +97,31 @@ serve({
     return got ? seen(got, true) : [null]
   },
   /** The regions kept with the part (studioregions.js) taken up; fits: false where they are of another mesh. */
-  async take({ doc }) {
-    if (!region().take(doc, await unpacked(doc.labels))) return [{ fits: false }]
+  async take({ doc, pose }) {
+    const labels = await unpacked(doc.labels)
+    // Of a mesh that was edited: its triangles come in another order each time it is opened (regionwork.js carry()).
+    if (!region().take(doc, labels) && !(doc.middles && region().carry({ meta: doc, labels, middles: Float32Array.from(await unpacked(doc.middles), (v) => v / 100) }, pose))) return [{ fits: false }]
     return seen({ fits: true, ...region().list() }, true)
   },
-  /** The regions as they are kept, their labels packed. pose: from the scan's file to these triangles. */
-  async kept({ pose }) {
-    return [{ ...region().kept(), corrected: region().corrected(pose), labels: await packed(region().label) }]
+  /** After an edit of the mesh (meshform.js): the regions as they were on this very mesh before (had: { meta, labels } each), else those of the mesh before it, last, by the triangles that still stand; fits: false where most are gone. */
+  carry({ had, last, move }) {
+    if (!had.some((h) => region().take(h.meta, h.labels)) && !region().carry(last, move)) return [{ fits: false }]
+    return seen({ fits: true, ...region().list() }, true)
+  },
+  /** The regions as they are kept, their labels packed. pose: from the scan's file to these triangles; edited: of a mesh that was, with where each triangle lies. */
+  async kept({ pose, edited }) {
+    return [{ ...region().kept(), corrected: region().corrected(pose), labels: await packed(region().label), ...(edited ? { middles: await packed(region().middles(pose)) } : {}) }]
   },
   places({ ids, most }) {
     return [region().places(ids, most)]
   },
   /** The engine's numbers of the scan's vertices there, points: where its vertices are read. */
-  async vertices({ ids, points, most }) {
+  async vertices({ ids, points, most, flat }) {
     if (cloud.at !== points) {
       const r = await fetch(points)
       if (!r.ok) throw new Error('The scan’s points are not there.')
       cloud = { at: points, points: new Float32Array(await r.arrayBuffer()) }
     }
-    return [{ vertices: region().vertices(ids, cloud.points, most) }]
+    return [{ vertices: region().vertices(ids, cloud.points, most, flat) }]
   },
 })

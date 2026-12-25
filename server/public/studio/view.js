@@ -120,6 +120,8 @@ function bodyFaces() {
   if (bodiesOf.faces !== faces || bodiesOf.bodies !== bodies) bodiesOf = { faces, bodies, of: facesByBody() }
   return bodiesOf.of
 }
+/** The faces of one of them, as the view numbers its faces. */
+export const facesOfBody = (id) => bodyFaces().get(id) ?? []
 const bodyOf = (face) => {
   const id = [...bodyFaces()].find(([, faces]) => faces.includes(face))?.[0]
   const b = session.state?.bodies.find((x) => x.id === id)

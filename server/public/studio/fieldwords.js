@@ -145,6 +145,13 @@ const HELPS = {
     sheet: mark('Where this surface crosses the face, it stays a body; or along a curve that lies on the face.'),
     plane: mark('Where this plane crosses the face.'),
   },
+  untrim: {
+    name: NAME,
+    body: mark('The body the face is of. It stays as it is.'),
+    faces: mark('The one face. Press Pick and click it in the view.'),
+    edges: mark('A hole’s edge closes that hole; an outer edge carries the surface on past that side. With none: the whole surface.'),
+    by: mark('How far a flat, a cylinder or a cone goes on past the face. Left empty, a tenth of the face’s longest side.'),
+  },
   dimension: {
     refs: mark('What is measured, in the order the kind asks: the feature first, then its datums, up to three for a position.'),
     position: mark('Where the drawing has the feature, from its datums, or in the part’s own axes with none.'),

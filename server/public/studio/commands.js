@@ -29,7 +29,7 @@
 
 import { patternOn } from './repeatmaths.js'
 import { mark } from '../i18n.js'
-import { caliperSaid, dimensionSaid, partedSaid, referencesSaid, replacedSaid, roundsSaid } from './answersaid.js'
+import { caliperSaid, dimensionSaid, partedSaid, referencesSaid, replacedSaid, roundsSaid, untrimmedSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
 import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
@@ -74,7 +74,7 @@ const ROUND_HIDE = [...FIT_HIDE, 'extend']
 
 const METHODS = {
   point: ['point-coords', 'point-centroid', 'point-midpoint', 'point-line-plane', 'point-center', 'point-three-planes', 'point-line-line', 'point-project', 'point-furthest'],
-  line: ['line-two-points', 'line-axis', 'line-plane-plane', 'line-plane-point', 'line-project', 'line-parallel-point', 'line-coords'],
+  line: ['line-two-points', 'line-axis', 'line-plane-plane', 'line-plane-point', 'line-project', 'line-parallel-point', 'line-turned-axis', 'line-pull-direction', 'line-coords'],
   plane: ['plane-offset', 'plane-three-points', 'plane-offset-point', 'plane-midplane', 'plane-mean', 'plane-line-point', 'plane-angle', 'plane-line-plane', 'plane-two-lines', 'plane-tangent-sphere', 'plane-tangent-cylinder', 'plane-furthest', 'plane-coords', 'plane-symmetry'],
   circle: ['circle-plane-cylinder', 'circle-plane-sphere', 'circle-coords'],
 }
@@ -207,6 +207,7 @@ export const COMMANDS = [
   { id: 'copy-features', tab: 'solid', group: REPEAT, label: mark('Copy to a face'), icon: 'copyFeature', action: 'copy', tip: mark('A feature with its sketch and what is made on it, copied to another flat face: the copies are edited apart.') },
   { id: 'mirror', tab: 'solid', group: REPEAT, also: ['main'], mainGroup: mark('Solid'), label: mark('Mirror'), icon: 'mirror', kind: 'mirror', preset: { plane: 'YZ' }, first: ['body', 'plane', 'join'], tip: mark('Mirrors a body across a plane.') },
   { id: 'import-step', tab: 'solid', group: BRING_IN, label: mark('Import a STEP'), icon: 'importStep', tool: 'reverse_import_step', hide: ['path', 'detail'], file: { accept: '.step,.stp', field: 'path' }, tip: mark('Brings a STEP file in as bodies of their own, beside the part.') },
+  { id: 'refit-body', tab: 'solid', group: BRING_IN, label: mark('Move onto the scan'), icon: 'refitBody', action: 'refit-body', tip: mark('A body brought in from a STEP has its faces moved, turned and resized until they lie on the scan. A row for each face says how far it went, and which ones the scan does not have.') },
 
   // ---- Modify
   { id: 'round', tab: 'modify', group: EDGES, also: ['main'], mainGroup: mark('Modify'), label: mark('Round'), icon: 'fillet', kind: 'fillet', need: ['radius'], first: ['body', 'edges', 'radius', 'chain'], needs: 'edge', again: true, tip: mark('Rounds edges at a radius.') },
@@ -234,6 +235,7 @@ export const COMMANDS = [
   { id: 'surface', tab: 'surface', group: FREE, label: mark('Fit a surface'), icon: 'surface', action: 'patch', tip: mark('A smooth surface through regions of the scan: its net follows two sliders, with how far it lies off said as they move.') },
   { id: 'surface-box', tab: 'surface', group: FREE, label: mark('Surface in a box'), icon: 'surface', kind: 'surface', over: { field: 'region' }, preset: { region: { box: {} } }, hide: ['constrain'], first: ['region', 'shape', 'fit'], tip: mark('Fits a surface through the scan inside a box, with every setting the engine has.') },
   { id: 'extend', tab: 'surface', group: FREE, label: mark('Extend'), icon: 'extend', kind: 'extend', first: ['body', 'edges', 'distance', 'way'], labels: { body: mark('Surface to carry on') }, needs: 'edge', tip: mark('Carries a surface on past its open edges, so that it meets the next one: split each by the other, then combine them.') },
+  { id: 'untrim', tab: 'surface', group: FREE, label: mark('Untrim a face'), icon: 'untrim', kind: 'untrim', first: ['body', 'faces', 'edges', 'by'], labels: { faces: mark('The face'), edges: mark('Only past these edges'), by: mark('Past the face by') }, told: untrimmedSaid, needs: 'face', tip: mark('A face as a surface of its own beside the body, whole: its holes closed and its sides carried on. To split, sew or replace a face with.') },
   { id: 'close-surfaces', tab: 'surface', group: FREE, label: mark('Cut and sew'), icon: 'cutSew', action: 'close', tip: mark('Surfaces carried on until they cross, each cut by the others and the pieces you choose kept, then sewn: a solid where no edge stays open.') },
   { id: 'fill-opening', tab: 'surface', group: FREE, label: mark('Fill an opening'), icon: 'fillOpening', action: 'fill', tip: mark('Closes a surface’s opening with a patch, laid on the scan there or drawn from its edges alone, touching the faces round it or tangent to them.') },
   { id: 'cut-side', tab: 'surface', group: FREE, label: mark('Cut, keep a side'), icon: 'cutSide', action: 'side', tip: mark('Cuts a body or a surface with another one, or a surface along a curve on it. The pieces are shown, and you click those to keep.') },

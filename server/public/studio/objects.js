@@ -9,6 +9,7 @@ import { t } from '../i18n.js'
 import { len, unitWord, volumeNum } from '../lengths.js'
 import { ask } from '../ui.js'
 import { focusBy } from '../windows.js'
+import { guessNote } from './found.js'
 import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { lookItems, scanMenu } from './looks.js'
 import { initParams } from './params.js'
@@ -135,8 +136,9 @@ function draw() {
   const curves = s.features.filter((f) => f.kind === 'curve')
   const elements = s.elements.map((e) => {
     const shown = see.elements && !see.hiddenElements.has(e.id)
+    const weak = guessNote(e, s.elements)
     return row({
-      key: `e${e.id}`, name: e.name, icon: shapeIcon(e.kind), note: sizeOf(e) || shapeWord(e.kind), title: trustTitle(e), shown, on: is('element', e.id), pick: (at) => (at?.shiftKey || at?.ctrlKey ? elementToo({ id: e.id, name: e.name, kind: e.kind }) : pickOr('element', e)()), menu: (at) => elementMenu(e, at),
+      key: `e${e.id}`, name: e.name, icon: shapeIcon(e.kind), note: weak?.note ?? (sizeOf(e) || shapeWord(e.kind)), title: weak ? `${e.name}\n${weak.title}` : trustTitle(e), shown, on: is('element', e.id), pick: (at) => (at?.shiftKey || at?.ctrlKey ? elementToo({ id: e.id, name: e.name, kind: e.kind }) : pickOr('element', e)()), menu: (at) => elementMenu(e, at),
       tick: (yes) => setShown(yes && !see.elements ? { elements: true, element: { ...all(s.elements, false), [e.id]: true } } : { element: { [e.id]: yes } }),
     })
   })

@@ -92,6 +92,8 @@ export function plainly(said, { bare = false } = {}) {
   text = text.replace(/(?:plane )?\{ kind: "world", axis: "([xyz])", offset: (-?[\d.]+) \}/g, (_, axis, n) => `${PLANE_OF[axis]} plane at ${axis.toUpperCase()} = ${n} mm`)
   // What was found on trying says it better than what was read off the body before.
   text = text.replace(/^(Read off the body before .*?) What the \w+['’]s tries found: (.*)$/s, '$2 $1')
+  // Its own window for elements, which nobody sees.
+  text = text.replace('check the line in Measure before', 'check that line before')
   // It is drawn in the engine's own view, which nobody sees.
   text = text.replace(/(?: —|,) (?:drawn|marked|outlined) red on the part\b/g, '')
   // Rows or an object as JSON after a colon: what they hold is for a program to choose from.

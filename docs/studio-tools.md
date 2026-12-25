@@ -2,9 +2,10 @@
 # Studio's tools, each seen to work
 
 Engine: Banana Scan a37e1fa (ScanRuler 0.15.11). Run of 2026-12-25: every answer
-as on `7d8cde7`, to the last digit shown.
+as on `7d8cde7`, to the last digit shown. *Move onto the scan* and
+*Untrim a face* were run that day on `1aa1b48`.
 
-Seventy-eight of the ribbon's tools were each run once to an OK on a made-up part,
+Eighty of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
 stand here with the reason; in this run there is none. The other 31 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
@@ -82,6 +83,7 @@ Both are made in `server/bench/toolpart.js`.
 | Solid | Mirror | kind `mirror` | a small post | posts 2 |
 | Solid | Import a STEP | `reverse_import_step` | the plate’s own STEP | volume in mm³ 66571.682 |
 | Solid | Variants | the page’s own | a flange with its bolt holes and thickness by parameters | three STEPs, volumes as by hand |
+| Solid | Move onto the scan | the page’s own | the plate with a side 0.3 mm too far out | the farthest face moved, mm 0.299, volume in mm³ 66582.414 |
 | Modify | Round | kind `fillet` | an upright edge of the plate | volume in mm³ 66528.761 |
 | Modify | Chamfer | kind `chamfer` | an upright edge of the plate | volume in mm³ 66471.682 |
 | Modify | Shell | kind `shell` | a block, open at its top | volume in mm³ 2110.5 |
@@ -103,6 +105,7 @@ Both are made in `server/bench/toolpart.js`.
 | Surface | Edit a patch network | `reverse_network_edit` | the network of four curves | a corner moved |
 | Surface | Surface in a box | kind `surface` | the lump | rms in mm 0.017 |
 | Surface | Extend | kind `extend` | an upright surface pulled from a line, its top edge | top in mm 25 |
+| Surface | Untrim a face | kind `untrim` | the plate’s top, its bores closed, 5 mm past it | area in mm² 10400, holes closed 1 |
 | Surface | Extract | kind `extract` | the ball’s fitted sphere | volume in mm³ 3053.666 |
 | Surface | Wrap | kind `wrap` | a rectangle on the bent bar’s cylinder | a raised patch |
 | Inspect | Fit against the scan | `reverse_body_compare` | the plate | the fit read |

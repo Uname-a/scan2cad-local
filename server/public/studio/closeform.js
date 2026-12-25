@@ -20,8 +20,8 @@ const io = through(quietly)
 export const line = (...rest) => make('div', { class: 'cut-line' }, ...rest)
 const isPicked = (b) => picked()?.type === 'body' && picked().id === b.id
 
-/** What a box tries on the part (tries.js), by the engine's calls. */
-export const trying = (host, said) => tries(host, said, { call: quietly, leave: () => endPick(null) })
+/** What a box tries on the part (tries.js), by the engine's calls. stop: Cancel ends the call under way too. */
+export const trying = (host, said, stop = null) => tries(host, said, { call: quietly, leave: () => endPick(null), stop })
 
 /** Which of some pieces stay, and which go, a place on each (closing.js closeUp). */
 const chosenOf = ({ list, on }) => ({ at: list.flatMap((p, i) => (on.has(i) ? [p.at] : [])), off: list.flatMap((p, i) => (on.has(i) ? [] : [p.at])) })

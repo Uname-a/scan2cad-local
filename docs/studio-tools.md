@@ -185,6 +185,13 @@ one of six holes, from "Repeats round an axis" to the pattern, the missing one
 red and left out by a click in the view, and opened again to leave out another;
 about a line pointing down; and on a pocket with its rounds, round an axis.
 
+The *Mesh* tab (X34, X35) was tried in the window on two made-up scans, a block with a
+dent, a boss and a rounded edge, and an open tube with a wavy rim: every tool of it,
+the five new ones measured (`PARITY.md`, "Where it stands"); a sketch traced over the
+dent, the dent brushed smooth, *Fit the sketch again*; the switch in the Accuracy
+panel; undo and redo; *Update the part*, opened again, and Discard. *Remove
+islands* had none to find and said so.
+
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six
 patches clicked, changed and undone.
@@ -193,6 +200,11 @@ patches clicked, changed and undone.
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used
   to lose the faces. It now takes them.
+- **Smooth brush**: a deep dent can keep a point or two, taken for a sharp edge.
+  Untick *Keep sharp edges* there. Brush well past the dent, as each stroke fades
+  out to its edge.
+- **Fit the sketch again**: takes a sketch on a plane square to X, Y or Z; what was
+  drawn or sized in it by hand goes, and the box says how much.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted
   since the part was opened. The box now names the number for a round, a
   chamfer, a draft and an extrusion.

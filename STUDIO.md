@@ -899,7 +899,9 @@ As first written. All nine are items now (phase 5, or `ROADMAP.md`).
    opens in Studio.
 4. **"Edit in Banana Scan…" stays** as it is, for what Studio does not reach.
 5. **Tools that change the scan are not on the ribbon**, only under All
-   tools, since the part is measured against the scan.
+   tools, since the part is measured against the scan. *(Changed by
+   `PARITY.md` X34, 25 December: they have a Mesh tab. The scan as opened is
+   kept and the part is measured against it, unless you switch.)*
 6. **Studio has no Simple level.**
 
 Phase 5 added three, each taken as proposed when its item was built (W60, W52,

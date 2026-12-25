@@ -1017,7 +1017,7 @@ test('handed over with an edited mesh: the project is parted, and opened again t
   // The part made of it, with the mesh beside.
   list.j1.status = 'done'
   fs.writeFileSync(path.join(dir, 'studio-mesh.ply'), 'ply')
-  fs.writeFileSync(path.join(dir, 'studio-mesh.json'), JSON.stringify({ of: 'x', edits: ['Fill holes: up to 5 mm'] }))
+  fs.writeFileSync(path.join(dir, 'studio-mesh.json'), JSON.stringify({ of: 'x', edits: ['Fill holes: up to 5 mm'], at: 'then' }))
   const { state } = await studio.open('j1')
   assert.equal(joined.length, 1)
   assert.equal(calls.findLast(([n]) => n === 'project_load')[1].path, joined[0].out)
@@ -1028,4 +1028,25 @@ test('handed over with an edited mesh: the project is parted, and opened again t
   await studio.discard('j1')
   assert.ok(fs.existsSync(path.join(dir, 'studio-mesh.ply')))
   assert.equal(parted.length, 1)
+  // The part changed and not its mesh: that is still of the time it was edited, by which the part as built is known to have had it.
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', { feature: { kind: 'box' } })
+  await studio.keep('j1')
+  assert.deepEqual([parted[1].edits, parted[1].at], [['Fill holes: up to 5 mm'], 'then'])
+  assert.equal(parted[0].at, undefined, 'one edited is of now')
+})
+
+test('strokes of the brush are saved once they rest, with no shape asked for: a crash costs none that were done before', async () => {
+  const put = []
+  const r = rig({ ...meshed(), limits: { later: (fn, ms) => void put.push([fn, ms]) } })
+  await r.studio.open('j1')
+  await r.studio.shape('j1')
+  for (let i = 0; i < 2; i++) await r.studio.mesh('j1', { edit: 'flip', given: {} })
+  assert.equal(r.saves.length, 0, 'not between two strokes')
+  assert.ok(put.at(-1)[1] >= 1000)
+  put.at(-1)[0]()
+  await r.studio.work
+  assert.equal(r.saves.length, 1)
+  const note = JSON.parse(fs.readFileSync(path.join(r.dir, 'studio-autosave.json'), 'utf8'))
+  assert.equal(note.mesh.edits.length, 2)
 })

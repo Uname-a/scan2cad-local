@@ -12,7 +12,7 @@ import { areaNum, len, tu, unitWord } from '../lengths.js'
 import { ask, fail, notify } from '../ui.js'
 import { line, quietly } from './closeform.js'
 import { frameAt, reachAlong } from './cutmaths.js'
-import { choose, chosenLine, now, verticesOf } from './regions.js'
+import { choose, chosenLine, now, redrawn, verticesOf } from './regions.js'
 import { held, setHeld } from './regiontools.js'
 import { cutAt, scanNow, scanWhole } from './scan.js'
 import { meshEdit, measureAgainst, on, session } from './session.js'
@@ -24,6 +24,8 @@ import { endPick, pick, picking, viewer } from './view.js'
 const ALL = 1e9
 /** Triangles drawn of what an edit would change, at most: an outline each. */
 const MOST_DRAWN = 4000
+/** A stroke of the brush that took longer than this, s, says why. */
+const SLOW_S = 4
 /** What is not said is left to the engine: a size of nought. */
 const given = (v) => (v > 0 ? v : null)
 
@@ -53,7 +55,7 @@ const planeRows = (k, { middle }) => [
   k.mm('offset', t('Distance'), middle, { any: true, title: t('Along the plane’s own direction, from the zero point or the fitted plane') }),
 ]
 const planeOf = (v) => ({ plane: v.plane.startsWith('e') ? Number(v.plane.slice(1)) : v.plane, offset: v.offset })
-const partedSaid = (r) => [tn(r.pieces.length, 'Parted into {n} piece', 'Parted into {n} pieces'), r.pieces.slice(0, 4).map((p) => `${areaNum(p.area, 1)} ${unitWord('mm²')}${p.kept ? '' : ` (${t('taken off')})`}`).join(', ')].join(': ') + '.'
+const partedSaid = (r) => [tn(r.pieces.length, 'Parted into {n} piece', 'Parted into {n} pieces'), r.pieces.slice(0, 4).map((p) => `${areaNum(p.area, 1)} ${unitWord('mm²')}${p.kept ? '' : ` (${t('taken off')})`}`).join(', ') + (r.pieces.length > 4 ? `, ${tn(r.pieces.length - 4, 'and {n} smaller', 'and {n} smaller')}` : '')].join(': ') + '.'
 
 /**
  * By the edit's name (src/studiomesh.js MESH_EDITS): rows(k, m) its fields, k the box's kit, m the scan's measures; of:
@@ -77,7 +79,14 @@ const FORMS = {
       return [tn(rims, '{n} open edge', '{n} open edges'), tn(fill, '{n} of them a hole so small', '{n} of them holes so small'), tu('the widest {mm} mm across', { mm: len(Math.max(...list.map((h) => h.across)), 1) })].join(', ') + '.'
     },
   },
-  islands: { rows: (k, { size }) => [k.mm('size', t('Pieces up to'), two(size / 20), { title: t('A loose piece smaller across than this is taken away') })], said: ({ report: r, edit }) => tn(r?.islands ?? edit?.islands ?? 0, '{n} loose piece taken away.', '{n} loose pieces taken away.') },
+  repair: {
+    rows: (k, { edge }) => [k.mm('size', t('Small holes up to'), two(edge * 4), { title: t('Holes no wider than this are closed too; for larger ones there is Fill holes') })],
+    said: ({ report: r }) => {
+      const all = (c) => Object.entries(c).reduce((s, [k, n]) => s + (k === 'smallPieces' ? 0 : n), 0)
+      return [tn(all(r.before), '{n} fault found', '{n} faults found'), all(r.after) ? tn(all(r.after), '{n} left', '{n} left') : t('none left')].join(', ') + '.'
+    },
+  },
+  islands: { rows: (k, { size }) => [k.mm('size', t('Pieces up to'), two(size / 20), { title: t('A loose piece smaller than this is taken away, measured corner to corner of the box round it: for a ball that is 1.7 times its width') })], said: ({ report: r, edit }) => tn(r?.islands ?? edit?.islands ?? 0, '{n} loose piece taken away.', '{n} loose pieces taken away.') },
   flip: { of: 'may', whole: () => t('Nothing is selected: the whole mesh is turned over.'), rows: () => [], said: ({ report: r }) => tn(r.triangles, '{n} triangle turned over.', '{n} triangles turned over.') },
   delete: { of: 'must', rows: () => [], said: ({ report: r }) => tn(r.triangles, '{n} triangle deleted. The place is open now: Fill holes closes it.', '{n} triangles deleted. The place is open now: Fill holes closes it.') },
   smooth: { of: 'may', whole: () => t('Nothing is selected: the whole mesh is smoothed.'), rows: (k, m) => smoothRows(k, m), said: (j) => movedSaid(j) },
@@ -147,9 +156,11 @@ const FORMS = {
   },
 }
 function smoothRows(k, { edge, T }) {
-  return [k.mm('size', t('Bumps up to'), two(edge * 6), { title: t('What is smaller across than this goes; the shape larger than it stays') }), k.mm('limit', t('Moved at most'), two(T * 5), { title: t('No point of the scan moves further') }), k.tick('keepEdges', t('Keep sharp edges'), true)]
+  return [k.mm('size', t('Bumps up to'), two(edge * 6), { title: t('What is smaller across than this goes; the shape larger than it stays') }), k.mm('limit', t('Moved at most'), two(T * 5), { title: t('No point of the scan moves further') }), k.tick('keepEdges', t('Keep sharp edges'), true, { title: t('Leave it ticked near an edge: without it the faces beside are smoothed as one with this one, and pulled out of shape, more with each time') })]
 }
-const movedSaid = ({ report: r }) => tu('Smoothed: moved {max} mm at most, {rms} mm in the mean.', { max: len(r.maxMove, 3), rms: len(r.rmsMove, 3) })
+/** So much of a place painted or selected left as on a sharp edge is worth a word. */
+const HELD_SHARE = 0.05
+const movedSaid = ({ report: r }) => [tu('Smoothed: moved {max} mm at most, {rms} mm in the mean.', { max: len(r.maxMove, 3), rms: len(r.rmsMove, 3) }), r.region && r.held > HELD_SHARE * (r.held + r.moved) ? tn(r.held, '{n} point was left where it was, as on a sharp edge. If there is no edge, make “Bumps up to” about as wide as the dent.', '{n} points were left where they were, as on a sharp edge. If there is no edge, make “Bumps up to” about as wide as the dent.') : ''].filter(Boolean).join(' ')
 
 /** Names of the edits with a box here: each `mesh-…` action of the ribbon's. */
 export const MESH_FORMS = Object.keys(FORMS)
@@ -182,11 +193,11 @@ function kit(changed, host) {
       s.onchange = changed
       return row(line(make('label', { for: s.id, text: label }), s), () => ({ [key]: s.value }))
     },
-    tick(key, label, on, { when = null } = {}) {
+    tick(key, label, on, { when = null, title = '' } = {}) {
       const i = make('input', { type: 'checkbox', id: `ms-${key}` })
       i.checked = on
       i.onchange = changed
-      return row(make('label', { class: 'cut-tick small' }, i, make('span', { text: label })), () => ({ [key]: i.checked }), when)
+      return row(make('label', { class: 'cut-tick small', title }, i, make('span', { text: label })), () => ({ [key]: i.checked }), when)
     },
     place(key, label, hint, { when = null } = {}) {
       let at = null
@@ -382,6 +393,12 @@ export function brushForm(el, host) {
   const body = make('div', { class: 'cut-form ms-form' })
   el.append(body)
   const v = () => Object.assign({}, ...(its.rows ?? []).map((r) => r.value()))
+  /** One stroke at a time: one begun meanwhile is said to wait, not lost without a word. */
+  function may() {
+    if (!its.busy && !session.busy) return true
+    host.say(t('Wait: the stroke before this one is still being smoothed.'), { warn: true })
+    return false
+  }
   async function stroke() {
     if (its.gone || its.busy || !now.chosen.count) return
     const { size, limit, keepEdges } = v()
@@ -389,11 +406,15 @@ export function brushForm(el, host) {
     its.busy = true
     host.sync()
     host.say(t('Smoothing what was painted…'))
+    const from = performance.now()
     try {
       its.mark ??= (await quietly('history_checkpoint', {})).json?.checkpoint ?? null
       const r = await meshEdit({ edit: 'smooth', given: { size, limit, keepEdges, vertices: await verticesOf(null, ALL) }, of: scanNow().n }, { quiet: true })
       if (r.ok) its.strokes++
-      if (!its.gone) host.say(r.ok ? movedSaid(r.json) : plainly(r.error), r.ok ? {} : { bad: true })
+      // Painted on before the mesh as smoothed is in the view, a stroke would come to nothing.
+      if (r.ok) await redrawn()
+      const s = (performance.now() - from) / 1000
+      if (!its.gone) host.say(r.ok ? [movedSaid(r.json), s > SLOW_S ? t('It took {s} s, as the scan is large: paint all of a place in one stroke, or make the scan lighter with Reduce first.', { s: num(s, 0) }) : ''].filter(Boolean).join(' ') : plainly(r.error), r.ok ? {} : { bad: true })
     } catch (err) {
       if (!its.gone) host.say(err.message, { bad: true })
     } finally {
@@ -417,7 +438,7 @@ export function brushForm(el, host) {
     // One out of its range is the nearest there is, and the box says which.
     body.querySelector('#ms-brush').onchange = (ev) => (ev.target.value = String(held.size))
     said.textContent = t('Hold the button and paint over the rough place; it is smoothed as you let go.')
-    setHeld({ tool: 'brush', done: stroke })
+    setHeld({ tool: 'brush', done: stroke, may })
     host.sync()
   })().catch((err) => host.say(err.message, { bad: true }))
   return {
@@ -433,7 +454,7 @@ export function brushForm(el, host) {
     focus: () => begun.then(() => its.gone || body.querySelector('input')?.focus({ preventScroll: true })),
     dispose() {
       its.gone = true
-      setHeld({ tool: null, done: null })
+      setHeld({ tool: null, done: null, may: null })
     },
   }
 }

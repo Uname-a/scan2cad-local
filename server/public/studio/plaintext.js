@@ -69,6 +69,7 @@ const REWORDED = [
   [/^Nothing of this feature was fitted this session — name the fields to fit/, () => t('There is nothing here to fit again: it can be done to a round, a chamfer, a draft and an extrusion.')],
   [/^The move moves nothing — /, () => t('Nothing would move: give how far to move or to turn, or tick Copy.')],
   [/^Reading STEP: .*no shapes found/, () => t('There is no shape in this file to bring in.')],
+  [/^The mesh has edges with more than two triangles on them/, () => t('Some edges of the mesh have more than two triangles on them: press Repair on the Mesh tab first.')],
   [/^no place over T to point at$/, () => t('No place lies outside the tolerance.')],
   [/^weakDeg \(([\d.]+)\) is over strongDeg \(([\d.]+)\)/, (m) => t('“Weak” ({a}°) must be smaller than “Strong” ({b}°).', { a: m[1], b: m[2] })],
   [/^(.+) make no dimension on their own — name a type\.$/, (m) => t('{name} cannot be measured like this: choose a type, or add what to measure to.', { name: m[1] })],

@@ -1515,7 +1515,7 @@ the file was written.
 #### `POST /api/jobs/{id}/studio/mesh`
 
 `{ edit, given, of?, preview? }`: one edit of the scan's mesh (`studiomesh.js`),
-taken into use at once and one step to undo. `edit` is `fill`, `islands`, `flip`,
+taken into use at once and one step to undo. `edit` is `fill`, `repair`, `islands`, `flip`,
 `delete`, `smooth`, `reduce`, `cut`, `defeature`, `remesh`, `sharpen`, `rim` or
 `split`; `given` its sizes, mm and degrees, none left out, as a size given stays
 the engine's for the next scan. `given.vertices` (`sharpen`: `a` and `b`) are

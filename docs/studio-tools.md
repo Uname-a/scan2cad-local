@@ -200,9 +200,14 @@ patches clicked, changed and undone.
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used
   to lose the faces. It now takes them.
-- **Smooth brush**: a deep dent can keep a point or two, taken for a sharp edge.
-  Untick *Keep sharp edges* there. Brush well past the dent, as each stroke fades
-  out to its edge.
+- **Smooth brush**: a dent goes best with *Bumps up to* about as wide as the dent
+  and *Keep sharp edges* ticked. Far wider, points of it are left as on a sharp
+  edge, and the box says how many. Unticked, the faces near it are pulled out of
+  shape, more with each stroke. Brush well past the dent, as each stroke fades out
+  to its edge.
+- **Remove islands**: a piece is measured corner to corner of the box round it.
+- **A large scan**: a stroke on 3.4 million triangles takes about half a minute,
+  and an even remesh was stopped after ten. Reduce it first.
 - **Fit the sketch again**: takes a sketch on a plane square to X, Y or Z; what was
   drawn or sized in it by hand goes, and the box says how much.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted

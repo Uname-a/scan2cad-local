@@ -93,7 +93,7 @@ import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model
 import { needsWords } from './treestate.js'
 import { languageOf, languageName, sizesOf } from './locale.js'
 import { clearHalf, dropHandWork, handSteps, waitByHand } from './byhand.js'
-import { dropMesh, meshSaid, MESH_FILES, nextMesh, takeMesh } from './studiomesh.js'
+import { dropMesh, keptMesh, meshAsBuilt, meshSaid, MESH_FILES, nextMesh, takeMesh } from './studiomesh.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 import { addScanTo, addedStep, mergeAdded } from './addscan.js'
@@ -1961,14 +1961,17 @@ async function editOnce(job, request, ctx, kept) {
     forgetScanPoints(job.dir, { marked: Boolean(result.marked) })
   }
   if (request.forScan) for (const a of result.addedScans ?? []) if (a.id === request.forScan) a.rebuilt = true
+  // The scan's mesh edited in Studio (studiomesh.js), kept from before the first change: the part as built had it too.
+  const built = request.revert && meshAsBuilt(job.dir, result.edits)
   if (!request.addScan) result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert || (request.addScan && !result.edits?.length) ? (target) => builtMet(result, target) : (target) => target?.met === true
   kept.finishing = true
-  // The scan's mesh edited in Studio (studiomesh.js) is beside the part, whose project has the scan as opened: gone with the part's first state, or for a scan that grew.
-  const anew = request.revert || request.addScan
+  // That mesh is beside the part, whose project has the scan as opened: gone with what was changed since, or for a scan that grew.
+  const anew = (request.revert && !built) || request.addScan
+  if (request.addScan && keptMesh(job.dir)) result.warnings.push('The edits made to the scan’s mesh in Studio were of the scan without the one added now: they are not kept. The part itself stays as it was modelled.')
   if (request.studio || anew) result.meshEdited = (anew ? null : meshSaid(nextMesh(job.dir))) ?? undefined
   const done = await finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet, froze: ctx.froze })
   if (anew) dropMesh(job.dir)

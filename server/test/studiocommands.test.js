@@ -188,7 +188,7 @@ test('replacing a face starts from the surface made last, and says how far the f
 test('the Mesh tab: every edit of it is one the server makes, left out where the engine has not the tool for it (PARITY.md X34, X35)', async () => {
   const { MESH_EDITS } = await import('../src/studiomesh.js')
   const edits = COMMANDS.filter((c) => c.tab === 'mesh')
-  assert.equal(edits.length, 13)
+  assert.equal(edits.length, 14)
   assert.deepEqual(edits.filter((c) => c.action !== c.id || !c.uses?.length).map((c) => c.id), [])
   // The brush smooths; the others are each an edit of their own.
   assert.deepEqual(edits.map((c) => c.id).filter((id) => id !== 'mesh-brush').sort(), Object.keys(MESH_EDITS).map((k) => `mesh-${k}`).sort())

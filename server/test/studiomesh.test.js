@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { dropMesh, joinMesh, keptMesh, meshEdit, meshSaid, MESH_EDITS, MESH_FILE, nearestNumbers, nextMesh, packedIn, partMesh, takeMesh, zipOf } from '../src/studiomesh.js'
+import { dropMesh, joinMesh, keptMesh, meshAsBuilt, meshEdit, meshSaid, MESH_EDITS, MESH_FILE, nearestNumbers, nextMesh, packedIn, partMesh, takeMesh, zipOf } from '../src/studiomesh.js'
 import { unzip } from '../src/scanfile.js'
 import { zipFiles } from '../src/zip.js'
 
@@ -136,4 +136,21 @@ test('a scan scaled after its mesh was edited is as large as opened and as edite
 test('the part’s papers name each edit once, with how many strokes alike', () => {
   assert.equal(meshSaid(null), null)
   assert.deepEqual(meshSaid({ edits: ['Smooth', 'Smooth', 'Smooth', 'Flip', 'Smooth'], at: 'now' }), { edits: ['Smooth (× 3)', 'Flip', 'Smooth'], at: 'now' })
+})
+
+test('back to the part as built, the mesh stays where the part had it before its first change', (t) => {
+  const dir = temp(t)
+  assert.equal(meshAsBuilt(dir, [{ at: '2026-12-25T10:00:00Z' }]), false, 'none kept')
+  fs.writeFileSync(path.join(dir, MESH_FILE), 'ply')
+  fs.writeFileSync(path.join(dir, 'studio-mesh.json'), JSON.stringify({ of: 'x', edits: ['Flip'], at: '2026-12-25T09:00:00Z' }))
+  assert.equal(meshAsBuilt(dir, [{ at: '2026-12-25T10:00:00Z' }]), true)
+  assert.equal(meshAsBuilt(dir, [{ at: '2026-12-25T08:00:00Z' }, { at: '2026-12-25T10:00:00Z' }]), false, 'edited after it')
+})
+
+test('Repair mends the triangles alone: the loose pieces are left to Remove islands', () => {
+  const [[tool, args]] = meshEdit('repair', { size: 1 }).calls
+  assert.equal(tool, 'mesh_repair')
+  assert.equal(args.kinds.includes('smallPieces'), false)
+  assert.ok(Math.abs(args.holePerimeter - Math.PI) < 1e-9)
+  assert.throws(() => meshEdit('repair', {}), { code: 'bad' })
 })

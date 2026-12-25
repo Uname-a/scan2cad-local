@@ -233,6 +233,11 @@ export function ready() {
     throw err
   }))
 }
+/** After an edit of the scan's mesh: once the mesh as it is now is what is drawn and selected on, its regions with it. */
+export async function redrawn() {
+  await scanWhole()
+  await ready()
+}
 async function begin() {
   now.busy = t('Reading the scan…')
   emit('regions')

@@ -105,6 +105,8 @@ const NO_BODY = new Set(['sketch', 'plane', 'axis', 'point'])
  */
 const SLOW_SAVE_MS = 1000
 const LATEST_SAVE_MS = 2 * 60 * 1000
+/** After an edit of the scan's mesh the shape may not be asked for, by which the others are saved: a brush's strokes follow each other. Saved once they rest this long. */
+const MESH_REST_MS = 3000
 /** A tolerance nothing lies over, mm: no patches of the scan are gathered. */
 const NO_PATCHES = 1e6
 /** The engine's undo history holds this many steps; past it the oldest fall off. */
@@ -540,7 +542,9 @@ export class Studio {
     dropNext(s.dir)
     const edits = this.#edits(s)
     if (!edits.length) return false
-    await this.#part(s, { saved, out, dir: s.dir, edits }, signal)
+    // Not edited since it was kept: of the same time, which tells whether the part as built had it (pipeline.js editOnce).
+    const kept = keptMesh(s.dir)
+    await this.#part(s, { saved, out, dir: s.dir, edits, ...(kept?.at && String(kept.edits) === String(edits) ? { at: kept.at } : {}) }, signal)
     return true
   }
   async #part(s, args, signal) {
@@ -1051,7 +1055,7 @@ export class Studio {
     }
     if (edit === 'opened') return this.#asOpened(s)
     const { calls, line } = meshEdit(edit, given, { preview: preview === true })
-    return this.#then(s, 'mesh', async ({ call }) => {
+    const done = await this.#then(s, 'mesh', async ({ call }) => {
       if (['vertices', 'a', 'b'].some((k) => given[k]) && (of !== s.whole?.n || s.whole?.edit !== this.#meshId(s))) throw new StudioError('bad', 'The scan has changed since that was selected: select it again.')
       if ((await call('session_state')).json?.plugins?.mesh?.copy) throw new StudioError('bad', 'A tool under All tools has made an edited copy of the scan that is not in use: take it into use with “Use the edited mesh for analysis”, or throw it away with “Discard the edits”, first.')
       let made = 0
@@ -1074,6 +1078,8 @@ export class Studio {
       }
       return { ok: true, json, error: null, state: await this.#refresh(s, { line, made, mesh: true }) }
     })
+    if (done.ok && !preview && (s.byHand || s.shape?.answer.solid) && !s.over) this.#saveSoon(s, MESH_REST_MS)
+    return done
   }
 
   /** The engine's steps past those the session knows of taken back; made: how many there are at least. */
@@ -1392,8 +1398,8 @@ export class Studio {
     return s.body.read
   }
 
-  /** The session as it stands saved: at once, or where a save is slow at the next pause. */
-  #saveSoon(s) {
+  /** The session as it stands saved: at once, or where a save is slow or more is to come at the next pause (pause: how long at least, ms). */
+  #saveSoon(s, pause = 0) {
     clearTimeout(s.saveAt)
     const save = () => {
       if (s.over || this.session !== s || s.kept === s.seq) return
@@ -1404,9 +1410,10 @@ export class Studio {
       }, { quiet: true }).catch((err) => err.code !== 'ended' && this.log(`Studio: the session of ${s.name} could not be saved: ${plain(err)}`))
     }
     s.unsavedAt ??= this.now()
-    if (!(s.saveMs > SLOW_SAVE_MS) || this.now() - s.unsavedAt > LATEST_SAVE_MS) return save()
+    const slow = s.saveMs > SLOW_SAVE_MS
+    if ((!slow && !pause) || this.now() - s.unsavedAt > LATEST_SAVE_MS) return save()
     // A step under way by then: after a pause as long again.
-    s.saveAt = this.later(() => (s.busy ? this.#saveSoon(s) : save()), 2 * s.saveMs)
+    s.saveAt = this.later(() => (s.busy ? this.#saveSoon(s, pause) : save()), Math.max(pause, slow ? 2 * s.saveMs : 0))
     s.saveAt?.unref?.()
   }
 

@@ -59,6 +59,9 @@ const plane = (v) => {
 const maybe = (key, v, read) => (v === undefined || v === null ? {} : { [key]: read(v) })
 const mm = (v) => `${Number(v.toFixed(3))} mm`
 
+/** What Repair mends, by the engine's names. */
+const REPAIRED = ['nonManifoldEdges', 'nonManifoldVertices', 'duplicateTriangles', 'degenerateTriangles', 'flippedTriangles', 'smallHoles']
+
 /**
  * Each edit: calls(given) → the engine's tools for it, in order, every size among them: one left out would be the size last
  * given, on another scan. The first one's answer is what the window reads. told(given): the size it was done at, for the
@@ -70,6 +73,8 @@ export const MESH_EDITS = {
     calls: ({ size, patch, at }) => [['mesh_fill_holes', { size: number(size, 'Holes up to, mm'), patch: one(patch, ['curved', 'tangent', 'flat'], 'Patch'), ...maybe('at', at, (p) => point(p, 'The hole')) }]],
     told: ({ size, at }) => (at ? 'the one picked' : `up to ${mm(size)}`),
   },
+  // The holes it closes are those its own steps may leave, and others as small; loose pieces are Remove islands' own.
+  repair: { title: 'Repair the mesh', calls: ({ size }) => [['mesh_repair', { kinds: REPAIRED, holePerimeter: Math.PI * number(size, 'Holes up to, mm'), pieceSize: size, patch: 'curved' }]] },
   islands: { title: 'Remove islands', calls: ({ size }) => [['mesh_remove_islands', { size: number(size, 'Pieces up to, mm') }]], told: ({ size }) => `up to ${mm(size)}` },
   flip: { title: 'Turn triangles over', calls: ({ vertices }) => [['mesh_flip_normals', { ...(vertices ? { region: region(vertices) } : {}) }]], told: ({ vertices }) => (vertices ? 'the selection' : 'all of them') },
   delete: { title: 'Delete the selection', calls: ({ vertices }) => [['mesh_delete_marked', { region: region(vertices) }]] },
@@ -358,6 +363,8 @@ export function takeMesh(dir) {
   fs.renameSync(path.join(dir, NEXT_FILE), path.join(dir, MESH_FILE))
   fs.renameSync(path.join(dir, NEXT_NOTE), path.join(dir, MESH_NOTE))
 }
+/** Whether the mesh kept is from before the part's first change (edits: its result's), so that the part as built had it. */
+export const meshAsBuilt = (dir, edits) => Boolean(keptMesh(dir)?.at < edits?.[0]?.at)
 /** What the part's result says of it, for its papers: strokes of the brush, one like the other, said once with how many. */
 export function meshSaid(note) {
   if (!note) return null

@@ -124,7 +124,7 @@
   "A line across the face, or an outline closed on it, carried straight through the body.": "A line across the face, or an outline closed on it, carried straight through the body.",
   "A list": "A list",
   "A locked scan stays where it is when aligning": "A locked scan stays where it is when aligning",
-  "A loose piece smaller across than this is taken away": "A loose piece smaller across than this is taken away",
+  "A loose piece smaller than this is taken away, measured corner to corner of the box round it: for a ball that is 1.7 times its width": "A loose piece smaller than this is taken away, measured corner to corner of the box round it: for a ball that is 1.7 times its width",
   "A made-up scan, for practice": "A made-up scan, for practice",
   "A mat’s or a fixture’s markers kept by name: scans made on it later are placed on it by themselves": "A mat’s or a fixture’s markers kept by name: scans made on it later are placed on it by themselves",
   "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, LAZ, E57), from Revo Scan or any scanner; or click to pick": "A mesh (STL, PLY, OBJ with its MTL and textures, 3MF, STEP) or a point cloud (PLY, ASC, XYZ, PTS, PTX, LAS, LAZ, E57), from Revo Scan or any scanner; or click to pick",
@@ -1685,6 +1685,7 @@
   "Hole {n}": "Hole {n}",
   "Hole Ø": "Hole Ø",
   "Holes and pins": "Holes and pins",
+  "Holes no wider than this are closed too; for larger ones there is Fill holes": "Holes no wider than this are closed too; for larger ones there is Fill holes",
   "Holes shut, round under, mm": "Holes shut, round under, mm",
   "Holes up to": "Holes up to",
   "Holes up to, mm": "Holes up to, mm",
@@ -1899,6 +1900,7 @@
   "It stays: press to drop it": "It stays: press to drop it",
   "It stopped at {n} tries: what is left takes a hand.": "It stopped at {n} tries: what is left takes a hand.",
   "It stops at {limit} a change, the limit in Settings.": "It stops at {limit} a change, the limit in Settings.",
+  "It took {s} s, as the scan is large: paint all of a place in one stroke, or make the scan lighter with Reduce first.": "It took {s} s, as the scan is large: paint all of a place in one stroke, or make the scan lighter with Reduce first.",
   "It used the turns a change may take without finishing.": "It used the turns a change may take without finishing.",
   "It waits for its turn, then it is measured and exported.": "It waits for its turn, then it is measured and exported.",
   "It was built with no AI model. One can go on from this part and add what it lacks.": "It was built with no AI model. One can go on from this part and add what it lacks.",
@@ -2050,6 +2052,7 @@
   "Leave it": "Leave it",
   "Leave it open": "Leave it open",
   "Leave it out": "Leave it out",
+  "Leave it ticked near an edge: without it the faces beside are smoothed as one with this one, and pulled out of shape, more with each time": "Leave it ticked near an edge: without it the faces beside are smoothed as one with this one, and pulled out of shape, more with each time",
   "Leave now and its upload breaks off; the scan is not kept.": "Leave now and its upload breaks off; the scan is not kept.",
   "Leave out": "Leave out",
   "Leave out frames by hand": "Leave out frames by hand",
@@ -2258,6 +2261,7 @@
   "Measuring…": "Measuring…",
   "Medium": "Medium",
   "Meets them": "Meets them",
+  "Mends what is wrong with the triangles themselves: more than two on an edge, doubled, without a size, or facing the wrong way. The shape stays.": "Mends what is wrong with the triangles themselves: more than two on an edge, doubled, without a size, or facing the wrong way. The shape stays.",
   "Merge": "Merge",
   "Merge the scans": "Merge the scans",
   "Mesh": "Mesh",
@@ -2803,6 +2807,7 @@
   "Over": "Over",
   "Over an angle above 0°, up to 360°.": "Over an angle above 0°, up to 360°.",
   "Over gaps to": "Over gaps to",
+  "Over the points within {mm} mm of the part, as in the report; those further off count in the share alone.": "Over the points within {mm} mm of the part, as in the report; those further off count in the share alone.",
   "Over the view": "Over the view",
   "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.",
   "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Over the view: Measure it, Prepare it (a box to keep, smoothing), and Hints for what the scan cannot say. All of it goes with the run.",
@@ -3056,6 +3061,7 @@
   "Reached by": "Reached by",
   "Read": "Read",
   "Read a thread": "Read a thread",
+  "Read against the edited mesh of the scan. The report measures the part against the scan as opened.": "Read against the edited mesh of the scan. The report measures the part against the scan as opened.",
   "Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.": "Read and written together, whatever they cost: the model is told to wrap up at 80 %, and stopped at the limit; 0 for none. A typical part reads 1 to 3 million.",
   "Read fairly": "Read fairly",
   "Read from a file…": "Read from a file…",
@@ -3468,7 +3474,7 @@
   "Shaded, with edges": "Shaded, with edges",
   "Shape": "Shape",
   "Shaped by": "Shaped by",
-  "Sharpen an edge": "Sharpen an edge",
+  "Sharpen": "Sharpen",
   "Sheet": "Sheet",
   "Shell": "Shell",
   "Shift": "Shift",
@@ -3561,6 +3567,7 @@
   "Slot {n}": "Slot {n}",
   "Slots and keys": "Slots and keys",
   "Small holes round, mm": "Small holes round, mm",
+  "Small holes up to": "Small holes up to",
   "Small pieces across, mm": "Small pieces across, mm",
   "Smaller": "Smaller",
   "Smooth": "Smooth",
@@ -3589,6 +3596,7 @@
   "Solid body": "Solid body",
   "Solid makes material, or cuts it away where Operation says so: have ready what it starts from, a sketch for Extrude and Revolve, a face for Hole, a body for Pattern and Mirror, look at it with Preview, and keep it with OK. What is kept stands in History.": "Solid makes material, or cuts it away where Operation says so: have ready what it starts from, a sketch for Extrude and Revolve, a face for Hole, a body for Pattern and Mirror, look at it with Preview, and keep it with OK. What is kept stands in History.",
   "Solids": "Solids",
+  "Some edges of the mesh have more than two triangles on them: press Repair on the Mesh tab first.": "Some edges of the mesh have more than two triangles on them: press Repair on the Mesh tab first.",
   "Some faces scanned rougher than the rest: they may be shiny or dark, which a scanning spray helps.": "Some faces scanned rougher than the rest: they may be shiny or dark, which a scanning spray helps.",
   "Something it needs is missing or does not fit: a size of 0, or the same thing given twice.": "Something it needs is missing or does not fit: a size of 0, or the same thing given twice.",
   "Something it needs is missing: a selection on the scan, a place or a size": "Something it needs is missing: a selection on the scan, a place or a size",
@@ -4788,6 +4796,7 @@
   "Volume missing": "Volume missing",
   "Volume, mm³": "Volume, mm³",
   "Wait": "Wait",
+  "Wait: the stroke before this one is still being smoothed.": "Wait: the stroke before this one is still being smoothed.",
   "Waiting for you: {n}": "Waiting for you: {n}",
   "Waiting for your AI agent…": "Waiting for your AI agent…",
   "Waiting for your agent. Ask it in its own app: “Take up the job waiting in Scan2CAD Local.”": "Waiting for your agent. Ask it in its own app: “Take up the job waiting in Scan2CAD Local.”",
@@ -5154,6 +5163,8 @@
   "added by you": "added by you",
   "adding the scan": "adding the scan",
   "after": "after",
+  "against the edited mesh": "against the edited mesh",
+  "against the scan as opened": "against the scan as opened",
   "against the scan: {pct} %": "against the scan: {pct} %",
   "aligning": "aligning",
   "all": "all",
@@ -5174,7 +5185,10 @@
     "one": "and {n} size more",
     "other": "and {n} sizes more"
   },
-  "and {n} smaller": "and {n} smaller",
+  "and {n} smaller": {
+    "one": "and {n} smaller",
+    "other": "and {n} smaller"
+  },
   "angle": "angle",
   "angles off by more than ±{deg}°: {n}": "angles off by more than ±{deg}°: {n}",
   "angles within ±{deg}°": "angles within ±{deg}°",
@@ -5550,6 +5564,7 @@
   "none": "none",
   "none built in": "none built in",
   "none chosen": "none chosen",
+  "none left": "none left",
   "not applied yet": "not applied yet",
   "not applied: {why}": "not applied: {why}",
   "not both at least {asked}: not capable": "not both at least {asked}: not capable",
@@ -6264,6 +6279,10 @@
     "one": "{n} failed",
     "other": "{n} failed"
   },
+  "{n} fault found": {
+    "one": "{n} fault found",
+    "other": "{n} faults found"
+  },
   "{n} fault left": {
     "one": "{n} fault left",
     "other": "{n} faults left"
@@ -6370,6 +6389,10 @@
   },
   "{n} k characters": "{n} k characters",
   "{n} layers": "{n} layers",
+  "{n} left": {
+    "one": "{n} left",
+    "other": "{n} left"
+  },
   "{n} line": {
     "one": "{n} line",
     "other": "{n} lines"
@@ -6610,6 +6633,10 @@
   "{n} point selected": {
     "one": "{n} point selected",
     "other": "{n} points selected"
+  },
+  "{n} point was left where it was, as on a sharp edge. If there is no edge, make “Bumps up to” about as wide as the dent.": {
+    "one": "{n} point was left where it was, as on a sharp edge. If there is no edge, make “Bumps up to” about as wide as the dent.",
+    "other": "{n} points were left where they were, as on a sharp edge. If there is no edge, make “Bumps up to” about as wide as the dent."
   },
   "{n} points brought from the part’s other side, across its mirror plane, where there was no scan.": "{n} points brought from the part’s other side, across its mirror plane, where there was no scan.",
   "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them": "{n} points matched; the scan moved into its coordinates, so places here are where the drawing has them",

@@ -208,7 +208,9 @@ export async function editFeature(id) {
   // An extrude along a line is Thin wall's; that is known once it is read whole.
   const thin = row.kind === 'extrude' && Boolean((await featureFull(id).catch(() => null))?.thin)
   const like = thin ? commandOf('thin-wall') : COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off, anew: like.prepare }, kind: row.kind, editing: id })
+  // Its edges are clicked in the box that fits one: here they are fields.
+  const tip = row.kind === 'surface' ? t('Its net, how it is turned and the edges held to the faces beside them are changed here in their fields: an edge under Sides, by its number and the face it is held to. To drag and click them in the view, delete this surface and lay it anew with Fit a surface.') : ''
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip, icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off, anew: like.prepare }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */

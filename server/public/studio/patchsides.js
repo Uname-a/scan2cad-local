@@ -9,7 +9,7 @@ import { mark, t } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { nearestOn, triangleTree } from '../mesh/signed.js'
 import { line, quietly } from './closeform.js'
-import { EDGES, alongEdge, besideOf, netLines, shortOf } from './patchmaths.js'
+import { EDGES, alongEdge, besideOf, netLines, probedRows, shortOf } from './patchmaths.js'
 import { verticesPast } from './regions.js'
 import { session } from './session.js'
 import { make } from './shell-ui.js'
@@ -22,6 +22,8 @@ const BESIDE = 0.15
 const LEAST_MM = 2
 /** The face is looked for so far past the edge, mm: at the edge itself another of the body's may be as near, and a region can end a few triangles short of the face that goes on from it. */
 const PAST = [0.5, 1, 2]
+/** An edge further off its face than this, mm, or tangent to it no better than this, is said in red. */
+const [BAR_MM, BAR_DEG] = [0.05, 0.5]
 /** The numbers at the edges, as the inspection report colours its own. */
 const [FREE, HELD] = ['#6b7280', '#1e4fd8']
 const MODES = { free: mark('Free'), contact: mark('Touching'), tangent: mark('Tangent') }
@@ -48,7 +50,7 @@ export function patchSides(host, { patch, changed }) {
     for (const { edge, mode, said } of rows) {
       const h = held[edge]
       mode.value = h.mode
-      const off = h.told && (h.told.gap > 0.05 || (h.mode === 'tangent' && h.told.angle > 3))
+      const off = h.told && (h.told.gap > BAR_MM || (h.mode === 'tangent' && h.told.angle > BAR_DEG))
       said.classList.toggle('am-far', Boolean(off))
       said.textContent = h.mode === 'free' ? '' : !h.told ? h.name : h.told.angle === null ? tu('{name}: {gap} mm off', { name: h.name, gap: len(h.told.gap, 3) }) : tu('{name}: {gap} mm and {deg}° off', { name: h.name, gap: len(h.told.gap, 3), deg: num(h.told.angle, 2) })
     }
@@ -62,8 +64,13 @@ export function patchSides(host, { patch, changed }) {
     const bodies = session.state.bodies.filter((b) => b.visible !== false).map((b) => b.id)
     if (!bodies.length) return null
     const beyond = PAST.map((by) => along.map((p) => ({ ...p, at: p.at.map((v, k) => v + by * p.out[k]) })))
-    const r = await quietly('reverse_body_probe', { points: [along, ...beyond].flat().map((p) => p.at.map((v) => Math.round(v * 1e5) / 1e5)), bodies })
-    if (!r.ok) throw new Error(r.error)
+    let why = ''
+    const [at, ...past] = await probedRows([along, ...beyond], async (places) => {
+      const r = await quietly('reverse_body_probe', { points: places.map((p) => p.at.map((v) => Math.round(v * 1e5) / 1e5)), bodies })
+      if (!r.ok) why = r.error
+      return r.ok ? r.json.points : null
+    })
+    if (why && !past.flat().some((p) => p.body) && !/projection/.test(why)) throw new Error(why)
     const short = Math.min(...g.ranges.map(([lo, hi]) => hi - lo))
     const far = Math.max(LEAST_MM, BESIDE * short)
     const trees = skins().map(triangleTree)
@@ -76,7 +83,6 @@ export function patchSides(host, { patch, changed }) {
       const l = Math.hypot(...n)
       return l ? n.map((x) => x / l) : null
     }
-    const [at, ...past] = [along, ...beyond].map((_, k) => r.json.points.slice(k * along.length, (k + 1) * along.length))
     const found = past.map((row, k) => row.map((p, i) => (p.body && p.face ? { body: p.body.id, name: p.face.madeBy?.name ?? p.body.name, face: p.face.index, distance: p.distance, normal: wayAt(p.nearest ?? beyond[k][i].at) } : null)))
     // Where two faces meet at the edge, the one that goes on from the surface is meant.
     const all = found.map((row) => besideOf(along, row, far)).filter(Boolean)

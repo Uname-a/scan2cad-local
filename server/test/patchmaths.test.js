@@ -2,7 +2,7 @@
 // One fitted surface worked out in the page (public/studio/patchmaths.js, PARITY.md X23).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { alongEdge, besideOf, fitPatch, flowFor, heightAt, knotsOf, layOf, netFor, netLines, reachFor, shortOf, turnTo, turnedLay, vertexPast, weigh } from '../public/studio/patchmaths.js'
+import { alongEdge, besideOf, fitPatch, flowFor, heightAt, heldWhy, knotsOf, layOf, netFor, netLines, probedRows, reachFor, shortOf, turnTo, turnedLay, vertexPast, weigh } from '../public/studio/patchmaths.js'
 import { before, placed, pointed } from '../public/studio/rigid.js'
 
 /** A wavy sheet of 60 × 30 mm, leaned over, with a scatter that is the same every run. */
@@ -109,6 +109,22 @@ test('an edge’s places lie on it, their way out square to the patch, and it is
   assert.equal(besideOf(along, along.map(() => by(1, 0, 0.1, patch.lay.u)), 1).mode, 'contact')
   assert.equal(besideOf(along, found, 0.01), null)
   assert.equal(besideOf(along, along.map((_, i) => by(1, i, 0.1, [0, 0, 1])), 1), null)
+})
+
+test('why an edge is not held is told by the box’s own number of it', () => {
+  assert.deepEqual(heldWhy('The face edge u0 is to be tangent to stands along the surface’s height direction there, and a surface of heights cannot follow it.'), { edge: 1, why: 'square' })
+  assert.deepEqual(heldWhy('The face the edge v1 is held to ends before it: 57 % of the edge has no face beside it.'), { edge: 4, why: 'short' })
+  assert.deepEqual(heldWhy('The edge u0 cannot be held on that face.'), { edge: 1, why: 'away' })
+  assert.equal(heldWhy('The kernel did not answer.'), null)
+})
+
+test('a place the engine cannot measure from is left out, the others beside it read', async () => {
+  const asked = []
+  const probe = async (places) => (asked.push(places.length), places.includes(5) ? null : places.map((p) => ({ distance: p })))
+  assert.deepEqual(await probedRows([[1, 2], [3, 4]], probe), [[{ distance: 1 }, { distance: 2 }], [{ distance: 3 }, { distance: 4 }]])
+  assert.deepEqual(asked.splice(0), [4])
+  assert.deepEqual(await probedRows([[1, 2], [5, 4]], probe), [[{ distance: 1 }, { distance: 2 }], [{}, { distance: 4 }]])
+  assert.deepEqual(asked, [4, 2, 2, 1, 1])
 })
 
 test('a region that ends short of the face its edge is held to is carried onto it by one vertex of the scan', () => {

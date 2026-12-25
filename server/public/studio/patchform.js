@@ -8,7 +8,7 @@
 // edge held to a face beside it (patchsides.js) the engine builds it at once:
 // how well it is held is the engine's to say.
 
-import { t } from '../i18n.js'
+import { mark, t } from '../i18n.js'
 import { num } from '../format.js'
 import { len, tu } from '../lengths.js'
 import { barsEl, drawBars } from './bars.js'
@@ -16,7 +16,7 @@ import { quietly } from './closeform.js'
 import { flowArrow } from './flowarrow.js'
 import { showHandle } from './handle.js'
 import { coloursOf, tellOf } from './livefield.js'
-import { LEAST, MOST, fitPatch, flowFor, layOf, netFor, netLines, placeAt, reachFor, turnTo, turnedLay } from './patchmaths.js'
+import { LEAST, MOST, fitPatch, flowFor, heldWhy, layOf, netFor, netLines, placeAt, reachFor, turnTo, turnedLay } from './patchmaths.js'
 import { patchSides } from './patchsides.js'
 import { hasTriangles } from './scan.js'
 import { nameOf, now as regions, pickRegions, pickedRegions, placesOf, regionOf, verticesOf } from './regions.js'
@@ -76,7 +76,11 @@ export function patchForm(el, host) {
   const setTurn = (deg) => {
     if (deg === now.deg || !now.flat) return
     Object.assign(now, { deg, lay: turnedLay(now.flat, deg) })
-    if (sides.any()) (sides.free(), built(0))
+    if (sides.any()) {
+      sides.free()
+      host.say(t('Turned, its edges run elsewhere: none is held any more. Click them again.'))
+      built(0)
+    }
     soon()
   }
   /** The net that suits it as it is turned, once that is done. */
@@ -228,15 +232,31 @@ export function patchForm(el, host) {
       }
       bars.hidden = true
       host.sync()
+      let away = false
       await tried.run(async (go) => {
         const r = await go('reverse_feature_add', { feature: await feature() })
         const { result } = r.json ?? {}
-        if (!r.ok || result?.status === 'failed') throw new Error(plainly(r.ok ? result.message : r.error))
+        if (!r.ok || result?.status === 'failed') {
+          const said = r.ok ? result.message : r.error
+          const no = heldWhy(said)
+          if (!no?.edge) throw new Error(plainly(said))
+          const why = {
+            square: mark('Edge {n}: the face there stands across the surface, which cannot run into it smoothly. Choose Touching.'),
+            short: mark('Edge {n}: the face beside it runs along only a part of it. Turn the surface so that the edge lies along the face, or hold another edge.'),
+            away: mark('Edge {n} cannot be laid on the face there. Leave it free: “Cut and sew” brings the two together where they cross.'),
+          }
+          throw new Error(t(why[no.why], { n: no.edge }))
+        }
         const s = result?.surface ?? r.json?.surface
         sides.told(s?.sides)
-        return { stands: true, text: s ? tu('Typically {rms} mm off the scan, {worst} mm at most.', { rms: len(s.rms, 3), worst: len(s.max, 3) }) : '' }
+        // Held to a face it does not run into by itself, it can be pulled off its own scan.
+        away = Boolean(s && s.rms > T() && s.rms > 2 * (now.got?.rms ?? 0))
+        return { stands: true, text: s ? [tu('Typically {rms} mm off the scan, {worst} mm at most.', { rms: len(s.rms, 3), worst: len(s.max, 3) }), away ? t('Held so it leaves the scan: choose Touching, or let the edge go.') : ''].filter(Boolean).join(' ') : '' }
       }, { last: true })
-      if (!now.gone) (show(), host.sync())
+      if (now.gone) return
+      said.classList.toggle('am-far', away)
+      show()
+      host.sync()
     }, ms)
   }
 

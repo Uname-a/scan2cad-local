@@ -318,6 +318,25 @@ export function besideOf(along, found, far) {
   return { body: best.body, name: best.name, face: best.face, mode: middle('deg') < SMOOTH ? 'tangent' : 'contact', off: middle('off') }
 }
 
+/**
+ * Rows of places as the engine measures them from the bodies, probe(places) giving a reading each or null. One place it cannot
+ * measure from fails all it was asked with: then row by row, and place by place in the row it is in, that one left empty.
+ */
+export async function probedRows(rows, probe) {
+  const all = await probe(rows.flat())
+  if (all) return rows.map((row, k) => all.slice(k * row.length, (k + 1) * row.length))
+  const out = []
+  for (const row of rows) {
+    let got = await probe(row)
+    if (!got) {
+      got = []
+      for (const p of row) got.push((await probe([p]))?.[0] ?? {})
+    }
+    out.push(got)
+  }
+  return out
+}
+
 /** Over so much, mm, the region is taken onto the face its edge stops short of: the engine calls an edge on a face within 0.05. */
 const INTO = 0.06
 /** So near the surface as it goes on, mm, the scan there is the same skin. */
@@ -344,6 +363,16 @@ export function vertexPast(cloud, { at, normal, out }, by, reach) {
     if (Math.abs(x * normal[0] + y * normal[1] + z * normal[2]) <= SAME_SKIN) [best, least] = [i / 3, past]
   }
   return best
+}
+
+/**
+ * Why the engine could not hold an edge, by its words: { edge: its number as the box has it, or null, why: 'square' (the face
+ * stands across the surface there) | 'short' (the face runs along a part of it) | 'away' (it cannot be laid on the face) }, or null for anything else.
+ */
+export function heldWhy(text) {
+  const why = /stands along the surface/.test(text) ? 'square' : /ends before it|has no face beside it/.test(text) ? 'short' : /cannot be held on that face/.test(text) ? 'away' : null
+  const i = ['u0', 'u1', 'v0', 'v1'].indexOf(/edge ([uv][01])/.exec(text)?.[1])
+  return why && { edge: i < 0 ? null : i + 1, why }
 }
 
 /** How far past the region a border dragged to a place reaches: % of its extent, as `reach` counts it (half a side), to whole per cent. */

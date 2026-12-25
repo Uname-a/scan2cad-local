@@ -1436,6 +1436,24 @@ built once, at the last (`studiogroups.js`): `reverse_feature_update`,
 `{ ok: true, state }`, or `{ ok: false, index, error, state }` where one is
 refused: none of them is done then.
 
+#### `POST /api/jobs/{id}/studio/variant`
+
+`{ name, values: { [parameter]: expression }, stl? }`: one variant of the part
+(`variants.js`), its parameters set and built, a STEP of it written, an STL too
+with `stl: true`, and the part put back as it was, also where the step is
+stopped. Answers `{ name, files, volume, size, state }`, mm³ and mm, or
+`{ name, error, state }` where it could not be built.
+
+#### `GET /api/jobs/{id}/studio/variants`, `POST …`
+
+The table, kept beside the part: `{ variants: { name, values }[] }`, 60 at most;
+the `GET` answers `files: { file, size }[]` too, those made last.
+
+#### `GET /api/jobs/{id}/studio/variants/files/{file}`, `GET …/zip`
+
+One of those files, or all of them in one zip; `?file=`, as often as wanted,
+names the ones to take. `404` where there are none.
+
 #### `GET /api/jobs/{id}/studio/groups`, `POST …`
 
 The groups of the History: `{ groups: { id, name, features, folded }[] }`,

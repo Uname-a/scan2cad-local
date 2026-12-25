@@ -45,6 +45,7 @@ import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
 import { noteChosen } from './chosen.js'
 import { readGroups, writeGroups } from './studiogroups.js'
+import { readVariants, variantFile, variantFiles, writeVariants } from './variants.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
@@ -2451,7 +2452,29 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|shape|body|scan|regions|trust))?$/)
+    // Its variants (variants.js): the table, and the files made of it, one by one or in one zip.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/variants(?:\/(zip|files\/([^/]+)))?$/)
+    if (mm && (m === 'GET' || (m === 'POST' && !mm[2]))) {
+      const j = jobs.get(mm[1])
+      if (!j) return send(res, 404, { error: 'No such job' })
+      const dir = jobs.dirOf(j.id)
+      try {
+        if (m === 'POST') return send(res, 200, writeVariants(dir, (await readJson(req)).variants))
+        if (!mm[2]) return send(res, 200, { variants: readVariants(dir), files: variantFiles(dir) })
+        if (mm[2] === 'zip') {
+          const only = url.searchParams.getAll('file')
+          const files = variantFiles(dir).filter((f) => !only.length || only.includes(f.file)).map(({ file }) => ({ name: file, file: variantFile(dir, file) }))
+          if (!files.length) return send(res, 404, { error: 'No variant has been made yet.' })
+          return await sendZip(res, `${safeName(j.name)}_variants.zip`, files)
+        }
+        const f = variantFile(dir, decodePart(mm[3]))
+        if (!f) return send(res, 404, { error: 'No such file' })
+        return sendFile(res, path.basename(f), 'application/octet-stream', fs.readFileSync(f))
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
+      }
+    }
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|variant|shape|body|scan|regions|trust))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2465,9 +2488,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
-        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || (part === 'call' && studio.changes(b.tool))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
+        // Its files are named after the part and the variant: safeName takes what follows a dot for an ending.
+        if (part === 'variant') return send(res, 200, await studio.variant(id, b, { stem: `${safeName(jobs.get(id).name)}_${safeName(`${b.name}.step`)}`, schema: settings.get().pipeline.stepSchema }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'body') return send(res, 200, await studio.body(id, b))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })

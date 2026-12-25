@@ -19,4 +19,14 @@
 .hl-kind { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
 .hl-kind > button[aria-pressed] { display: grid; justify-items: start; text-align: left; }
 .hl-kind > button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+/* The table of variants (studio/variantsform.js). */
+.tbox:has(.va-form) { width: min(720px, 100%); }
+.va-scroll { overflow: auto; max-height: 50vh; }
+.va-table { border-collapse: collapse; font-size: var(--fs-s); }
+.va-table :is(th, td) { padding: 3px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.va-table tbody :is(th, td), .va-table tfoot th { font-weight: 400; vertical-align: middle; }
+.va-table :is(thead th, tbody td) { white-space: nowrap; }
+.va-table input { width: 110px; padding: 4px 6px; }
+.va-table tfoot td { max-width: 150px; } .va-table tfoot a { margin-left: 6px; }
+.va-name { display: flex; align-items: center; } .va-bad { color: var(--bad); overflow-wrap: anywhere; }
 @media (forced-colors: active) { .sh-dot, .sh-pin, .dock-scale { forced-color-adjust: none; } }

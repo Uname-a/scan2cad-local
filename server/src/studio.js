@@ -25,6 +25,7 @@
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
 //   POST /api/jobs/:id/studio/body { seq } | { seq, rays }  { bends, edges } | { walls }: the shape's own form (bodyshape.js)
+//   POST /api/jobs/:id/studio/variant { name, values, stl }  { name, files, volume, size } | { name, error }, state (variants.js)
 //   POST /api/jobs/:id/studio/scan          { scan: { n, triangles, pose } | null }; the scan whole, written out
 //   GET  /api/jobs/:id/studio/scan/:n       its triangles, a binary STL
 //
@@ -66,6 +67,7 @@ import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
+import { buildVariant, checkedVariant } from './variants.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
 
 /** A finished part's statuses a session may be opened on. */
@@ -763,6 +765,7 @@ export class Studio {
         if (made) {
           s.steps.push(...Array(made - 1).fill(null), line ?? 'A change')
           s.undone = []
+          s.putBack = false
         }
       }
       s.depth = at.steps ?? 0
@@ -784,7 +787,8 @@ export class Studio {
         steps: s.steps.length,
         building: ['waiting', 'building'].includes(brief.build),
         canUndo: Boolean(session.history?.undo),
-        canRedo: Boolean(session.history?.redo),
+        // What a variant did and was taken back is nothing of the person's to do again.
+        canRedo: Boolean(session.history?.redo) && !(s.putBack && !s.undone.length),
         undo: label(session.history?.undo),
         redo: label(session.history?.redo),
         T: s.T,
@@ -887,6 +891,7 @@ export class Studio {
   async #history(id, how) {
     const s = this.#of(id)
     return this.#then(s, how, async ({ call }) => {
+      if (how === 'redo' && s.putBack && !s.undone.length) throw new StudioError('refused', 'There is nothing to redo.')
       try {
         await call(`history_${how}`)
       } catch (err) {
@@ -948,6 +953,35 @@ export class Studio {
       const no = error === null ? refusedOf(r?.json) : { error }
       const state = await this.#refresh(s, { line: `${calls.length} changes built together`, changes: !no })
       return no ? { ok: false, ...no, state } : { ok: true, state }
+    })
+  }
+
+  /**
+   * One variant of the part (variants.js): its parameters set, built, written out under its name, and the part put back as it
+   * was, though it was stopped midway. stem: its files' name; schema: the STEP's, as the settings have it.
+   */
+  async variant(id, given, { stem, schema } = {}) {
+    const s = this.#of(id)
+    const variant = checkedVariant(given)
+    const stl = given.stl === true
+    return this.#then(s, 'variant', async ({ call, signal }) => {
+      // Not with the step's own signal: a Stop must not leave the part with the variant's sizes.
+      const own = this.#calls(s.abort.signal)
+      const checkpoint = (await call('history_checkpoint'))?.json?.checkpoint
+      let r
+      try {
+        const check = (tool, args) => confineCall(tool, args, s.dir, this.engine.tools?.get(tool))
+        const built = () => this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: SOLID_MS, pauseMs: 250 })
+        r = await buildVariant(variant, { dir: s.dir, stem, stl, schema, parameters: s.state.parameters, check, call, built })
+      } finally {
+        const back = await own.tryCall('history_restore', { checkpoint })
+        // What was undone before cannot be done again: the engine's history went another way.
+        s.undone = []
+        s.putBack = true
+        await this.#refresh(s, back ? { how: 'restore', n: 0 } : { line: `The variant ${variant.name}, which could not be taken back`, changes: true })
+        if (!back) this.log(`Studio: the part could not be put back as it was before the variant ${variant.name}`)
+      }
+      return { ...r, state: s.state }
     })
   }
 

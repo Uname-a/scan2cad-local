@@ -76,6 +76,7 @@ export const STUDIO_TOOLS = [
   ['sheet', 'Sheet', 'Solid'],
   ['pattern', 'Pattern', 'Solid'],
   ['repeat-features', 'Pattern of features', 'Solid'],
+  ['variants', 'Variants', 'Solid'],
   ['copy-features', 'Copy to a face', 'Solid'],
   ['mirror', 'Mirror', 'Solid'],
   ['import-step', 'Import a STEP', 'Solid'],

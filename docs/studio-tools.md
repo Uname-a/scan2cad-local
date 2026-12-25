@@ -78,6 +78,7 @@ Both are made in `server/bench/toolpart.js`.
 | Solid | Pattern | kind `pattern` | a small post | posts 4 |
 | Solid | Mirror | kind `mirror` | a small post | posts 2 |
 | Solid | Import a STEP | `reverse_import_step` | the plate’s own STEP | volume in mm³ 66571.682 |
+| Solid | Variants | the page’s own | a flange with its bolt holes and thickness by parameters | three STEPs, volumes as by hand |
 | Modify | Round | kind `fillet` | an upright edge of the plate | volume in mm³ 66528.761 |
 | Modify | Chamfer | kind `chamfer` | an upright edge of the plate | volume in mm³ 66471.682 |
 | Modify | Shell | kind `shell` | a block, open at its top | volume in mm³ 2110.5 |
@@ -193,6 +194,9 @@ patches clicked, changed and undone.
 - **Thin wall**: its outline is a sketch of its own. The line changed later does
   not change the wall; undo it and make it again. A curve through points takes
   none.
+- **Variants**: the files lie in the part's folder under `variants/` until they
+  are made again, and are saved from the box; they are not among the part's own
+  results. A variant built before the part was changed is of the part as it was.
 - **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
 - **Patch network**: quick on the pebble. On the whole scan of the plate it ran

@@ -12,6 +12,7 @@ import path from 'node:path'
 import { BY_MODEL, AUTOSAVE_FILE, didLine, QUIET_MS, Studio, toolChanges, toolList } from '../src/studio.js'
 import { ENGINE_EDIT_FILE, studioNote } from '../src/pipeline.js'
 import { readRefusals } from '../src/studiorefusals.js'
+import { readVariants, variantFile, variantFiles, writeVariants } from '../src/variants.js'
 
 import { dimension, fitted } from './madeupevidence.js'
 
@@ -662,6 +663,57 @@ test('the engine’s page lost: the session ends, and says whether it can be pic
   lost = true
   await assert.rejects(studio.undo('j1'), code('ended'))
   assert.equal(studio.state(), null)
+})
+
+test('a variant is built, written under its name, and the part put back, also where it was stopped or refused (PARITY.md X33)', async () => {
+  let wait = null
+  const answer = (name, args, { e }) => {
+    if (name === 'bananascan_batch') {
+      if (args.calls[0].arguments.expression === 'no') return { json: { failed: { index: 0, error: { message: 'width: no such thing' } } } }
+      e.past.push(...args.calls.map((c) => c.arguments.expression))
+      return { json: {} }
+    }
+    if (name === 'session_state') return { json: { history: { undo: e.past.at(-1) ?? null, redo: 'width' }, plugins: { reverse: { bodies: [{ id: 1, closed: true, volume: 12, bounds: { min: [0, 0, 0], max: [2, 3, 2] } }] } } } }
+  }
+  const { studio, calls, dir, e } = rig({ answer, steps: { waitForBodies: async () => wait?.() } })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  const how = (name) => ({ stem: `plate_${name}`, schema: 'AP242' })
+  const r = await studio.variant('j1', { name: 'M8', values: { width: '9' }, stl: true }, how('M8'))
+  assert.deepEqual([r.name, r.files, r.volume, r.size], ['M8', ['plate_M8.step', 'plate_M8.stl'], 12, [2, 3, 2]])
+  assert.deepEqual(variantFiles(dir).map((f) => f.file), ['plate_M8.step', 'plate_M8.stl'])
+  assert.deepEqual(calls.findLast(([n]) => n === 'bananascan_batch')[1].calls.map((c) => c.arguments), [{ parameter: 7, expression: '9' }])
+  assert.equal(calls.findLast(([n]) => n === 'reverse_export_step')[1].schema, 'AP242')
+  // Back as it was: the steps, and nothing of the variant to do again.
+  assert.deepEqual([e.past, r.state.steps, r.state.canRedo], [['A'], 1, false])
+  await assert.rejects(studio.redo('j1'), code('refused'))
+  // The same value sets nothing; a name the part has not is said; what the engine refuses leaves no old file behind.
+  const sets = calls.filter(([n]) => n === 'bananascan_batch').length
+  await studio.variant('j1', { name: 'As it is', values: { width: '10' } }, how('As'))
+  assert.equal(calls.filter(([n]) => n === 'bananascan_batch').length, sets)
+  assert.match((await studio.variant('j1', { name: 'B', values: { depth: '1' } }, how('B'))).error, /no parameter depth/)
+  assert.match((await studio.variant('j1', { name: 'M8', values: { width: 'no' } }, how('M8'))).error, /no such thing/)
+  assert.deepEqual(variantFiles(dir).map((f) => f.file), ['plate_As.step'])
+  // Stopped while it builds.
+  wait = () => { studio.stop('j1'); throw refusal('cancelled', 'Cancelled') }
+  await assert.rejects(studio.variant('j1', { name: 'M10', values: { width: '11' } }, how('M10')), code('stopped'))
+  assert.deepEqual([e.past, studio.view('j1').state.steps], [['A'], 1])
+  await assert.rejects(async () => studio.variant('j1', { name: ' ' }, how('x')), code('bad'))
+})
+
+test('the table of variants is kept beside the part', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'variants-'))
+  try {
+    assert.deepEqual(readVariants(dir), [])
+    writeVariants(dir, [{ name: ' M6 ', values: { bolt: ' 6.6 mm ', thick: '' } }])
+    assert.deepEqual(readVariants(dir), [{ name: 'M6', values: { bolt: '6.6 mm' } }])
+    assert.throws(() => writeVariants(dir, [{ name: 'M6', values: { bolt: 6 } }]), code('bad'))
+    assert.equal(variantFile(dir, '../studio-variants.json'), null)
+    writeVariants(dir, [])
+    assert.equal(fs.readdirSync(dir).length, 0)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('a shape’s own bends and edges are read once, and its walls at the places asked for; one that is gone is said (PARITY.md X30)', async () => {

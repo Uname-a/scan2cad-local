@@ -347,6 +347,14 @@ export const together = (calls) =>
     return r
   })
 
+/** One variant built and written out, the part put back as it was (variantsform.js): { name, files, volume, size } or { name, error }. */
+export const buildVariant = (variant) =>
+  changing('variant', async () => {
+    const r = await api('studio/variant', { body: variant })
+    take(r.state)
+    return r
+  })
+
 /** The part as it stands, built, read and shown in the view: the /shape answer, or null where it could not be (session.shapeError says why). */
 export async function refreshShape() {
   if (session.busy) return null

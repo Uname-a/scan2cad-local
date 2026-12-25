@@ -23,6 +23,7 @@ import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
 import { folded } from './plaintext.js'
 import { thinForm, wallMade } from './thinform.js'
+import { variantsForm } from './variantsform.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
@@ -94,6 +95,7 @@ const OWN = {
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
   'thin-wall': { form: thinForm, ok: mark('OK'), wait: mark('There is no line to put a wall on yet'), then: (r) => (joinSteps(r.from, session.state.steps), wallMade(r), refreshShape()) },
+  variants: { form: variantsForm, ok: mark('Done'), wait: mark('The files are being made'), then: () => {} },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 

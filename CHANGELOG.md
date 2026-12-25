@@ -22,6 +22,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   it, and makes them all at once. Each stands in the History as one thing, named
   by its screw.
 
+- **One part in several sizes.** *Variants* on Studio's Solid tab has the part's
+  parameters as a table with a column for each variant, M6, M8, M10. It builds
+  one after the other and saves a STEP of each under its name, an STL too where
+  you want one; the part itself stays as it is.
+
 - **Ribs and thin walls.** *Thin wall* on the Solid tab puts a wall along an open
   line of a sketch: as thick as you say, a distance high or until it meets the
   part, with draft, its ends carried on to the walls beside it.

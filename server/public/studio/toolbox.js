@@ -18,6 +18,7 @@ import { alignForm } from './align.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
+import { measureForm } from './measure.js'
 import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
@@ -83,6 +84,7 @@ const OWN = {
   fill: { form: fillForm, ok: mark('Keep'), wait: mark('Click an open edge first'), then: (r) => joinSteps(r.from, session.state.steps) },
   side: { form: sideForm, ok: mark('Keep'), wait: mark('Click the side to keep first'), then: (r) => joinSteps(r.from, session.state.steps) },
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
+  measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 

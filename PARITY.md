@@ -373,7 +373,7 @@ for the deviation, it is on the screen.
 | Body against the scan | Accuracy Analyzer, a dock, live while a command previews: colours or vectors, a tolerance band, in-tolerance hidden | Live Deviation Analyzer: deviation shown during extrude, loft, round and shell, with pass or fail | A colour map with tolerance and range; the share within tolerance said after every change in Studio; a review that ranks the worst places; volume missing and extra; by feature | — (X29, built: a dock with a histogram, live while an extrude, a revolve or a round is dragged; the other tools when the drag rests) |
 | Sketch against the cut | Whiskers | Colours | Colours, and numbers per piece | — |
 | The body's own shape | Curvature, continuity along edges (contact, tangent, curvature), environment mapping, draft against a pull direction, torsion of curves, open ends of a sketch | Zebra, curvature, a draft analyser, straightness | A body check (slivers, steps, near-parallel faces, a STEP round trip) | Curvature, zebra, continuity, draft and undercut, wall thickness, on the body (X30) |
-| Measuring | Distance, angle, radius, between anything | The same | Distance, angle, radius by points; dimensions between fitted elements with limits, and their form and orientation (flatness, roundness, parallelism, coaxiality); a probe of the body | Between anything picked on scan or body, kept as tags (X31) |
+| Measuring | Distance, angle, radius, between anything | The same | Distance, angle, radius by points; dimensions between fitted elements with limits, and their form and orientation (flatness, roundness, parallelism, coaxiality); a probe of the body; between any two things picked on scan or part, both values side by side, pinned as a tag and in the PDF (X31, built 24 December) | — |
 | A report | Publish to PDF, screen captures; inspection is another product (Control X) | None found | An inspection PDF with the places numbered, sizes against standards, where each face comes from | — (and `ROADMAP.md` B7 for datums and limits) |
 
 In what it measures this app is ahead: neither program says "measured,
@@ -1015,7 +1015,7 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   when:* on a made-up body with one tangent and one merely touching edge
   the two read as such, and a made-up cover with one undercut rib shows it
   red at its pull direction.
-- **X31 · app · M · P2 · Measured between anything, and kept.** Measure in
+- **X31 · app · M · P2 · Measured between anything, and kept: built 24 December.** Measure in
   Studio takes any two picked things (a point on the scan, a fitted
   element, a face, an edge, a corner, an axis) and gives the distance, the
   angle, the radius, with the scan's value and the body's side by side
@@ -1023,7 +1023,14 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   leader, listed under Objects, updated when the part changes, printed in
   the inspection PDF. *Done when:* a pinned reading, a bore to an edge with the scan's value
   beside the body's, follows a change of the plate's length and is in the
-  PDF.
+  PDF. Seen on the bench plate: its bore's rim to its end edge, 40.000 mm on
+  the part and 40.000 ± 0.002 on the scan; the plate 5 mm longer that way,
+  45.000 beside the scan's 40.000, said as read before the face was moved off
+  the scan; both in the PDF. The scan's value is of the same faces fitted to its
+  points, with its ± by the rule of a dimension's (Y94); a place of the scan
+  clicked is one point and has none. Not there: a face, an edge or a corner
+  is picked on the part, so on a scan without one it is fitted elements and
+  points that are measured.
 
 Already listed: **`ROADMAP.md` B7** (inspection by datums and limits) and
 **D8** (a drawing of the part).

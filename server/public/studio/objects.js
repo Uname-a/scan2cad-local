@@ -10,6 +10,7 @@ import { len, unitWord, volumeNum } from '../lengths.js'
 import { ask } from '../ui.js'
 import { deleteFeature, featureOf, renameFeature } from './history.js'
 import { initParams } from './params.js'
+import { pinGroup } from './pins.js'
 import { REGION_HINT, regionRows } from './regionbar.js'
 import { now as regions, setTicked } from './regions.js'
 import { colourOf } from './labels.js'
@@ -137,6 +138,7 @@ function draw() {
   const lit = drawn.filter((f) => see.sketches.has(f.id)).length
   const there = s.bodies.filter((b) => !see.hiddenBodies.has(b.id)).length
   const own = regionRows(row, (id) => p?.type === 'region' && p.ids.includes(id))
+  const readings = pinGroup(row)
   if (own.more) own.rows.push(make('li', { class: 'st-none dim small', text: t('and {n} smaller', { n: num(own.more) }) }))
   box.replaceChildren(
     row({ key: 'scan', name: t('Scan'), icon: 'scan', shown: see.scan, tick: (yes) => setShown({ scan: yes }), note: s.scan?.triangles ? t('{n} triangles', { n: num(s.scan.triangles) }) : '', title: s.scan?.fileName ?? '' }),
@@ -144,6 +146,7 @@ function draw() {
     ...group({ key: 'reference', name: t('Reference'), rows: elements, shown: see.elements && seen > 0, some: see.elements && seen > 0 && seen < s.elements.length, tick: (yes) => setShown({ elements: yes, element: all(s.elements, yes) }), none: t('Fit a plane or a cylinder to the scan and it stands here.') }),
     ...group({ key: 'sketches', name: t('Sketches'), rows: sketches, shown: lit > 0, some: lit > 0 && lit < drawn.length, tick: (yes) => setShown({ sketch: all(drawn, yes) }), none: t('No sketch yet.') }),
     ...group({ key: 'bodies', name: t('Bodies'), rows: bodies, shown: see.part && there > 0, some: see.part && there > 0 && there < s.bodies.length, tick: (yes) => setShown({ part: yes, body: all(s.bodies, yes) }), none: t('No body yet.') }),
+    ...(readings ? group(readings) : []),
   )
   if (key) box.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true })
 }
@@ -165,6 +168,6 @@ export function initObjects(el) {
     foldParams()
   }
   foldParams()
-  for (const what of ['state', 'picked', 'shown', 'regions', 'trust']) on(what, draw)
+  for (const what of ['state', 'picked', 'shown', 'regions', 'trust', 'pins']) on(what, draw)
   for (const what of ['state', 'busy']) on(what, askTrust)
 }

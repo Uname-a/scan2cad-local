@@ -687,6 +687,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
     busy: () => (jobs.running ? 'A part is being built: open this one in Studio when it has finished.' : engineEdit ? openInBanana() : engineUpdates.switching ? 'The engine is being updated: open the part in Studio when that is done.' : null),
     stopLive: () => live.stop(),
     tell: ({ job, open }) => broadcast({ type: 'studio', job, open }),
+    papers: () => ({ lang: languageOf(settings.get()), sizes: sizesOf(settings.get()) }),
   })
   jobs.inStudio = (id) => studio.state()?.job === id
   // The engine's own recovery copies of a part gone for good, and of one the trash's week took (enginecopies.js).
@@ -2427,7 +2428,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|shape|scan|regions|trust|readings))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2445,6 +2446,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })
+        if (part === 'readings') return send(res, 200, await studio.readings(id, b))
         if (part === 'scan') return send(res, 200, { scan: await studio.scanWhole(id) })
         if (part === 'regions') return send(res, 200, studio.keepRegions(id, b.regions ?? null))
         if (part) return send(res, 404, { error: 'Unknown API' })

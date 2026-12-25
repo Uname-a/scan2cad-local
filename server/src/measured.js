@@ -277,10 +277,10 @@ const stampOf = (dir) =>
     return [s.size, Math.round(s.mtimeMs)]
   })
 
-/** Which face each of the scan's points lies on, −1 where none is within reach; kept beside the scan (scan-faces.bin) while both files stand. */
-export function facesUnder(dir, scan, part) {
+/** Which face each of the scan's points lies on, −1 where none is within reach; kept beside the scan (scan-faces.bin) while both files stand (stamp: what they are). */
+export function facesUnder(dir, scan, part, stamp = stampOf(dir)) {
   const file = path.join(dir, 'scan-faces.bin')
-  const head = Float64Array.from([1, scan.count, part.faces.length, ...stampOf(dir)])
+  const head = Float64Array.from([1, scan.count, part.faces.length, ...stamp])
   try {
     const b = fs.readFileSync(file)
     const a = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
@@ -811,7 +811,7 @@ function readFeatures(ctx) {
 }
 
 /** Faces fitted to the scan on them: { fit, seenPct }, once for all that is read of them. few: to so many points at most, where a rougher fit will do. */
-function fitOf(ctx, g, few = 0) {
+export function fitOf(ctx, g, few = 0) {
   const full = g.which.join()
   const key = few ? `${full} ${few}` : full
   const had = ctx.fits.get(full) ?? ctx.fits.get(key)

@@ -257,6 +257,9 @@ export const itemsOnApart = (args, { signal } = {}) => once('itemsOn', args, { s
 /** A cut through the part with the scan beside it, to pick a size on (measured.js cutSheet). */
 export const cutSheetApart = (args, { signal } = {}) => once('cutSheet', args, { signal })
 
+/** Readings between any two things of a part and its scan (readings.js takeReadings), off the service's thread. */
+export const readingsApart = (args, { signal } = {}) => once('readings', args, { signal })
+
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
 
@@ -439,6 +442,9 @@ const WORK = {
   },
   async cutSheet(st, args) {
     return (await import('./measured.js')).cutSheet(args)
+  },
+  async readings(st, args) {
+    return (await import('./readings.js')).takeReadings(args)
   },
   async pickedFaces(st, args) {
     return (await import('./measured.js')).pickedFaces(args)

@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Measured between any two things, and kept.** Studio's *Measure* takes any
+  two you click: a face, an edge, a corner, a fitted element, a point of the
+  scan. It gives the distance, the angle and the diameters, on the part and on
+  the scan side by side, the scan's with its ±. *Pin it* keeps a reading as a
+  tag in the view and a row under *Objects*: it is read again when the part
+  changes, and stands in the inspection PDF.
 - **Surfaces closed into a solid by hand.** Studio's *Surface* tab has *Cut and
   sew*: surfaces fitted to the scan are carried on until they cross, each cut by
   the others with the piece you choose kept, then sewn, a solid where no edge

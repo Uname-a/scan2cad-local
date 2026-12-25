@@ -20,7 +20,7 @@
 //   alone      the lead is all that is shown; what more the engine answered is in the copy
 //   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
-//   action     no tool of the engine's alone: 'cutaway' (the view's), 'sketch' (the sketch editor, sketch-edit.js), 'cut', 'align' and 'wizard-…' (a form of its own in the box, sketch-cut.js, align.js, wizards.js), 'select' and 'region' (regions.js, do says what), 'refer' (refer.js, a menu)
+//   action     no tool of the engine's alone: 'cutaway' (the view's), 'sketch' (the sketch editor, sketch-edit.js), 'cut', 'align', 'measure' and 'wizard-…' (a form of its own in the box, sketch-cut.js, align.js, measure.js, wizards.js), 'select' and 'region' (regions.js, do says what), 'refer' (refer.js, a menu)
 //   over       field: the one that holds points of the scan, which regions can be given for (overregions.js); instead: those it then stands for
 //   draws      the sketch it makes begins empty and is opened in the editor
 
@@ -229,7 +229,7 @@ export const COMMANDS = [
   { id: 'refit', tab: 'inspect', group: AGAINST, label: mark('Fit a feature again'), icon: 'refit', tool: 'reverse_feature_refit', hide: ['detail'], args: refitArgs, labels: { fields: mark('Only these numbers') }, answer: true, lead: refitSaid, tip: mark('Reads a number off the scan again: a round’s radius, a chamfer’s size, a draft’s angle, how far an extrusion goes.') },
   { id: 'body-check', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Check the body'), icon: 'bodyCheck', tool: 'reverse_body_check', first: ['body', 'tolerance'], needs: 'body', tip: mark('Checks the body for faults that would stop the next step or the export.') },
   { id: 'body-section', tab: 'inspect', group: BODY, label: mark('Cut at a plane'), icon: 'bodySection', tool: 'reverse_body_section', preset: { plane: 'XY' }, first: ['plane', 'offsets'], tip: mark('The body’s outline at a plane, with its exact sizes.') },
-  { id: 'measure', tab: 'inspect', group: BODY, label: mark('Measure'), icon: 'probe', tool: 'reverse_body_probe', need: ['points'], first: ['points', 'rays'], start: true, tip: mark('Reads the body at points you pick: the nearest face and how far it is.') },
+  { id: 'measure', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Measure'), icon: 'probe', action: 'measure', tip: mark('Distance, angle and diameter between any two things you click, on the part and on the scan side by side. Pin it, and it follows the part and is in the report.') },
   { id: 'clearance', tab: 'inspect', group: BODY, label: mark('Clearance'), icon: 'clearance', tool: 'reverse_body_clearance', tip: mark('How far bodies stand from each other, or how deep they run into each other.') },
   { id: 'cutaway', tab: 'inspect', group: BODY, label: mark('Cutaway'), icon: 'cutaway', action: 'cutaway', tip: mark('Cuts the view open to look inside. The part stays as it is.') },
 ]

@@ -323,7 +323,9 @@ function client(url, token, signal) {
       try {
         const r = await fetch(new URL(p, url), { signal, ...opt, headers: { 'content-type': 'application/json', 'x-scan2cad-token': token, ...(opt.headers ?? {}) } })
         const ct = r.headers.get('content-type') ?? ''
-        const body = ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer())
+        // A part's own file comes as it is, one that is JSON too (the record behind the report): it is saved, not read.
+        const file = r.ok && /^\/api\/jobs\/[^/]+\/out\//.test(p)
+        const body = ct.includes('json') && !file ? await r.json() : Buffer.from(await r.arrayBuffer())
         if (!r.ok) throw Object.assign(new Error(body?.error ?? `${r.status}`), { status: r.status })
         return body
       } catch (err) {

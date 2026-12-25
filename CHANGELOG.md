@@ -683,6 +683,9 @@ A part changed with the new tools does not open in 0.12.0.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
+- **The command line and an AI agent save the record behind a report too.** It
+  is a JSON file, which they read and then could not write: a run ended with
+  an error once its part was built.
 - **The engine is Banana Scan 0.16.0 (`dd93f98`).** It lays whole parts and
   mirrored ones on a reference the right way, and turns an STL of a real part
   to CAD in its own window.

@@ -216,7 +216,8 @@ test('--clean: each scan cleaned with the cleanup preset Settings choose, its fi
     }
     if (p.includes('/files/')) return req.resume().on('end', () => send({ ok: true }))
     if (p.endsWith('/start')) return send({ ok: true })
-    if (p === '/api/jobs/c1') return send({ job: { id: 'c1', status: 'done', result: { clean: { points: 1000, kept: 800, steps: 4, mesh: { triangles: 1500 } } } }, result: null, files: [{ name: 'bracket.ply_clean.ply' }, { name: 'bracket.ply_mesh.stl' }] })
+    if (p === '/api/jobs/c1') return send({ job: { id: 'c1', status: 'done', result: { clean: { points: 1000, kept: 800, steps: 4, mesh: { triangles: 1500 } } } }, result: null, files: [{ name: 'bracket.ply_clean.ply' }, { name: 'bracket.ply_mesh.stl' }, { name: 'bracket_record.json' }] })
+    if (p.endsWith('_record.json')) return send(Buffer.from('{ "kept":  "as it is" }\n'), 'application/json; charset=utf-8')
     if (p.startsWith('/api/jobs/c1/out/')) return send(Buffer.from('data'), 'application/octet-stream')
     res.writeHead(404)
     res.end()
@@ -229,6 +230,7 @@ test('--clean: each scan cleaned with the cleanup preset Settings choose, its fi
     assert.equal(asked[0].purpose, 'clean')
     assert.equal(asked[0].cleanPreset, 'Fine detail', 'Settings’ cleanup preset')
     assert.ok(fs.existsSync(path.join(dir, 'bracket clean', 'bracket.ply_clean.ply')))
+    assert.equal(fs.readFileSync(path.join(dir, 'bracket clean', 'bracket_record.json'), 'utf8'), '{ "kept":  "as it is" }\n', 'a JSON file of the part is saved as it is')
     assert.ok(out.some((l) => /bracket\.ply: cleaned — 800 of 1,000 points kept, a mesh of 1,500 triangles/.test(l)), out.join('\n'))
     assert.ok(out.some((l) => /All 1 cleaned/.test(l)))
     const mine = await withEnv({ SCANLOCAL_USER_DATA: dir }, () => quietly(() => main([scan, '--clean-with', 'mine', '--quiet'])))

@@ -46,8 +46,19 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   lie on the scan. Each face can be held tight, loosely or left where it is. Every
   face is then held against the scan again and wears the colour of what became of it:
   its row says how far it went, or why it stayed, and which faces still stand off
-  because the part has a shape there that the file lacks. A hundred faces take up to
-  a minute, with a Stop.
+  because the part has a shape there that the file lacks. It takes some seconds, up to
+  two minutes for a hard one, with a Stop. Where the faces cannot all be moved, the box
+  offers to leave the ones it breaks at with those beside them.
+
+- **Studio's ribbon in a narrow window.** Groups of tools that do not fit are one button
+  each, with their tools in its menu. They were out of sight behind a scrollbar before.
+
+- **Undo after a box opened again and left as it was** no longer takes the whole session
+  back with it (Move onto the scan, copies, sewn surfaces and the other tools that try
+  their work on the part first).
+
+- **Studio no longer slows the engine down while it waits for it** on a computer that draws
+  without a graphics card: long steps took up to twice as long there.
 
 - **A face untrimmed.** *Untrim a face* on the Surface tab makes a surface of its own
   of a face of the body: whole, its holes closed and its sides carried on, or past

@@ -394,7 +394,10 @@ priority (P1 gets in the way, P2 clutter or missing, P3 polish).
 - **W18 · Studio · L · P1 · The window's shell**: head, ribbon in tabs and
   groups with Main first, Objects over History on the left, the view, the
   tool's box over the view's corner, the line at the foot; the left
-  column's width dragged and kept; light and dark as the app.
+  column's width dragged and kept; light and dark as the app. Where a tab is
+  wider than the window its last groups are one button each, their tools in
+  its menu, and open out again with room (`studio/ribbonfold.js`, 25 December;
+  Solid had grown past 1280 px).
 - **W19 · Studio · M · P1 · The view**: the part by its faces, by its
   deviation, the scan; cube and cutaway; picks of a face, of an edge by a
   point near it, of a point on the scan, of a fitted element.

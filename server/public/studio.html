@@ -51,6 +51,7 @@
     <div class="st-split" id="st-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of Objects over History" title="Drag to share the height between Objects and History; double-click for the usual"></div>
     <section class="st-pane" id="st-pane-history" aria-labelledby="st-h-history">
       <h2 id="st-h-history">History</h2>
+      <div id="st-hold" class="st-hold"></div>
       <div class="st-scroll">
         <ul id="st-history" class="st-list" aria-labelledby="st-h-history"></ul>
         <p id="st-history-none" class="dim small" hidden>No feature yet: what is made stands here in order.</p>
@@ -183,7 +184,6 @@
     <h2 id="st-keys-title">Keys</h2>
     <dl>
       <dt><kbd>Ctrl+K</kbd> <kbd>S</kbd></dt><dd>Find a tool</dd>
-      <dt><kbd>E</kbd> <kbd>H</kbd> <kbd>I</kbd> <kbd>M</kbd> <kbd>Shift+F</kbd></dt><dd>Extrude, hole, measure, move a face, round</dd>
       <dt><kbd>Enter</kbd></dt><dd>With no tool open, the last tool again</dd>
       <dt><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></dt><dd>Undo, redo</dd>
       <dt><kbd>F1</kbd></dt><dd>Guide</dd>
@@ -198,6 +198,9 @@
       <dt><kbd>Delete</kbd></dt><dd>Delete the feature or element picked</dd>
       <dt><kbd>F2</kbd></dt><dd>In History, rename the feature</dd>
     </dl>
+    <h3>Tools</h3>
+    <dl id="st-keys-tools"></dl>
+    <p class="dim small">Any tool can have a key: in the main window, Settings, 3D view.</p>
     <h3>In a sketch</h3>
     <dl>
       <dt><kbd>S</kbd> <kbd>L</kbd> <kbd>R</kbd> <kbd>C</kbd> <kbd>A</kbd> <kbd>U</kbd> <kbd>T</kbd></dt><dd>Select, line, rectangle, circle, arc, curve, trim</dd>

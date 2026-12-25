@@ -8,9 +8,12 @@ import { saySizes } from '../lengths.js'
 import { fail, notify } from '../ui.js'
 import { plainly } from './plaintext.js'
 import { call } from './session.js'
+import { waitWith } from './waiting.js'
 
 /** Its answer, or null where the session ended or nothing answered. quiet: a refusal is left to the caller to show. */
 export async function run(tool, args, { quiet = false } = {}) {
+  // With the rebuild held it waits for the others.
+  if (waitWith(tool, args)) return { ok: true, waits: true, json: null }
   let r
   try {
     r = await call(tool, args)

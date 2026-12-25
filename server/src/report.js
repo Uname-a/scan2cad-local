@@ -17,6 +17,7 @@ import { translatorFor } from './locale.js'
 import { LOOSER_FACTOR } from './looser.js'
 import { checkWords } from './scancheck.js'
 import { mark } from '../public/i18n.js'
+import { chosenWords } from './chosen.js'
 import { sizesIn } from '../public/lengths.js'
 import { placesOf, wrongAt } from '../public/places.js'
 import { fieldLines } from './partfields.js'
@@ -429,9 +430,10 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
     for (const i of f.skipped) L.push(`| ${i.region} | ${i.reason} |`)
     L.push('')
   }
-  if (f?.assumptions?.length) {
+  const taken = [...(f?.assumptions ?? []), ...chosenWords(r.chosen, t)]
+  if (taken.length) {
     L.push(`## ${t('Decisions taken without asking')}`, '')
-    for (const a of f.assumptions) L.push(`- ${a}`)
+    for (const a of taken) L.push(`- ${a}`)
     L.push('')
   }
   if (f?.choices?.length) {

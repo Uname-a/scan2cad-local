@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { extract, LOCALES_DIR } from '../src/i18nextract.js'
 import { LANGUAGES } from '../public/i18n.js'
+import { writeStudioTools } from './studio-tool-list.mjs'
 
 const check = process.argv.includes('--check')
 const { catalog, bad } = extract()
@@ -26,6 +27,7 @@ if (check) {
 } else {
   fs.mkdirSync(LOCALES_DIR, { recursive: true })
   fs.writeFileSync(enFile, text)
+  await writeStudioTools()
 }
 const keys = Object.keys(catalog)
 console.log(`${keys.length} texts`)

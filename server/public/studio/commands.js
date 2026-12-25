@@ -24,6 +24,7 @@
 //   over       field: the one that holds points of the scan, which regions can be given for (overregions.js); instead: those it then stands for
 //   draws      the sketch it makes begins empty and is opened in the editor
 
+import { patternOn } from './repeatmaths.js'
 import { mark } from '../i18n.js'
 import { caliperSaid, dimensionSaid, referencesSaid, roundsSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
@@ -118,7 +119,7 @@ export const COMMANDS = [
   { id: 'curvature', tab: 'scan', group: FIND, label: mark('Curvature'), icon: 'curvature', tool: 'scan_curvature', hide: ['show'], places: { at: 1 }, first: ['at', 'quantity', 'radius'], tip: mark('Reads how the scan bends: over all of it, or at a point you pick.') },
   { id: 'outline', tab: 'scan', group: FIND, label: mark('Outline'), icon: 'outline', tool: 'scan_outline', first: ['axis', 'tolerance', 'loops'], tip: mark('Reads the scan’s outline as seen along an axis.') },
   { id: 'heights', tab: 'scan', group: FIND, label: mark('Height map'), icon: 'heights', tool: 'scan_heightmap', preset: { picture: true, grid: false }, first: ['axis', 'of', 'cell', 'levels', 'picture'], tip: mark('Maps how high the scan is, seen along an axis.') },
-  { id: 'repeats', tab: 'scan', group: FIND, label: mark('Repeats round an axis'), icon: 'repeats', tool: 'scan_pattern', preset: { axis: 'Z' }, first: ['axis', 'maxCount'], tip: mark('Counts what repeats round an axis: holes, blades, teeth.') },
+  { id: 'repeats', tab: 'scan', group: FIND, label: mark('Repeats round an axis'), icon: 'repeats', tool: 'scan_pattern', preset: { axis: 'Z' }, first: ['axis', 'maxCount'], goOn: patternOn, tip: mark('Counts what repeats round an axis: holes, blades, teeth.') },
   { id: 'scan-draft', tab: 'scan', group: FIND, label: mark('Draft of the walls'), icon: 'draft', tool: 'scan_draft', preset: { pull: [0, 0, 1] }, first: ['pull', 'nearDeg', 'patches'], labels: { pull: mark('Pull direction') }, tip: mark('Reads how far the walls lean from the way a mould opens.') },
   { id: 'gears', tab: 'scan', group: FIND, label: mark('Gears'), icon: 'gear', tool: 'scan_gear', preset: { axis: 'Z' }, first: ['axis', 'teeth'], tip: mark('Reads the gears that turn on an axis: teeth, module, angles.') },
   { id: 'thread-read', tab: 'scan', group: FIND, label: mark('Read a thread'), icon: 'thread', tool: 'reverse_thread_read', preset: { axis: { kind: 'element' } }, first: ['axis', 'standard'], needs: 'element', takes: ['cylinder'], tip: mark('Says whether a bore or a shaft of the scan is threaded, and which thread it is.') },
@@ -186,6 +187,8 @@ export const COMMANDS = [
   { id: 'gear', tab: 'solid', group: CREATE, label: mark('Gear'), icon: 'gear', kind: 'gear', first: ['teeth', 'module', 'tipDiameter', 'rootDiameter', 'from', 'to', 'bore', 'op'], tip: mark('Makes a gear from its teeth, module and diameters.') },
   { id: 'sheet', tab: 'solid', group: CREATE, label: mark('Sheet'), icon: 'sheet', kind: 'sheet', first: ['sketchId', 'from', 'to'], tip: mark('Pulls a sketch’s lines into a surface, to split a body with.') },
   { id: 'pattern', tab: 'solid', group: REPEAT, also: ['main'], mainGroup: mark('Solid'), label: mark('Pattern'), icon: 'pattern', kind: 'pattern', preset: { mode: 'circular' }, first: ['body', 'mode', 'axis', 'count', 'step'], labels: { step: mark('Angle or spacing') }, tip: mark('Copies a body round an axis or along one.') },
+  { id: 'repeat-features', tab: 'solid', group: REPEAT, label: mark('Pattern of features'), icon: 'repeatFeature', action: 'repeat', tip: mark('A hole, a pocket or a boss, with what is made on it, repeated round an axis, in a row or a grid. Click a copy to leave it out; one the scan does not show is red.') },
+  { id: 'copy-features', tab: 'solid', group: REPEAT, label: mark('Copy to a face'), icon: 'copyFeature', action: 'copy', tip: mark('A feature with its sketch and what is made on it, copied to another flat face: the copies are edited apart.') },
   { id: 'mirror', tab: 'solid', group: REPEAT, also: ['main'], mainGroup: mark('Solid'), label: mark('Mirror'), icon: 'mirror', kind: 'mirror', preset: { plane: 'YZ' }, first: ['body', 'plane', 'join'], tip: mark('Mirrors a body across a plane.') },
   { id: 'import-step', tab: 'solid', group: BRING_IN, label: mark('Import a STEP'), icon: 'importStep', tool: 'reverse_import_step', hide: ['path', 'detail'], file: { accept: '.step,.stp', field: 'path' }, tip: mark('Brings a STEP file in as bodies of their own, beside the part.') },
 

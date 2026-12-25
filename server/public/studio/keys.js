@@ -2,34 +2,30 @@
 // The keys of Studio's commonest tools, and the tools used last (STUDIO.md
 // W63). Nothing here draws or opens: main.js hears the keys, context.js opens
 // the tool, toolbox.js notes what was opened, palette.js lists it.
-//
-// Taken before these: S, Ctrl+K (the search), F, F6 (the whole part), 1 2 3
-// (the looks), Ctrl+Z, Ctrl+Y, Enter, Esc, Delete, F2 (History), and while the
-// sketch editor is open S V L R C A U T F, which are its own.
+// Which key is whose is toolkeys.js's to say; the person's own come from the
+// settings (PARITY.md X42).
 
 import { keepFor, kept } from './shell-ui.js'
+import { keysOf, pressOf } from '../toolkeys.js'
 
-/** Fusion's letters where this window had not used them; Round goes with Shift, for F alone fits the view. */
-export const TOOL_KEYS = [
-  { letter: 'e', command: 'extrude' },
-  { letter: 'h', command: 'hole' },
-  { letter: 'i', command: 'measure' },
-  { letter: 'm', command: 'move-face' },
-  { letter: 'f', shift: true, command: 'round' },
-]
+export { TOOL_KEYS } from '../toolkeys.js'
+
+let keys = keysOf()
+/** The person's keys taken up (settings ui.toolKeys). */
+export function setToolKeys(given) {
+  keys = keysOf(given)
+}
+/** Every tool with a key: [its id, the key as it is written]. */
+export const toolKeys = () => [...keys]
 
 /** The ribbon tool a key press opens, by its id, or null. */
-export function commandOfKey({ key, ctrlKey, metaKey, altKey, shiftKey, repeat }) {
-  if (ctrlKey || metaKey || altKey || repeat || key?.length !== 1) return null
-  const letter = key.toLowerCase()
-  return TOOL_KEYS.find((k) => k.letter === letter && Boolean(k.shift) === Boolean(shiftKey))?.command ?? null
+export function commandOfKey(e) {
+  const k = pressOf(e)
+  return (k && toolKeys().find(([, key]) => key === k)?.[0]) ?? null
 }
 
 /** A tool's key as it is written ("E", "Shift+F"), or ''. */
-export function keyOfCommand(id) {
-  const k = TOOL_KEYS.find((x) => x.command === id)
-  return k ? `${k.shift ? 'Shift+' : ''}${k.letter.toUpperCase()}` : ''
-}
+export const keyOfCommand = (id) => keys.get(id) ?? ''
 /** A tool's tooltip with its key after it, as the window's other buttons have theirs. */
 export const withKey = (tip, id) => (keyOfCommand(id) ? `${tip} (${keyOfCommand(id)})` : tip)
 

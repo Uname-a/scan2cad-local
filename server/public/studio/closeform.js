@@ -14,17 +14,17 @@ import { make } from './shell-ui.js'
 import { plainly } from './tool-run.js'
 import { endPick, pick, picked } from './view.js'
 
-const quietly = (tool, args) => call(tool, args, { quiet: true })
+export const quietly = (tool, args) => call(tool, args, { quiet: true })
 const io = {
   call: quietly,
   rims: async (body) => openEdges((await quietly('reverse_body_describe', body === null ? {} : { body })).json),
   bodies: () => session.state.bodies,
 }
-const line = (...rest) => make('div', { class: 'cut-line' }, ...rest)
+export const line = (...rest) => make('div', { class: 'cut-line' }, ...rest)
 const isPicked = (b) => picked()?.type === 'body' && picked().id === b.id
 
 /** What a box tries on the part: run(fn) lays fn's work on it as it stood before the box, undo() takes it back. */
-function trying(host, said) {
+export function trying(host, said) {
   const now = { steps: 0, mark: null, laid: false, busy: false, gone: false }
   async function back() {
     if (now.mark && session.state.steps > now.steps) {

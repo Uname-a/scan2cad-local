@@ -16,6 +16,16 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Shell and Thicken read the wall off the scan.** A press under the thickness
   finds the walls the scan has, how much they spread, and the round value to use.
 
+- **Holes by their screw.** *Screw hole* on Studio's Solid tab makes a plain,
+  counterbored, countersunk or tapped hole with the sizes of the screw you
+  choose. *Find them on the scan* reads every hole the scan has, its head with
+  it, and makes them all at once. Each stands in the History as one thing, named
+  by its screw.
+
+- **Ribs and thin walls.** *Thin wall* on the Solid tab puts a wall along an open
+  line of a sketch: as thick as you say, a distance high or until it meets the
+  part, with draft, its ends carried on to the walls beside it.
+
 - **Your own keys for Studio's tools.** Settings, 3D view gives any tool a
   letter, alone or with Shift; it stands in the tool's tip, in Studio's Keys and
   under Help, Keyboard, and an open Studio window has it as soon as it is saved.

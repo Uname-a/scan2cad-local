@@ -23,15 +23,15 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
-  sketch: ['extrude', 'revolve', 'sketch-edit'],
-  face: ['sketch-new', 'hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer'],
+  sketch: ['extrude', 'revolve', 'thin-wall', 'sketch-edit'],
+  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer'],
   edge: ['round', 'chamfer', 'rounds-read', 'extend'],
   element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read'],
   body: ['move-body', 'shell', 'body-check'],
   point: ['fit-plane', 'fit-cylinder', 'curvature'],
 }
 /** Those that take one thing only, where several faces, edges or bodies are picked. */
-const ONE = new Set(['sketch-new', 'hole', 'thread', 'shell', 'body-check', 'rounds-read'])
+const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read'])
 /** An element of these kinds does for an entry where the entry's own `takes` is of faces. */
 const ELEMENTS = { 'sketch-new': ['plane'], hole: ['cylinder', 'circle', 'line'] }
 
@@ -58,6 +58,7 @@ async function presetFor(id, p) {
   if (id === 'sketch-new') return { plane: { kind: 'bodyFace', body, face: value } }
   if (id === 'hole') return { body, axis: p.kind === 'cylinder' ? { kind: 'face', face: value } : { kind: 'point', face: value, at: round(p.at) } }
   if (id === 'thread') return { body, face: value }
+  if (id === 'screw-hole') return { at: p.at, normal: p.normal }
   // Every edge round the face.
   if (id === 'round' || id === 'chamfer') return { body, edges: values.map((v) => ({ faces: [v] })) }
   return { body, faces: values }

@@ -70,6 +70,8 @@ Both are made in `server/bench/toolpart.js`.
 | Solid | Sweep | kind `sweep` | the bent bar: a circle and its path | volume in mm³ 1631.654 |
 | Solid | Loft | kind `loft` | two circles, the cone’s ends | volume in mm³ 2565.634 |
 | Solid | Hole | kind `hole` | the plate’s top | volume in mm³ 66345.487 |
+| Solid | Screw hole | kinds `hole`, `chamfer`, `thread` | the block’s scan, then the block’s top | 2 × M6 counterbored read and made |
+| Solid | Thin wall | kinds `sketch`, `extrude` | an open line in a tray | volume in mm³ up by 853.646, as by hand |
 | Solid | Thread | kind `thread` | a round post, Ø12 | an M12 thread cut |
 | Solid | Gear | kind `gear` | the numbers read off the scan’s gear | a gear of 18 teeth |
 | Solid | Sheet | kind `sheet` | a line across the plate | an open surface |
@@ -183,6 +185,14 @@ patches clicked, changed and undone.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted
   since the part was opened. The box now names the number for a round, a
   chamfer, a draft and an extrusion.
+- **Screw hole**: a hole that has a head goes together of two of the engine's
+  features, folded under one name. A hole read off the scan begins where the
+  scan has it; where the part has no flat face there, or a hole already, the box
+  leaves that one out and says so. A tapped hole is not told from a plain one
+  on a scan: choose Tapped for it.
+- **Thin wall**: its outline is a sketch of its own. The line changed later does
+  not change the wall; undo it and make it again. A curve through points takes
+  none.
 - **Patch network by numbers**: on a scan with no open edge the engine's "all
   regions" can leave out the only one, so the box asks for a point in each.
 - **Patch network**: quick on the pebble. On the whole scan of the plate it ran

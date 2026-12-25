@@ -80,6 +80,7 @@ export const THEIRS = [
   [B, ['Helix'], 'thread', 'X15'],
   // Solids
   [B, ['Extruded feature', 'Up To Region'], 'extrude'],
+  [D, ['Hole with its standard forms'], 'screw-hole'],
   [D, ['Extrusion Wizard'], 'wizard-extrude'],
   [D, ['Revolve Wizard'], 'wizard-revolve'],
   [D, ['Sweep Wizard', 'Pipe Wizard'], 'wizard-pipe'],

@@ -11,4 +11,12 @@
 .sh-dot { width: 14px; height: 14px; border-radius: 3px; }
 .sh-ends { display: flex; justify-content: space-between; }
 .sh-pull { display: grid; grid-template-columns: repeat(3, 1fr); }
+/* The box of a hole by its screw (studio/holeform.js): its rows of holes. */
+.hl-form .cut-line { flex-wrap: wrap; }
+.hl-form .cut-line label.check { display: flex; flex: 1; gap: 6px; }
+.hl-form input[type="checkbox"] { width: auto; flex: none; margin: 3px 0 0; }
+.hl-kinds { display: grid; gap: 4px; max-height: 180px; overflow: auto; }
+.hl-kind { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
+.hl-kind > button[aria-pressed] { display: grid; justify-items: start; text-align: left; }
+.hl-kind > button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
 @media (forced-colors: active) { .sh-dot, .sh-pin, .dock-scale { forced-color-adjust: none; } }

@@ -22,6 +22,7 @@ import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
 import { folded } from './plaintext.js'
+import { thinForm, wallMade } from './thinform.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
 import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
@@ -30,6 +31,7 @@ import { showDock } from './dock.js'
 import { showShape } from './shapepanel.js'
 import { wallLine } from './wallread.js'
 import { showHandle } from './handle.js'
+import { holeForm, holesMade } from './holeform.js'
 import { longText } from './longtext.js'
 import { noteUsed } from './keys.js'
 import { call, emit, featureFull, featureSchema, joinSteps, lists, on, refreshShape, session, stop, toolDef } from './session.js'
@@ -90,6 +92,8 @@ const OWN = {
   patch: { form: patchForm, ok: mark('OK'), wait: mark('Pick a region of the scan first'), then: () => {} },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
+  'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
+  'thin-wall': { form: thinForm, ok: mark('OK'), wait: mark('There is no line to put a wall on yet'), then: (r) => (joinSteps(r.from, session.state.steps), wallMade(r), refreshShape()) },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
 

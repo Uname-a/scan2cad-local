@@ -11,6 +11,7 @@ import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
 import { lookOf } from './meshlook.js'
 import { mirrorPlane } from './mirrorplane.js'
+import { vertexPast } from './patchmaths.js'
 import { RegionWork } from './regionwork.js'
 import { offScan } from './repeatmaths.js'
 import { rangeOf, thicknesses, wallsOf } from './wallmaths.js'
@@ -24,6 +25,14 @@ let look = { regions: true, hot: [] }
 let newest = 0
 /** The engine's vertices, by the address they were read from. */
 let cloud = { at: null, points: null }
+async function cloudOf(at) {
+  if (cloud.at !== at) {
+    const r = await fetch(at)
+    if (!r.ok) throw new Error('The scan’s points are not there.')
+    cloud = { at, points: new Float32Array(await r.arrayBuffer()) }
+  }
+  return cloud.points
+}
 
 /** An answer with the colours as they now are, and with labels the region of each triangle. */
 function seen(answer, labels = false) {
@@ -128,11 +137,11 @@ serve({
   },
   /** The engine's numbers of the scan's vertices there, points: where its vertices are read. */
   async vertices({ ids, points, most, flat }) {
-    if (cloud.at !== points) {
-      const r = await fetch(points)
-      if (!r.ok) throw new Error('The scan’s points are not there.')
-      cloud = { at: points, points: new Float32Array(await r.arrayBuffer()) }
-    }
-    return [{ vertices: region().vertices(ids, cloud.points, most, flat) }]
+    return [{ vertices: region().vertices(ids, await cloudOf(points), most, flat) }]
+  },
+  /** The vertex that carries a region past an edge of its patch (patchmaths.js vertexPast), a list of edges: { place, by, reach }. */
+  async past({ edges, points }) {
+    const all = await cloudOf(points)
+    return [{ vertices: edges.map(({ place, by, reach }) => vertexPast(all, place, by, reach)) }]
   },
 })

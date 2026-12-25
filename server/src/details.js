@@ -271,9 +271,9 @@ const SLABS_BELOW = 90
 
 /**
  * A freeform part's surfaces: Banana Scan's patch network laid out by itself
- * over the whole scan (reverse.network.auto — its creases as crease curves,
- * the regions between cut into cells, a surface fitted to each and sewn).
- * Kept only where the cells close into a solid; else taken off. Returns {
+ * over the whole scan (reverse.network.auto, evenly: a net of four-sided
+ * patches of one size, a surface fitted to each and sewn).
+ * Kept only where they close into a solid; else taken off. Returns {
  * body, feature, withinT, rms, cells } or { closed: false, why }. Each call
  * is given SURFACE_LIMIT_S, and all of them together budgetMs where the part
  * has profiles to fall back on: past it the engine stops the build and the
@@ -323,9 +323,11 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds
     return { closed: false, why }
   }
   const limit = limitS()
+  // Evenly over the whole (mode organic): on real scans it closes within the limit, where the edges' own cells left
+  // the part open and the even net that keeps the edges was not done by then.
   const bodiesNow = async () => (await tryCall('reverse_body_check', {}, { quiet: true }))?.json?.bodies ?? []
   const before = new Set((await bodiesNow()).map((b) => b.name))
-  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, detail: 'none', limit }, name, { quiet: true })
+  const { answer: made, stopped } = await limitedCall(tryCall, 'reverse_network_auto', { name, mode: 'organic', detail: 'none', limit }, name, { quiet: true })
   if (stopped) {
     const why = `its network did not build within ${limit} s`
     log(`Surfaces laid out over the scan: ${why}; left off`)
@@ -333,16 +335,18 @@ export async function surfaceBody({ tryCall, scoreOf, T = 0.1, at = null, bounds
   }
   if (!made) return { closed: false, why: `no region of the scan came out a cell, or laying them out alone took over ${limit} s` }
   const body = (await bodiesNow()).find((b) => !before.has(b.name) && b.closed && (Number(b.solids) || 1) >= 1)
-  const cells = made.json?.layout?.cells ?? null
+  // Laid out by the creases it has cells; over an even net, where those leave a gap, patches.
+  const { cells = null, patches = null } = made.json?.layout ?? {}
+  const pieces = cells ? `${cells} cells` : patches ? `${patches} patches` : null
   if (made.json?.closed === false || !body) {
     await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
-    const why = `its ${cells ?? 'few'} cells did not close into a solid`
+    const why = `its ${pieces ?? 'few cells'} did not close into a solid`
     log(`Surfaces laid out over the scan: ${why}; left off`)
     return { closed: false, why }
   }
   const { withinT, rms } = await scoreOf(body.name, { quiet: true })
-  log(`Surfaces laid out over the scan${cells ? ` in ${cells} cells` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance`)
-  return { body: body.name, feature: name, withinT, rms, cells }
+  log(`Surfaces laid out over the scan${pieces ? ` in ${pieces}` : ''}, sewn into a solid: ${withinT}% of the scan within tolerance${made.json?.complete === false ? '; something of the scan is missing from it, or made up' : ''}`)
+  return { body: body.name, feature: name, withinT, rms, cells: cells ?? patches }
 }
 
 /** A slab is halved while refused down to this share of the part's length; the slabs together get this long, ms. */

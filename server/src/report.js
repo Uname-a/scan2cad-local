@@ -253,7 +253,7 @@ export function renderReport(r, { brand = null, lang = 'en', sizes = 'mm' } = {}
       L.push(`${drafted ? 'Moulded, a solid' : 'A solid, its walls upright'}: ${r.profile.leaning.words}. Each outline is read where its walls run straight, clear of the rounds along its edges, drawn with sharp corners, stood up over its own height, ${drafted ? 'drafted, ' : ''}and the edges rounded last: ${drafted ? 'the drafts, ' : ''}the rounds and the levels are each a number to change.`)
     }
     // A freeform part laid out in surfaces over the whole scan (details.js surfaceBody).
-    if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} cells` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
+    if (r.profile.surfaces) L.push(`Beyond the profiles: the part was laid out in surfaces over the whole scan${r.profile.surfaces.cells ? `, ${r.profile.surfaces.cells} of them` : ''}, sewn into a solid — ${n(r.profile.surfaces.withinT, 1)} % within ±T. It has no sketches or dimensions to change.`)
     const dm = r.profile.dimensions
     if (dm) {
       const count = (dm.sketches ?? []).reduce((n, s) => n + (s.dimensions ?? 0), 0)

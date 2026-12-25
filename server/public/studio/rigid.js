@@ -26,6 +26,11 @@ export function between(from, to) {
 export const placed = (m, p) => (m ? [0, 1, 2].map((i) => m.r[3 * i] * p[0] + m.r[3 * i + 1] * p[1] + m.r[3 * i + 2] * p[2] + m.t[i]) : p)
 /** A direction, or a point's way from another: turned, not moved. */
 export const pointed = (m, d) => (m ? [0, 1, 2].map((i) => m.r[3 * i] * d[0] + m.r[3 * i + 1] * d[1] + m.r[3 * i + 2] * d[2]) : d)
+/** A place on an edge of a patch, { at, normal, out }, as it lay before a move. */
+export const before = (m, { at, normal, out }) => {
+  const b = m && back(m)
+  return { at: placed(b, at), normal: pointed(b, normal), out: pointed(b, out) }
+}
 /** The engine's pose of a coordinate system, twelve numbers, a row of four after a row: its own coordinates to the part's. */
 export const rigidOf = (pose) => (Array.isArray(pose) && pose.length === 12 ? { r: [0, 1, 2].flatMap((i) => pose.slice(4 * i, 4 * i + 3)), t: [3, 7, 11].map((i) => pose[i]) } : null)
 /** The same of a system as the engine names one: { origin, x, y, z }. */

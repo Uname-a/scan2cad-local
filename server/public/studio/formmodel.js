@@ -90,8 +90,11 @@ function measureLabel(v) {
 /** The ways a reference point is held: 'xyz', 'xz'; null for another word. */
 const waysLabel = (v) => (/^(xyz|xy|xz|yz)$/.test(String(v)) ? [...v.toUpperCase()].join(', ').replace(/, (?=.$)/, ' and ') : null)
 
+/** An edge of a fitted surface, by the number Fit a surface gives it (patchmaths.js EDGES); null for another word. */
+const edgeLabel = (v) => (/^[uv][01]$/.test(String(v)) ? `Edge ${1 + ['u0', 'u1', 'v0', 'v1'].indexOf(v)}` : null)
+
 /** A value of an enum as a label: a word of code made plain, a size ("M3", "1/4") or a plane ("XY") as it is. */
-const choiceLabel = (v) => measureLabel(v) ?? waysLabel(v) ?? (typeof v === 'string' && /^[a-z][\w-]*$/.test(v) ? labelOf(v) : String(v))
+const choiceLabel = (v) => measureLabel(v) ?? waysLabel(v) ?? edgeLabel(v) ?? (typeof v === 'string' && /^[a-z][\w-]*$/.test(v) ? labelOf(v) : String(v))
 
 /** The unit of a number, where its key or the first words of its description say one; else undefined. */
 export function unitOf(key, description = '') {
@@ -977,7 +980,8 @@ export function pickResolver(call, { fingerprint = false } = {}) {
       }
       return null
     }
-    const hit = (await ask('reverse_body_probe', { points: [at] }))?.points?.[0]
+    // On a surface it is named too: by itself the engine reads the solids alone.
+    const hit = (await ask('reverse_body_probe', { points: [at], ...(picked.sheet === undefined ? {} : { bodies: [picked.sheet] }) }))?.points?.[0]
     const body = hit?.body?.id
     if (body === undefined) return null
     if (kind === 'face') {

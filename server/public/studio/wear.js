@@ -37,7 +37,7 @@ export function facePiece(read, list) {
 
 /**
  * css: a colour of the theme by its name; nearer: a material a hair nearer the eye; own(): the stage's { part, scan, dev, surface, native: { part, scan,
- * elements, sketches }, each a list of what stands in the scene }; coloured(): the part in its deviation's colours made, where it is not;
+ * elements, sketches }, each a list of what stands in the scene, open(view's or null): its open surfaces as a view has them, or as the chosen one }; coloured(): the part in its deviation's colours made, where it is not;
  * draws: { elements(group, list), sketches(group, list) }.
  */
 export function createWear({ scene, css, nearer, own, coloured, draws }) {
@@ -208,6 +208,8 @@ export function createWear({ scene, css, nearer, own, coloured, draws }) {
   }
 
   let was = null
+  /** Whether the open surfaces are as the other view has them. */
+  let opened = false
   const hide = (o) => {
     if (!o) return
     was.push([o, o.visible])
@@ -242,13 +244,14 @@ export function createWear({ scene, css, nearer, own, coloured, draws }) {
       fresh()
       const v = views[i]
       if (!v) return
-      const { native, shows, look, surface } = own()
+      const { native, shows, look, surface, open } = own()
       was = [[v.group, v.group.visible]]
       const mine = i === chosen
       v.group.visible = true
       if (!mine || v.has.part) native.part.forEach(hide)
       if (!mine || v.has.scan) native.scan.forEach(hide)
       if (!mine) for (const g of [...native.elements, ...native.sketches, surface]) hide(g)
+      if (!mine) (open?.(v.view.open), (opened = true))
       // The scan's triangles stand there in place of all (the Regions tab), or it is hidden for the moment.
       if (mine && v.has.scan && !(shows.scan || look === 'scan')) for (const o of v.group.children) if (o.userData.of === 'scan') hide(o)
       if (mine && v.has.part && !shows.part) for (const o of v.group.children) if (o.userData.of === 'part') hide(o)
@@ -256,6 +259,8 @@ export function createWear({ scene, css, nearer, own, coloured, draws }) {
     undress() {
       for (const [o, seen] of was ?? []) o.visible = seen
       was = null
+      if (opened) own().open?.(null)
+      opened = false
     },
     /** Everything drawn here that a cutaway cuts. */
     cut: () => views.flatMap((v) => v.group.children.filter((o) => o.material)),

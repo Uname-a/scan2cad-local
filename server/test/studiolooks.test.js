@@ -63,6 +63,15 @@ test('two views begin with the scan at left and what was shown at right, each it
   assert.equal(described(left, there).part, null)
 })
 
+test('an open surface is shown in each view as that view has it, not in the one with the scan alone', () => {
+  const of = { ...there, bodies: [{ id: 64, solid: true }, { id: 70, solid: false }, { id: 71, solid: false, visible: false }] }
+  const [left, right] = splitOf(plainView())
+  setStyle(right, 'body', 70, { see: 0.5 })
+  assert.deepEqual([described(left, of).open.ids, described(right, of).open.ids, described(right, of).open.style[70]], [[], [70], { see: 0.5 }])
+  right.shown.hiddenBodies.add(70)
+  assert.deepEqual(described(right, of).open.ids, [])
+})
+
 test('kept with the part and read back; what was written wrongly is as Studio opens with it', () => {
   const v = copyOf(plainView())
   setStyle(v, 'scan', 0, { as: 'flat', see: 0.25 })

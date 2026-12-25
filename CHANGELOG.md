@@ -41,6 +41,23 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   alone where the scan shows nothing, and takes any number of edges then.
   *Offset the body* takes a surface too.
 
+- **A large mesh turns on a slow card.** On the cleanup page, where the graphics
+  card cannot keep up, a mesh of millions of triangles is drawn coarser while
+  you turn it, and whole as soon as you stop. Drawn by software alone, 4.4
+  million triangles went from 2 pictures a second to over 30. What you select,
+  measure and save is the whole mesh; on a card that keeps up nothing changes.
+
+- **Holes where markers were.** Where a scan comes with its marker file, *Remove
+  marker dots* now fills the round holes Revo Scan leaves in place of the
+  markers, and a mesh's hole is called a marker's by that file, no longer by its
+  shape alone: bores and gaps of a marker's size are not taken for one.
+
+- **LAZ point clouds.** A compressed LAS opens as a LAS does, everywhere a scan
+  is dropped, picked or uploaded: point formats 0 to 3, 6 and 7, COPC files
+  among them. A damaged file is refused, the reason shown before it runs; one
+  cut off gives the points that are whole, and says how many. Points with near
+  infrared or waveforms are still to be saved as LAS first, and the app says so.
+
 - **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
   cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
   as the body it made, at its place in the history, and the steps after it are

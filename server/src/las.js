@@ -6,14 +6,15 @@
 // coordinates. Long-range and airborne scanners write it; a survey's
 // coordinates sit hundreds of kilometres from the origin, too far for the
 // 32-bit floats the cloud is held in, so such a cloud is moved near the
-// origin first, and said so. LAZ (LAS compressed) is told apart and refused
-// with the reason: it needs a decompressor this reader does not have.
+// origin first, and said so. LAZ (LAS compressed) has the same header; its
+// points are unpacked into the same records a block at a time (laz.js).
 //
 // The units: metres, unless the file's coordinate system (its GeoTIFF keys or
 // WKT, in the variable-length records) says feet, international or US survey;
 // feet are turned to metres here, so the cloud is opened in metres.
 
 import { colourBytes } from './pointcloud.js'
+import { lazRecord, readLazRecords } from './laz.js'
 
 /** Where a point record's red, green and blue start, by point format (LAS 1.4 R15, tables 7 to 18). */
 const RGB_AT = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 }
@@ -96,15 +97,39 @@ export function lasUnits(head, h) {
   return null
 }
 
+/** How many of the points lie outside the header's box by more than its rounding; 0 where it gives none. */
+function outside(pos, n, h, k, shift) {
+  const wide = [0, 1, 2].map((i) => h.max[i] - h.min[i])
+  if (!wide.every((w) => w >= 0) || !wide.some((w) => w > 0)) return 0
+  const lo = h.min.map((v, i) => v * k - shift[i])
+  const hi = h.max.map((v, i) => v * k - shift[i])
+  const slack = lo.map((v, i) => 2 * Math.abs(h.scale[i]) * k + 1e-6 * Math.max(Math.abs(v), Math.abs(hi[i])))
+  let out = 0
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 3; a++) {
+      const v = pos[3 * i + a]
+      if (v < lo[a] - slack[a] || v > hi[a] + slack[a]) {
+        out++
+        break
+      }
+    }
+  }
+  return out
+}
+
 /**
- * A LAS file's points, in metres: { positions, normals: null, count, format, shift }. src is { size, read } (pointcloud.js
- * sourceOf); head its first bytes. shift: what was taken off every point to bring a far cloud near the origin, or null.
+ * A LAS or LAZ file's points, in metres: { positions, normals: null, count, format, shift, doubt }. src is { size, read }
+ * (pointcloud.js sourceOf); head its first bytes. shift: what was taken off every point to bring a far cloud near the
+ * origin, or null. doubt: what a LAZ file read all the same has against it, a sentence for the page, or null.
  */
 export function readLas(src, head, { chunk = 1 << 24 } = {}) {
   const h = lasHeader(head)
-  if (h.compressed) throw new Error('This is a LAZ file (LAS compressed): open it in CloudCompare or another point-cloud program and save it as LAS, PLY or E57, which this app reads.')
   if (h.format > 10 || h.recordLength < SHORTEST) throw new Error(`LAS point format ${h.format} with ${h.recordLength}-byte records is not one this reads.`)
-  const n = Math.min(h.count, Math.floor((src.size - h.dataOffset) / h.recordLength))
+  const fits = Math.floor((src.size - h.dataOffset) / h.recordLength)
+  // One bit of the header says the points are packed. Lost, they would be read as records, and be nonsense: LASzip's own
+  // record tells, in a file too short for its points.
+  if (!h.compressed && h.count > fits && lazRecord(src, h)) h.compressed = true
+  const n = h.compressed ? h.count : Math.min(h.count, fits)
   if (!(n > 0)) throw new Error('This LAS file holds no points.')
   const unit = lasUnits(head, h)
   const k = unit === 'ft' ? FOOT : unit === 'usft' ? US_FOOT : 1
@@ -112,24 +137,28 @@ export function readLas(src, head, { chunk = 1 << 24 } = {}) {
   const mid = [0, 1, 2].map((i) => ((h.min[i] + h.max[i]) / 2) * k)
   const far = mid.some((v) => Math.abs(v) > FAR)
   const shift = far ? mid.map((v) => Math.round(v)) : [0, 0, 0]
-  const pos = new Float32Array(n * 3)
+  // Room for every point; of a LAZ file, whose bytes do not say how many they hold, for as many as three bytes a point
+  // make (few clouds pack closer), and more as they come: never for a count the file only claims.
+  let room = h.compressed ? Math.min(n, Math.max(4096, Math.ceil(src.size / 3))) : n
+  let pos = new Float32Array(room * 3)
   // Every format has its intensity (16 bits) after X, Y, Z; 2, 3, 5, 7, 8 and 10 a colour too, 16 bits a channel.
-  const ins = new Float32Array(n)
+  let ins = new Float32Array(room)
   const rgbAt = RGB_AT[h.format] ?? -1
-  const rgb = rgbAt >= 0 && h.recordLength >= rgbAt + 6 ? new Uint16Array(n * 3) : null
-  const per = Math.max(1, Math.floor(chunk / h.recordLength))
-  const buf = Buffer.allocUnsafe(per * h.recordLength)
+  let rgb = rgbAt >= 0 && h.recordLength >= rgbAt + 6 ? new Uint16Array(room * 3) : null
   let done = 0
-  while (done < n) {
-    const want = Math.min(per, n - done)
-    const bytes = want * h.recordLength
-    let got = 0
-    while (got < bytes) {
-      const r = src.read(buf, got, bytes - got, h.dataOffset + done * h.recordLength + got)
-      if (!r) break
-      got += r
+  const wider = (a, per) => {
+    const b = new a.constructor(room * per)
+    b.set(a.subarray(0, done * per))
+    return b
+  }
+  /** The first `whole` records of buf, as the next points. */
+  const take = (buf, whole) => {
+    if (done + whole > room) {
+      room = Math.min(n, Math.max(done + whole, Math.ceil(room * 1.5)))
+      pos = wider(pos, 3)
+      ins = wider(ins, 1)
+      if (rgb) rgb = wider(rgb, 3)
     }
-    const whole = Math.floor(got / h.recordLength)
     for (let j = 0; j < whole; j++) {
       const o = j * h.recordLength
       const q = (done + j) * 3
@@ -140,8 +169,31 @@ export function readLas(src, head, { chunk = 1 << 24 } = {}) {
       if (rgb) for (let a = 0; a < 3; a++) rgb[q + a] = buf.readUInt16LE(o + rgbAt + 2 * a)
     }
     done += whole
-    if (whole < want) break
   }
+  if (h.compressed) readLazRecords(src, h, take, (whole) => (done = whole))
+  else {
+    const per = Math.max(1, Math.floor(chunk / h.recordLength))
+    const buf = Buffer.allocUnsafe(per * h.recordLength)
+    while (done < n) {
+      const want = Math.min(per, n - done)
+      const bytes = want * h.recordLength
+      let got = 0
+      while (got < bytes) {
+        const r = src.read(buf, got, bytes - got, h.dataOffset + done * h.recordLength + got)
+        if (!r) break
+        got += r
+      }
+      const whole = Math.floor(got / h.recordLength)
+      take(buf, whole)
+      if (whole < want) break
+    }
+  }
+  // Said, for a LAZ file can break off, or have a chunk's first point changed, which moves the whole chunk and nothing
+  // in the format shows.
+  const cut = h.compressed && done < n ? `cut off: ${done.toLocaleString('en')} of its ${n.toLocaleString('en')} points are whole` : ''
+  const out = h.compressed ? outside(pos, done, h, k, shift) : 0
+  const outWords = out ? `${out.toLocaleString('en')} points outside the box its header gives: the file may be damaged` : ''
+  const doubt = [cut, outWords].filter(Boolean)
   const unitWords = unit === 'ft' ? ', feet turned to metres' : unit === 'usft' ? ', US survey feet turned to metres' : ''
   return {
     positions: done === n ? pos : pos.slice(0, done * 3),
@@ -149,7 +201,8 @@ export function readLas(src, head, { chunk = 1 << 24 } = {}) {
     colors: rgb ? colourBytes(rgb, done, { bits: 16 }) : null,
     intensity: done === n ? ins : ins.slice(0, done),
     count: done,
-    format: `las ${h.version}, point format ${h.format}${unitWords}${far ? `, moved by (${shift.map((v) => -v).join(', ')}) m to near the origin` : ''}`,
+    format: `${h.compressed ? 'laz' : 'las'} ${h.version}, point format ${h.format}${unitWords}${far ? `, moved by (${shift.map((v) => -v).join(', ')}) m to near the origin` : ''}${doubt.map((w) => `, ${w}`).join('')}`,
     shift: far ? shift : null,
+    doubt: doubt.length ? `This LAZ file has a fault: ${doubt.join('; ')}.` : null,
   }
 }

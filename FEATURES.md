@@ -23,7 +23,7 @@ the work is in Banana Scan (its own repository), "app" means it is here.
   started without a window and closed again after.
 - Meshes: **STL, PLY, OBJ** (with its MTL and textures), **3MF**.
 - Point clouds: PLY without faces, **ASC, XYZ, PTS, TXT, PCD, PTX, LAS,
-  E57**, with nothing to install; their colour and intensity kept where the
+  LAZ, E57**, with nothing to install; their colour and intensity kept where the
   file has them. Normals come from the file or are estimated. The cloud is wrapped into one
   closed skin at the narrowest gap that holds, and the bridged area is
   reported. A cloud with a side never scanned (the end a part stood on),
@@ -527,7 +527,7 @@ order given, two or three workers at once.
 | P1, P2 | 11 Captures, without driving the scanner | 8 | Done 24 December: the fusion helper in the installers, with its choice in Settings (Y55), Y71 on full-field frames, Y19's half-size depth, Y15, Y17's test, Y93's sums, Y21's rest, the bridge's half of Y42 and Y78, Y95, Y88's part temperature, Y97, Y80, Y83, Y43's list, Y98, a plan chosen as a scan comes through the bridge (Y49, Y16) |
 | P2 | 12 Batch 4's second round | 4, 9 | Built 24 December: X14, X32, X20 (the engine's own pattern of features; along a curve waits for X15, row 8 of its table below), X42's own keys (the two programs' mouse schemes left), X45, X31, X41, X9, X30, X39, X8, X38 (run in FreeCAD; Fusion is yours to try). X21's Replace a face and Split a face. Left: X15, X17, X21's untrim and refit, X35, X28, X18. X44 puts them in another order once it was run |
 | P2, P3 | 6 What is left | 8, 4 | *Done 24 December:* D9, but opened in Firefox and Safari; several parts on one plate and the job's picture (D7); SR7, SR12; GP7's row for Edge; GP19's two long waits, a threaded part's and the housing's; a spline across the mirror plane (A2), a slabbed part's leaning walls and the rounds inside a hollow (A3), a gear in the CAD scripts (A5; a helical one in FreeCAD alone), QIDI Studio (D7), Y53's feet. *Left:* SR5's part in the engine; GP7's row with no card (no virtual machine here); a freeform piece with a hole through it, which wants the engine; the outline of a moulded part with small outside rounds (A3); the gears' scripts run in Fusion and SOLIDWORKS; the rest of A2 to A7 the engine's or the kernel's. D7: a Bambu started; Cura, not on this computer |
-| P3 | 13 Last | 12 | X19 and X22 (the app's halves built 24 December), X33 and X43 (built 24 December); GP27; K52's hole and K58's two trials; LAZ in; what Banana Scan's Texture and STL to CAD name as not built |
+| P3 | 13 Last | 12 | X19 and X22 (the app's halves built 24 December), X33 and X43 (built 24 December); GP27 (built for the cleanup page 25 December, to be seen on the Iris Xe laptop and the Steam Deck); K52's hole (built 24 December) and K58's two trials (run 25 December, neither kept); LAZ in (built 24 December: point formats 0 to 3, 6 and 7; near infrared, 8, and waveforms are refused); what Banana Scan's STL to CAD names as not built (Texture's only one left is T47, not now) |
 
 **3. Waits for the owner,** the first ones first.
 
@@ -657,7 +657,7 @@ the plan that owns it:
   (your own agent in place of a key), built, the last two not yet proven with
   a paid model or a real agent; D9 in Firefox and Safari.
 - The page's own views on the graphics card: `GPU.md` GP26, not needed so
-  far, and GP27, not built.
+  far, and GP27, built for the cleanup page, not for Studio.
 - The engine's mesh tools on the cleanup page: `SCANRULER-0.15.md` SR14, built
   with K90.
 

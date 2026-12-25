@@ -21,6 +21,8 @@ export class MeshTriangles {
   #next = null
   #picked = { value: null }
   #lit = { value: 0 }
+  /** Another number each time other triangles are lit. */
+  lit = 0
   count = 0
   positions = null
 
@@ -127,6 +129,7 @@ export class MeshTriangles {
 
   /** The triangles of a mask (select's) lit; none of them with null. */
   light(mask) {
+    this.lit++
     this.#lit.value = mask ? 1 : 0
     if (!mask) return
     let map = this.#picked.value

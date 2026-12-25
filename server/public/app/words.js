@@ -65,6 +65,8 @@ export function badgeOf(j) {
 
 // Failures in plain words: what happened and what to try, the raw message kept under Details.
 const FAILURES = [
+  // First: its words hold a point's number, which may read as another failure's code.
+  { test: /\bLAZ (?:file|point format)\b/, title: mark('This LAZ file could not be read.'), next: mark('The details below say why. Copy it again from where it came, or save it as LAS, PLY or E57 in another point-cloud program, and drop that.'), file: true },
   { test: /did not answer within|\btimed? ?out\b/i, title: mark('The scan engine stopped answering.'), next: mark('Large scans can keep it busy for a long time. Try again; if it happens twice, restart the engine first.'), engine: true },
   { test: /point cloud \(no triangles\)/i, title: mark('This file is a point cloud, not a mesh.'), next: mark('Export a mesh from Revo Scan (Mesh → Export as STL, PLY or OBJ) and drop that.'), file: true },
   { test: /^no key is set for|key store could not open it/i, title: mark('No key is set for the AI model.'), next: mark('Set one in Settings → AI model, or switch the AI model off to build with the built-in route.'), settings: true, agent: true },

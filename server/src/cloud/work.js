@@ -10,7 +10,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { pickMesh } from '../../public/mesh/meshpick.js'
 import { stlPositions } from './triangles.js'
 import { beforePoints, importScans, playedPoints, readState, replay, resultFile, samplePoints, pointsInBox, previewSelection, writePly, writeResultPly } from './clean.js'
-import { markersPlaced } from './markerfile.js'
+import { markersListed, markersPlaced } from './markerfile.js'
 import { readCloud } from './store.js'
 import { MARKER_FORMATS, writeCloudAs, writeMarkersAs, writeMeshAs } from './files.js'
 import { cleanedMarkers } from './markersout.js'
@@ -83,7 +83,7 @@ const TASKS = {
     const r = textureOfJob(jobDir, stl, { brightness, contrast, log }) ?? (await framesTextureOfJob(jobDir, stl, { brightness, contrast, log }))
     return { result: r, transfer: r ? [r.uv.buffer, r.png.buffer, r.view.png.buffer] : [] }
   },
-  holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder }) }),
+  holeClasses: ({ jobDir, holes, fillUnder }) => ({ result: classifyHoles(readCloud(resultFile(jobDir)), holes, { fillUnder, listed: markersListed(jobDir, readState(jobDir).scans) }) }),
   import: ({ jobDir, files, ks, units }, log) => ({ result: importScans(jobDir, files, { units, ks, log }) }),
   replay: ({ jobDir, state, from, ply }, log, tell) => ({ result: replay(jobDir, state, { log, from, ply, ...tell }) }),
   // The mesh without what was made up, for the part modelled from it (CLEANUP.md K48).

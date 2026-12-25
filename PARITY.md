@@ -210,7 +210,7 @@ where a designer would have put it.
 | A first guess | Align Wizard (Pro): candidate coordinate systems from the regions, ranked, to choose from | Quick Align (2027), one step | `align_auto`; Check the axes (up, long side); a scan that lies a few degrees askew read and stood square (W44) | — |
 | By datums | Interactive Alignment, 3-2-1 (plane, vector, position) or X-Y-Z, each with a flip, a manipulator to drag | Align with primitives: a primary, a secondary and a third feature to the world; a manipulator | The engine's `align_datum` (plane, line, origin), by a form in Studio's All tools; in the main window the Axes tool lays the axes by a face picked to lie flat and a second for the front, and the part is then built again (W44) | A box in Studio with a live preview, a line and an origin too, nothing built again (X7) |
 | By symmetry | A mirror plane found from a first guess and the mesh | Symmetry Plane, with its own colour map and fine tuning; Show Mirrored Points, the mirrored copy shown live | `align_symmetry`; a symmetry plane constructed | In the same box, the halves' agreement shown (X7) |
-| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3); from Studio by best fit, picked pairs or three datum faces (X9, built 24 December) | — |
+| To a CAD part | Quick Fit, Best Fit (whole or chosen faces, axes locked), Datum Match (Pro) | N points, then a fine alignment | Best fit (a STEP dropped with the scan, B3); from Studio by best fit, picked pairs or three datum faces (X9, built 24 December; the reference held by the engine since the 25th) | — |
 | Again later | Any time: the model moves with the scan | Any time | The run's frame follows a re-alignment; in Studio what is modelled goes along, one undo step (X8) | — |
 | Several frames | Coordinate systems as objects; export in any | — | Coordinate systems by name, a sketch on one, a STEP in any or in the scanner's own (X8); "keep the scanner's coordinates" for all the files | — |
 
@@ -635,21 +635,30 @@ New:
   mechanism of `ROADMAP.md` B7). For the job both programs call "update the
   CAD to as built": you model against the old part and the scan at once.
   *Done when:* the M12's scan, turned and moved, is laid on its STEP by
-  three pairs within 0.05 mm of the best fit. Seen: turned by some 50° and moved
-  by 86 mm, laid by three pairs clicked in the window it stands where the app's
-  best fit puts it, and 0.003 mm at the most from where the engine's
-  `deviation_align` does; by three faces 0.004 mm from the best fit. Under
-  Scan, *On a CAD part or scan* (server/src/studioref.js). The fit is the
-  app's own, for opening a reference on the engine begins its history anew and
-  Undo with it. Where a part is modelled already the reference moves to the
-  scan instead. Since 25 December one the scan was laid on goes along when the
-  scan is aligned again, and back with Undo; one that was not stays as its file
-  has it, and *Align the scan* says which. Not there: a cutaway leaves the reference whole, and no tool
-  picks its faces to build on (*Import a STEP* brings it in as bodies for that).
-  A mesh as the reference, tried the same day (the plate's scan turned and moved,
-  0.03 mm of noise, 15 % of it missing): by best fit, and by three pairs and
-  then closely, 0.007 mm off at the most, and there when the part was kept and
-  opened again. Three faces is a STEP file's alone, and says so.
+  three pairs within 0.05 mm of the best fit. Seen: turned by 50° and moved by
+  86 mm, laid by three pairs clicked in the window it stands 0.022 mm at the
+  most from the best fit, in 2 s; by three of the STEP's faces 0.002 mm. Under
+  Scan, *On a CAD part or scan*. Since 25 December the engine holds the
+  reference beside the part (server/src/studiobeside.js; its row 9 in
+  `FEATURES.md`): opening it, laying the scan on it, moving it and taking it
+  away are steps of the history, one for all a box did, and the project keeps
+  it. *Compare* reads the scan or the part against it by the engine's own
+  numbers, with its picture, and leaves the part's own comparison alone. The
+  close fit is the engine's too (server/src/studiolay.js). Which way round, with nothing
+  said, the app still looks for itself, and the engine only where the app finds
+  nothing sure; three faces, and pairs with no fit after them, are the app's
+  too: `docs/studio-tools.md` has the numbers. Where a part is modelled already
+  the reference moves to the scan instead: a copy of its triangles then, as the
+  engine takes no word on where it stands. One the scan was laid on goes along
+  when the scan is aligned again, and back with Undo; one that was not stays as
+  its file has it, or goes with the part once something is modelled. A mesh is
+  read in mm, cm, m or inches, and the box asks where the sizes are a unit
+  apart; it says so where the mirror image would lie closer. A part saved
+  before opens with its reference where it stood. The same scan in another place
+  is a reference as well (0.0001 mm off). Not there: a cutaway leaves the reference whole, no tool
+  picks its faces to build on (*Import a STEP* brings it in as bodies for that),
+  and the scan in the view is not coloured by it, for the engine gives those
+  readings as a picture alone. Three faces is a STEP file's alone, and says so.
 - **X10 · both · M · P1 · Reference geometry: the finders, and the last
   few methods: the app's half built 24 December, and four of the methods in
   the engine.** The engine constructs planes fourteen ways, lines seven and

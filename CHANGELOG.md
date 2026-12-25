@@ -14,6 +14,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   black over the part. A reference the scan was laid on goes along too; one that
   was not stays, and the box says which.
 
+- **The reference beside a part is the engine's.** What *On a CAD part or scan*
+  opens is one step of the part's history now, undone and done again like any
+  other, and kept in the part's own file. The scan is laid on it closer and sooner. *Compare*
+  reads the scan, or the part, against it and shows it in colours. A mesh in
+  inches, centimetres or metres is read as such, and the box asks when the sizes
+  say so. It tells you too when the reference looks like the part of the other
+  hand. Parts saved before open as they were.
+
 - **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
   of axes, at a hole or square to a face, and moves nothing. It stands under
   Reference and in the view, goes along when the part is aligned again, and a

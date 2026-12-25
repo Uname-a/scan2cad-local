@@ -109,8 +109,8 @@ const lastSurface = () => ({ sheet: session.state?.bodies?.findLast((b) => !b.so
 /** The regions to fill, each by a point in it: on a scan with no open edge the engine's "all" takes the outside for one and may leave out the only region. */
 const filledAt = (schema) => ({ ...schema, properties: { ...schema.properties, fill: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'A point on the scan, mm.' }, minItems: 1, description: 'A point inside each region the curves close.' } } })
 
-/** An alignment takes what is modelled along. */
-const carried = (a) => ({ ...a, carry: true })
+/** An alignment takes what is modelled along, and a reference the scan lies on; one it was not laid on stays (align.js). */
+const carried = (a) => ({ ...a, carry: Boolean(!session.state?.reference || session.state.reference.laid || session.state.features?.length) })
 
 /**
  * The ribbon's tools. Those of Main come in the order of the work, so an entry's place here is its place there: from
@@ -119,7 +119,7 @@ const carried = (a) => ({ ...a, carry: true })
 export const COMMANDS = [
   // ---- Scan
   { id: 'align', tab: 'scan', group: ALIGN, also: ['main'], mainGroup: ALIGN, label: mark('Align the scan'), icon: 'axes', action: 'align', tip: mark('Turns the scan by a flat face, a line and a zero point, and shows it as you pick.') },
-  { id: 'align-on', tab: 'scan', group: ALIGN, label: mark('On a CAD part or scan'), icon: 'importStep', action: 'reference', tip: mark('Takes a STEP, or another scan, as a reference to model against, and lays the scan on it: by best fit, by pairs of points, or by three of its faces.') },
+  { id: 'align-on', tab: 'scan', group: ALIGN, label: mark('On a CAD part or scan'), icon: 'importStep', action: 'reference', tip: mark('Takes a STEP, or another scan, as a reference to model against, lays the scan on it by best fit, by pairs of points or by three of its faces, and compares the two.') },
   { id: 'align-references', tab: 'scan', group: ALIGN, label: mark('On reference points'), icon: 'refPoint', tool: 'align_references', hide: ['detail', 'carry'], args: carried, first: ['references'], answer: true, lead: referencesSaid, alone: true, tip: mark('Lays the scan on balls, circles or points whose places the drawing gives, each held the ways you name. What is modelled goes along.') },
   { id: 'align-frame', tab: 'scan', group: ALIGN, label: mark('Zero, Z and X by hand'), icon: 'axes', tool: 'align_frame', hide: ['detail', 'carry'], args: carried, first: ['origin', 'z', 'x'], oneOf: ['origin', 'z', 'x'], labels: { origin: mark('Zero point'), z: mark('Z direction'), x: mark('X direction') }, tip: mark('Turns the scan onto a coordinate system of your own, from fitted elements or typed numbers. What is modelled goes along.') },
   { id: 'scan-check', tab: 'scan', group: READ, label: mark('Check the scan'), icon: 'check', tool: 'scan_qa', tip: mark('What the scan will and will not give: its holes, its noise, how thick the part is.') },

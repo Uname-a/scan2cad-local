@@ -149,7 +149,7 @@ async function follow(was, tool = null, args = {}) {
   if (!session.state || session.ended) return
   if (was && was.seq === session.state.seq && !session.state.building && !session.shapeError) return
   const same = was && !session.state.building && madeOf(was) === madeOf(session.state)
-  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections, s.systems])
+  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections, s.systems, s.reference])
   // Undone or redone: beside the part only where something beside it is what changed.
   if (same && !session.shapeError && (tool ? BESIDE.test(tool) || onlyNamed(tool, args) : named(was) !== named(session.state))) return
   await shapeNow()
@@ -356,6 +356,17 @@ export const buildVariant = (variant) =>
   changing('variant', async () => {
     const r = await api('studio/variant', { body: variant })
     take(r.state)
+    return r
+  })
+
+/** What is asked of the reference beside the part (reference.js): ask's answer, its steps one to the person; the part built again only where it went along. */
+export const ofReference = (ask) =>
+  changing('reference', async () => {
+    const was = session.state
+    const r = await ask()
+    take(r.state)
+    if (r.state?.steps > was?.steps) joinSteps(was.steps, r.state.steps)
+    if (session.state?.features.length) await follow(was, 'deviation_reference')
     return r
   })
 

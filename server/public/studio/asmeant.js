@@ -12,10 +12,11 @@ import { num } from '../format.js'
 import { len, lenAsIs, tu, unitWord } from '../lengths.js'
 import { focused } from '../windows.js'
 import { barsEl, drawBars } from './bars.js'
-import { freed, costOf, framed, madeExact, relationsOf, toldOf } from './asmeantmaths.js'
+import { freed, costOf, framed, madeExact, numbersOf, relationsOf, toldOf } from './asmeantmaths.js'
 import { showHandle } from './handle.js'
 import { coloursOf, tellOf } from './livefield.js'
-import { lineAt, madeOf } from './regionpick.js'
+import { madeOf } from './regionpick.js'
+import { paramsOf } from './roundmaths.js'
 import { nameOf, pickRegions, pickedRegions, placesOf, regionOf } from './regions.js'
 import { session } from './session.js'
 import { make } from './shell-ui.js'
@@ -27,7 +28,7 @@ const KINDS = ['flat', 'round', 'cone', 'ball']
 const PLACES = 1500
 const r5 = (v) => Math.round(v * 1e5) / 1e5 + 0
 const r9 = (v) => Math.round(v * 1e9) / 1e9 + 0
-const NAMES = { flat: mark('Plane'), bore: mark('Bore'), boss: mark('Boss'), cone: mark('Cone axis'), ball: mark('Ball middle') }
+const NAMES = { flat: mark('Plane'), bore: mark('Bore'), boss: mark('Boss'), cone: mark('Cone'), ball: mark('Ball') }
 const free = (name) => {
   const names = new Set(session.state.elements.map((e) => e.name))
   for (let n = 1; ; n++) if (!names.has(`${name} ${n}`)) return `${name} ${n}`
@@ -253,12 +254,15 @@ export function asMeantForm(el, host) {
     for (const f of now.faces) {
       const s = now.got.surfaces.get(f.id)
       const name = free(t(NAMES[f.kind === 'round' ? (s.out ? 'boss' : 'bore') : f.kind]))
-      const [x, y, z] = s.at.map(r5)
-      const [nx, ny, nz] = (s.normal ?? s.axis ?? [0, 0, 1]).map(r9)
-      if (f.kind === 'flat') made.push(await madeOf({ kind: 'plane', method: 'plane-coords', params: { nx, ny, nz, px: x, py: y, pz: z }, name }))
-      else if (f.kind === 'round') made.push(await madeOf({ kind: 'circle', method: 'circle-coords', params: { d: r5(2 * s.r), nx, ny, nz, cx: x, cy: y, cz: z }, name }))
-      else if (f.kind === 'cone') made.push(await lineAt({ at: s.at, dir: s.axis, length: Math.max(1, 2 * s.r), name }))
-      else made.push(await madeOf({ kind: 'point', method: 'point-coords', params: { x, y, z }, name }))
+      if (f.kind === 'flat') {
+        const [[x, y, z], [nx, ny, nz]] = [s.at.map(r5), s.normal.map(r9)]
+        made.push(await madeOf({ kind: 'plane', method: 'plane-coords', params: { nx, ny, nz, px: x, py: y, pz: z }, name }))
+        continue
+      }
+      const n = numbersOf(f, s)
+      const { nx, ny, nz, ...sizes } = paramsOf(n)
+      const params = { ...Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, r5(v)])), ...(nx === undefined ? {} : { nx: r9(nx), ny: r9(ny), nz: r9(nz) }) }
+      made.push(await madeOf({ kind: n.kind, method: `${n.kind}-coords`, params, name }))
     }
     return { ok: true, json: null, from, made }
   }

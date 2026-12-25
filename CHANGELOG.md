@@ -247,7 +247,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the tree afterwards.
 - **Studio: four more ways to construct.** The mean of several planes, a line
   parallel to another through a point, and the scan's furthest point along a
-  direction, or a plane there. Each follows what it was made from. A part with
+  direction, or a plane there. Each follows what it was made from, in the
+  Construct box and by the clicks of *Plane by…*, *Line by…*, *Point by…*. A part with
   one of these in it, or with an Extend, does not open in an earlier version of
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a

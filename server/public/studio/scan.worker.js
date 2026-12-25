@@ -31,17 +31,6 @@ serve({
     const ends = cutOf(mesh().positions, plane)
     return [{ ends }, [ends.buffer]]
   },
-  /** Its furthest place along a direction. */
-  furthest({ dir }) {
-    const P = mesh().positions
-    let most = -Infinity
-    let at = 0
-    for (let i = 0; i < P.length; i += 3) {
-      const h = P[i] * dir[0] + P[i + 1] * dir[1] + P[i + 2] * dir[2]
-      if (h > most) (most = h), (at = i)
-    }
-    return [{ point: [P[at], P[at + 1], P[at + 2]] }]
-  },
   /** What the first cut into regions needs, made while nobody waits for it. */
   ready() {
     region().warm()

@@ -20,7 +20,8 @@ export async function madeOf(args) {
   const was = new Set(session.state.elements.map((e) => e.id))
   const r = await call('element_construct', args, { quiet: true })
   if (!r.ok) throw new Error(plainly(r.error))
-  return session.state.elements.find((e) => !was.has(e.id)) ?? null
+  // By its number where the answer has one: what it stands on may be made with it, and before it.
+  return session.state.elements.find((e) => e.id === r.json?.element?.id) ?? session.state.elements.find((e) => !was.has(e.id)) ?? null
 }
 /** A line through a place, that long, its middle there. */
 export function lineAt({ at, dir, length, name }) {

@@ -3746,7 +3746,6 @@
   "These change the scan: what the part is measured against in this session.": "These change the scan: what the part is measured against in this session.",
   "These faces are not pulled one way: leave out those that lean another way, or pick a flat top.": "These faces are not pulled one way: leave out those that lean another way, or pick a flat top.",
   "These faces are not turned about one axis: leave out those that are not.": "These faces are not turned about one axis: leave out those that are not.",
-  "These planes face too many ways for a mean.": "These planes face too many ways for a mean.",
   "These scans are one part, scanned in pieces: merge them": "These scans are one part, scanned in pieces: merge them",
   "These two were not built on the same scan, or it was read in other units. Each is shown in its own axes, so where one lies against the other says nothing.": "These two were not built on the same scan, or it was read in other units. Each is shown in its own axes, so where one lies against the other says nothing.",
   "These walls lean, some looking out and some in: take the outer ones first, then the inner ones to cut them out.": "These walls lean, some looking out and some in: take the outer ones first, then the inner ones to cut them out.",
@@ -3829,7 +3828,6 @@
   "This scan cannot be drawn here. Leave marker dots on the part in both scans, or give its points over the API.": "This scan cannot be drawn here. Leave marker dots on the part in both scans, or give its points over the API.",
   "This scan does not keep how sure each point is: only a scan fused again here from its frames does.": "This scan does not keep how sure each point is: only a scan fused again here from its frames does.",
   "This scan has no colour of its own.": "This scan has no colour of its own.",
-  "This scan has no triangles to look over: it came as points.": "This scan has no triangles to look over: it came as points.",
   "This scan has no triangles to select: it came as points.": "This scan has no triangles to select: it came as points.",
   "This scan holds {n} part: model it?": {
     "one": "This scan holds {n} part: model it?",

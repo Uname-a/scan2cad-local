@@ -199,8 +199,13 @@ On the fridge bracket's scan with a block modelled, its CAD part as a mesh in
 inches: the box asked for the unit, the reference moved to the scan and the scan to
 the reference came to the same to 0.0001 mm, *On reference points* and *Quick* took the three along,
 *Take it away* and Undo brought it back, and it was there when the part was kept and
-opened again. A reference kept the old way stood where it had. Cancel left
-nothing behind.
+opened again. A reference kept the old way, one with a part and one in a session left unsaved, stood
+where it had, its faces still there to be picked. Cancel left nothing behind, while a file was read or the scan was being
+laid too. With one of three pairs clicked 30 mm off the scan still came to lie within 0.01 mm of the best fit,
+and the box says which pair it was; begun with every pair pulled 20 to 29 mm apart by the wrong one it lay wrong, and the box
+says that less than half of what is near lies within the tolerance. On the M12 a mesh in metres, one a third of the part, one side of it as an open shell, one with
+two more bodies beside it and a 3MF in inches were each laid where they belong; one forty times too large was laid
+wrong with "only 18 % lies near", one of the wrong part or a thousand times too small was refused.
 
 Whose fit is used where was settled on eight parts (four made ones, the M12 and the fridge bracket on their CAD parts,
 the fridge bracket's scan and a fulcrum's on themselves), with 0.02 mm of noise, each whole, seen in a third, from one side,

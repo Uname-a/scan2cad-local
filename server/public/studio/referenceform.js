@@ -55,11 +55,11 @@ export function referenceForm(el, host) {
   const closeRow = make('label', { class: 'cut-tick', for: 'rf-close', hidden: true }, close, make('span', { text: t('Then the whole scan, closely') }))
   const moves = make('select', { id: 'rf-moves' }, make('option', { value: 'scan', text: t('The scan') }), make('option', { value: 'reference', text: t('The reference') }))
   moves.value = now.moves
-  moves.onchange = async () => {
-    await relay().catch(told)
+  moves.onchange = () => {
     now.moves = moves.value
+    busy(t('Going back…'))
+    doing = doing.then(relay).catch(told).finally(() => busy(null))
     if (now.how === 'best' || now.pairs.length || now.faces.length === 3) lay(now.how)
-    else dress()
   }
   const said = make('p', { class: 'cut-said', role: 'status' })
   const list = make('ul', { class: 'al-notes' })

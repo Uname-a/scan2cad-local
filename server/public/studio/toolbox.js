@@ -564,8 +564,11 @@ function focusForm() {
 /** One line under the form; bad: something is wrong. */
 function say(text, { bad = false, warn = false } = {}) {
   if (!box) return
-  box.el.said.replaceChildren(...(text ? longText(text) : []))
-  box.el.said.className = `tb-say${bad ? ' bad' : warn ? ' warn' : ''}`
+  const { said } = box.el
+  said.replaceChildren(...(text ? longText(text) : []))
+  said.className = `tb-say${bad ? ' bad' : warn ? ' warn' : ''}`
+  // Under a long form it would be out of sight: brought up once the form has settled.
+  if (text && bad) requestAnimationFrame(() => said.scrollIntoView({ block: 'nearest' }))
 }
 /** What is wrong, by the fields it names; what names none under the form. */
 function complain(problems, { onIt = false } = {}) {

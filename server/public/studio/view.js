@@ -84,6 +84,8 @@ function wear() {
 let scanAlone = false
 /** What is shown: { scan, part, elements } switches, and by id: hiddenElements, sketches (shown), hiddenBodies. */
 export const isShown = () => shown
+/** Whether any of the part is to be seen: not with every body hidden, nor the part as a whole. */
+export const partSeen = () => shown.part && !(session.state?.bodies ?? []).every((b) => shown.hiddenBodies.has(b.id))
 
 const settle = (set, by) => Object.entries(by).forEach(([id, yes]) => (yes ? set.add(Number(id)) : set.delete(Number(id))))
 /**

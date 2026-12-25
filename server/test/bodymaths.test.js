@@ -58,6 +58,20 @@ test('split, the skin keeps its area, its faces and its size of piece', () => {
   assert.equal(new Set(skin.of).size, 14)
 })
 
+test('slender triangles are not split on where they are small already, and the large faces after them still are', () => {
+  // Holes' walls: thousands of triangles as high as the part and hardly wide; then one flat face of the same area in all.
+  const [slender, W, H] = [4000, 0.05, 20]
+  const at = []
+  for (let i = 0; i < slender; i++) at.push(i * W, 0, 0, (i + 1) * W, 0, 0, i * W, 0, H)
+  const side = Math.sqrt(slender * W * H)
+  at.push(0, 50, 0, side, 50, 0, 0, 50, side)
+  const normals = new Float32Array(at.length).map((_, i) => (i % 3 === 1 ? -1 : 0))
+  const skin = pieces({ positions: Float32Array.from(at), normals, of: Array.from({ length: slender + 1 }, (_, i) => +(i === slender)) }, 2000)
+  assert.ok(skin.count < slender + 2 * 2000, `${skin.count}`)
+  const flat = skin.area.filter((_, i) => skin.of[i] === 1)
+  assert.ok(flat.length > 500 && Math.max(...flat) < 8, `${flat.length} pieces, the largest ${Math.max(...flat)} mm²`)
+})
+
 test('a cover’s walls: the roof 2 mm, the sides 1.5, the rib 1, each listed once though both its skins are thin', () => {
   const body = bodyOf(cover(), 8000)
   assert.ok(Math.abs(wallAt(body, [20, 15, 20], [0, 0, 1]).mm - 2) < 1e-4)

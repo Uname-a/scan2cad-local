@@ -37,8 +37,10 @@ export function pieces({ positions, normals, of }, most = PIECES) {
   const n = positions.length / 9
   let all = 0
   for (let t = 0; t < n; t++) all += areaOf(positions, 9 * t)
-  // Halved at its longest side, a triangle ends at about a seventh of that length's square.
+  // Halved at its longest side, a triangle ends at about a seventh of that length's square. A slender one, as a hole's
+  // wall is made of, is small enough long before its side is short: halved on, a part of many holes had four times the pieces.
   const step = Math.sqrt((7 * all) / most) || 1
+  const least = all / most
   const [P, N, F] = [[], [], []]
   const stack = []
   for (let t = 0; t < n; t++) {
@@ -51,7 +53,7 @@ export function pieces({ positions, normals, of }, most = PIECES) {
         const l = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2])
         if (l > long) [side, long] = [k, l]
       }
-      if (long <= step || P.length > 36 * most) {
+      if (long <= step || areaOf(p, 0) <= least || P.length > 36 * most) {
         P.push(...p)
         N.push(...m)
         F.push(of ? of[t] : t)

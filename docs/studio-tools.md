@@ -196,6 +196,13 @@ one of six holes, from "Repeats round an axis" to the pattern, the missing one
 red and left out by a click in the view, and opened again to leave out another;
 about a line pointing down; and on a pocket with its rounds, round an axis.
 
+The *Mesh* tab (X34, X35) was tried in the window on two made-up scans, a block with a
+dent, a boss and a rounded edge, and an open tube with a wavy rim: every tool of it,
+the five new ones measured (`PARITY.md`, "Where it stands"); a sketch traced over the
+dent, the dent brushed smooth, *Fit the sketch again*; the switch in the Accuracy
+panel; undo and redo; *Update the part*, opened again, and Discard. Then on a
+scanner's own mesh of 289 thousand triangles and on one of 3.4 million.
+
 *Curve* (X15) was tried in the window on the plate, each of its seven ways: a place
 dragged, put between and taken out, cancelled, undone, kept, opened again, saved and
 opened again; and in the dark on a scanner's scan of a screw, five of them (places, a
@@ -230,6 +237,17 @@ a hole in the scan of its floor.
 
 - **Shell, Delete a face**: OK pressed while faces were still being picked used
   to lose the faces. It now takes them.
+- **Smooth brush**: a dent goes best with *Bumps up to* about as wide as the dent
+  and *Keep sharp edges* ticked. Far wider, points of it are left as on a sharp
+  edge, and the box says how many. Unticked, the faces near it are pulled out of
+  shape, more with each stroke. Brush well past the dent, as each stroke fades out
+  to its edge.
+- **Remove islands**: a piece is measured corner to corner of the box round it.
+- **A large scan**: a stroke on 3.4 million triangles takes about half a minute,
+  and an even remesh was stopped after ten: the box says so beforehand, and *Stop*
+  then starts the engine afresh, with what was done before it kept. Reduce it first.
+- **Fit the sketch again**: takes a sketch on a plane square to X, Y or Z; what was
+  drawn or sized in it by hand goes, and the box says how much.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted
   since the part was opened. The box now names the number for a round, a
   chamfer, a draft and an extrusion.

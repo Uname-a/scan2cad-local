@@ -3,8 +3,8 @@
 // thread: the scan's readings as the part has them, those of a shape being
 // dragged (livefield.js), and which of them a face or a region is.
 
-import { measureScan, nearestOn, triangleTree } from '../mesh/signed.js'
-import { coloursOf, fieldOf, readings, tellOf } from './livefield.js'
+import { measureScan, nearestOn, signedDistance, triangleTree } from '../mesh/signed.js'
+import { coloursOf, fieldOf, readings, tellOf, worstPlaces } from './livefield.js'
 
 /** A point is of a region that lies so near it, mm: the points are the scan's own, or an even share of them. */
 const ON_REGION = 0.02
@@ -20,9 +20,9 @@ let about = null
 let faces = null
 let part = null
 
-function answer(d, { T, R }, only) {
+function answer(d, { T, R, near }, only) {
   const colours = coloursOf(d, T, R, only)
-  return [{ colours, ...tellOf(d, T, R, only) }, [colours.buffer]]
+  return [{ colours, ...tellOf(d, T, R, only, near) }, [colours.buffer]]
 }
 const maskOf = (test) => Uint8Array.from({ length: points.length / 3 }, (_, i) => (test(i) ? 1 : 0))
 const nearestFaces = () => {
@@ -65,13 +65,18 @@ const steps = {
     return [{}]
   },
   /** It at a size, on the part it began from. */
-  step({ size, op, T, R, only }) {
+  step({ size, op, T, R, near, only }) {
     const { d, mask } = readings(base, field(size), op)
     about = mask
-    return answer(d, { T, R }, only ? mask : null)
+    return answer(d, { T, R, near }, only ? mask : null)
   },
   /** The part as it stands. */
-  rest: ({ T, R, only }) => answer(now, { T, R }, meant(only)),
+  rest: ({ T, R, near, only }) => answer(now, { T, R, near }, meant(only)),
+  /** Where the scan's readings of the part are over T, the worst first (livefield.js worstPlaces). */
+  places({ T }) {
+    const tree = triangleTree(part?.soup ?? new Float32Array(0))
+    return [worstPlaces(points, now, { T, far: (p) => signedDistance(tree, ...p, Infinity) })]
+  },
 }
 
 onmessage = ({ data: { id, what, args } }) => {

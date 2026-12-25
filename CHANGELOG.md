@@ -7,6 +7,20 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **The scan's mesh, edited in Studio.** A *Mesh* tab: fill holes, repair the
+  triangles, take off islands, flip, delete what is selected, smooth, a smooth
+  brush, reduce, cut, and five that are new: take a feature off (a boss,
+  lettering), remesh to even triangles, sharpen an edge the scanner rounded, put an
+  open edge right, part the mesh. Each says in
+  numbers what it did and is one undo. The scan as opened is kept: the tab and the
+  Accuracy panel say which of the two the part is measured against, with a switch,
+  and the inspection PDF is always against the scan as opened, and says so. The
+  worst places go by the same switch; the engine's own Review reads the edited mesh
+  and says that. Strokes of the brush are saved as they rest, against a crash. A long
+  remesh stopped keeps what was done before it.
+  *Fit the sketch again*, on the Sketch tab, traces a sketch to the scan anew, as
+  after a dent there was brushed out; what is built on it follows.
+
 - **A shell with walls of their own.** Under *Walls of their own* in *Shell*, pick the
   floor or a side and give it its thickness, or press *Read the wall off the scan*
   under it: the scan is read over those faces alone. Each stands marked in the view,

@@ -71,6 +71,7 @@ const REWORDED = [
   // A pick lost by a change above it: what it was is said, and what to do.
   [/^((?:The|A) .+ is gone) \(was: (.+)\)\.$/s, (m) => t('{what} (was: {where}). Pick it again in the feature’s box, or undo the change above it.', { what: m[1], where: m[2] })],
   [/^Reading STEP: .*no shapes found/, () => t('There is no shape in this file to bring in.')],
+  [/^The mesh has edges with more than two triangles on them/, () => t('Some edges of the mesh have more than two triangles on them: press Repair on the Mesh tab first.')],
   [/^The faces beside (.+) at \(.*\) lie along its plane: a loft cannot go on from them\.$/, (m) => t('The faces beside “{name}” lie flat along it, so nothing goes on from them. Take Square there, or leave it empty.', { name: m[1] })],
   // A section's place on a curve, and a curve too tight for it: what puts it right, of which the engine tells a program only.
   [/^(.+?)['’]s plane stands ([\d.]+)° off square to it where it starts, more than the ([\d.]+)° it is turned by\. (.+) starts at /, (m) => t('“{name}” is {off}° off square to the start of “{path}” ({most}° at most). Draw it across the start: “With a sketch across its start” in the curve’s box makes a sketch there.', { name: m[1], off: m[2], most: m[3], path: m[4] })],

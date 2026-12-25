@@ -26,7 +26,7 @@ import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './roun
 import { whole, wholeAnswer } from './spilled.js'
 import { cutOpenings, gearFaces, gearFields, gearsOnBest, gearTurn, holesOffTeeth, onTeeth, readGears, snappedTeeth, teethApart, teethWords } from './gears.js'
 import { SPLINE_FITS, splinesOnto } from './splines.js'
-import { draftWalls, pickDrafted } from './walldraft.js'
+import { draftSlabs, draftWalls, pickDrafted } from './walldraft.js'
 import { boxesWords, buildBoxes, readBoxes } from './mouldedboxes.js'
 import { buildShell, MOULDED_FITS, MOULDED_GAIN, readOtherwise, readShell, settleRibs, shellParameters, shellWords } from './moulded.js'
 import { noisySummary, scanAdvice, unseenSides } from './scanadvice.js'
@@ -4153,6 +4153,13 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const [first, ...rest] = o.axes
     return { feature: { kind: 'boolean', name, op: o.kind, body: `Body ${first}`, tool: rest.length === 1 ? `Body ${rest[0]}` : rest.map((x) => `Body ${x}`) }, detail: 'none' }
   }
+  // A part made in slabs along one axis has its walls drafted slab by slab, where the scan leans them (walldraft.js draftSlabs).
+  const slabsDrafted = async ({ axes, ...opts }) => {
+    const stacks = axes.map((x) => [x, tried.find((t) => t.axis === x)?.slabs]).filter(([, s]) => s?.length)
+    if (stacks.length !== 1) return null
+    const [[key, slabs]] = stacks
+    return draftSlabs({ tryCall, i: 'xyz'.indexOf(key[0]), slabs, T, ...opts })
+  }
   // Drafted to see, between checkpoints (walldraft.js pickDrafted).
   const drafted = async (o) => {
     if (signal?.aborted) return -1
@@ -4161,7 +4168,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const body = o.kind === 'single' ? `Body ${o.axes[0]}` : 'Profiles drafted'
     const there = o.kind === 'single' || (await tryCall('reverse_feature_add', combine(o, body), { quiet: true }))
     const score = async () => (await scoreOf(body)).withinT
-    const d = there ? await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }) : null
+    const d = there ? ((await slabsDrafted({ axes: o.axes, withinT: o.withinT, score })) ?? (await draftWalls({ tryCall, body, ends, T, withinT: o.withinT, score }))) : null
     await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
     return d?.withinT ?? o.withinT
   }
@@ -4290,7 +4297,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   if (finish && !beyond && !signal?.aborted && !pick.axes.includes('turned') && !gearsMade && !freeform && !moulded) {
     const was = (await scoreOf(bodyName)).withinT
     const score = async () => compareScore((await tryCall('reverse_body_compare', { tolerance: T, bodies: [bodyName], detail: 'score' }, { quiet: true }))?.json)?.withinT ?? -1
-    const d = await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+    const d = (await slabsDrafted({ axes: pick.axes, withinT: was, score, log })) ?? (await draftWalls({ tryCall, body: bodyName, ends, T, withinT: was, score, log }))
     if (d) result.profile.walls = d
   }
 

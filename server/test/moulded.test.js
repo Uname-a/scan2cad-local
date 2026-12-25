@@ -129,6 +129,26 @@ test('the shell built: drafted, its roof cut, its ribs cut off in the middle of 
   assert.deepEqual(shellParameters(b).updates, [{ feature: 'Shell', set: { exprs: { thickness: 'wall' } } }])
 })
 
+test('the rounds of a hollow’s inside: read on the edges the hollow left, built before the ribs; the rim left alone', async () => {
+  const faces = cover()
+  const e = engine()
+  const asked = []
+  const round = (mid, r) => ({ mid, round: true, radius: r, nominal: r, radii: [r, r, r] })
+  const tryCall = async (name, args) => {
+    if (name !== 'reverse_body_fillet_read') return e.tryCall(name, args)
+    asked.push(args.edges[0])
+    return { json: { edges: args.edges[0].madeBy === 'Shell' ? [round([33, 20.5, 9], 2.5), round([-33, 20.5, 9], 2.5), round([33, 0, 0], 1)] : [] } }
+  }
+  const said = []
+  const b = await buildShell({ shell: readShell(faces, ends), ends, faces, tryCall, fitProfile: e.fitProfile, log: (m) => said.push(m) })
+  const kinds = e.added.map((f) => f.kind)
+  const at = kinds.indexOf('fillet')
+  assert.equal(at, kinds.indexOf('shell') + 1, 'after the hollow, before the ribs are joined')
+  assert.deepEqual([e.added[at].radius, e.added[at].edges], [2.5, [{ through: { at: [33, 20.5, 9] } }, { through: { at: [-33, 20.5, 9] } }]], 'the one at the rim is not rounded')
+  assert.deepEqual(b.rounds.map((r) => [r.radius, r.edges]), [[2.5, 2]])
+  assert.equal(asked.filter((q) => q.madeBy === 'Shell').length, 1)
+})
+
 test('a shell that will not build leaves nothing behind; an outline the scan leaves open is none', async () => {
   const faces = cover()
   const shell = readShell(faces, ends)

@@ -7,6 +7,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Leaning walls on stepped parts, and round corners inside a cover.** A cast
+  part built in several levels now has its walls leaned as the scan shows them,
+  level by level. A hollow cover gets the rounds its inside has, also where its
+  outside is sharp.
 - **Threaded and hollow parts are done sooner.** Saying where each face comes
   from took most of a threaded part's run and is done in seconds now, and
   a part with many sketches is rebuilt once for its dimensions instead of once a

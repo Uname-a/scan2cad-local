@@ -113,8 +113,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
   since the same day, and parts of several hollow boxes (mouldedboxes.js: the
   fridge bracket 84.7 %, its angles not yet better). A boss that leans is
   drafted since 27 November (a made cover's 1.5° bosses within 0.004 mm).
-  Still open: rounds of the inside's own; a slabbed part's split walls stay
-  upright. The CAD scripts lean
+  **The inside's own rounds and a slabbed part's walls, 24 December.** The
+  edges a hollow leaves sharp inside are read off the scan and rounded there
+  (moulded.js): on a made cap with a sharp outside, the gap across its inside
+  corners comes out 0.001 mm off where it was 1.03. A part made in slabs has
+  each slab drafted by itself before they are joined, about the level its
+  outline was cut at, each of its pieces apart (walldraft.js draftSlabs): a made
+  plate with two towers, its walls at 2.5°, goes from 64.8 to 100 % within
+  ±0.1 mm, all eight sizes. Both on made parts only, not on a real casting.
+  Still open: the made cap with outside rounds of R1 falls to the general
+  route, at 93.1 %, its outline fitted in 89 pieces that cross each other. The
+  CAD scripts lean
   and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
   Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
   (heightgrid.js).

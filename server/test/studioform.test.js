@@ -7,6 +7,7 @@ import { EXTRA, Kept, changesOf, fieldRaw, fieldsOf, labelOf, missingRefs, numbe
 import { setSizes } from '../public/lengths.js'
 import { refitSaid } from '../public/studio/refitsaid.js'
 import { caliperSaid, dimensionSaid, referencesSaid, roundsSaid } from '../public/studio/answersaid.js'
+import { elementWords, whyNone } from '../public/studio/trustwords.js'
 import { folded, forPerson, shortHelp } from '../public/studio/plaintext.js'
 import { ASK, MOST, putRight, slipsOf } from '../public/studio/slips.js'
 import { allOrNone, argsFor, fieldSpokenOf, nothingRead, plainly, refusalOf } from '../public/studio/tool-run.js'
@@ -461,6 +462,27 @@ test('a dimension measured: what it is and between what; its limit kept or not; 
   assert.deepEqual(['dist-point-plane', 'angle-axis-axis', 'size-diameter', 'form-flatness', 'loc-coaxiality', 'loc-position', 'form-straightness', 'form-straightness-axis', 'runout-total'].map((x) => fieldsOf({ type: 'object', properties: { type: { type: 'string', enum: [x, 'b'] } } })[0].choices[0].label), ['Distance, point to plane', 'Angle, axis to axis', 'Diameter', 'Flatness', 'Coaxiality', 'Position', 'Straightness', 'Straightness of an axis', 'Total run-out'])
   // The ways a reference point is held.
   assert.deepEqual(fieldsOf({ type: 'object', properties: { hold: { type: 'string', enum: ['xyz', 'xz', 'y'] } } })[0].choices.map((c) => c.label), ['X, Y and Z', 'X and Z', 'Y'])
+})
+
+test('a dimension with its ±, and why one has none (Y94)', () => {
+  const d = { type: 'dist-plane-plane', label: 'Plane distance', unit: 'mm', value: 10.4, title: 'Plane 1 → Plane 2' }
+  const [x] = dimensionSaid({ dimension: d }, { trust: { u: 0.0121, scanner: true } })
+  assert.equal(x.head, 'Plane distance: 10.400 mm ± 0.013 mm', 'rounded up')
+  assert.match(x.rest, /95 in 100: .* the scanner’s error by its last check\.$/)
+  assert.match(dimensionSaid({ dimension: d }, { trust: { u: 0.0121, scanner: false } })[0].rest, /No check of the scanner is on record, so its own error is not in it\.$/)
+  assert.match(dimensionSaid({ dimension: { ...d, unit: '°', value: 89.99 } }, { trust: { u: 0.0001 } })[0].head, /89\.99° ± 0\.01°$/)
+  // A limit its ± reaches over: neither kept nor broken, whatever the bare value says.
+  const over = { ...d, verdict: { pass: false, over: 0.004, allowance: 'nominal 10.300 mm +0.1 mm / −0.1 mm', alarm: '0.004 mm over the upper limit' } }
+  const [untold] = dimensionSaid({ dimension: over }, { trust: { u: 0.02, verdict: 'untold' } })
+  assert.match(untold.rest, /cannot be told, its ± reaches over it: nominal 10\.300 mm/)
+  assert.doesNotMatch(untold.rest, /over the upper limit/)
+  assert.match(dimensionSaid({ dimension: over }, { trust: { u: 0.001, verdict: 'out' } })[0].rest, /Outside its limit: .*over the upper limit/)
+  const [none] = dimensionSaid({ dimension: d }, { trust: { why: 'cut' } })
+  assert.equal(none.head, 'Plane distance: 10.400 mm')
+  assert.match(none.rest, /No ±: the fit left out points/)
+  assert.equal(whyNone({ why: 'kind' }), '')
+  assert.deepEqual(elementWords({ used: 5210, sigma: 0.0123, coverage: { roundDeg: 183.4 }, sizes: { diameter: { value: 10.0021, u: 0.0034 } }, place: 0.002, lean: 0.031, scanner: true }).slice(0, 3), ['5210 points, 0.012 mm of scatter, 183° of it seen', 'Ø 10.002 mm ± 0.004', 'Its place ± 0.002 mm, its direction ± 0.04°'])
+  assert.deepEqual(elementWords(null), [])
 })
 
 test('a scan laid on reference points: how well as a whole, each by itself, one only read said to be', () => {

@@ -2808,10 +2808,34 @@ requests, made under its own rules.
     cone, torus or slot: the covariance of its numbers for an error of one of
     each point, the coverage, and, asked for, up to 6000 of its points with
     their numbers on the scan, normals, leftovers and rows. It changes nothing.
-    **The app's half is left:** feed those points and rows to `spread()`.
     Sigma times the root of the covariance is not the ±, only the least it can
     be: neighbouring points err together, and that formula takes each point's
     error as its own.
+  - **The app's use of it built 24 December** (`server/src/trust.js`, by the
+    rule of `featurefit.js` as it is). In Studio a fitted element's row has
+    its ± beside its Ø, and in its hint the points it rests on, their scatter,
+    how much was seen, and the ± of its sizes, its place and its direction. The
+    Dimension tool's answer has the dimension's own ±, and a limit that ±
+    reaches over "cannot be told". The dimension's formula is worked out here
+    too and moved by each number of each fit; where it does not come to the
+    engine's value there is no ±. Also none, with the reason said: for what
+    rests on typed or picked places, a fit that left points out nearer than
+    three times their scatter, a direction laid square to something, a size that
+    was given. Forms, positions and run-outs have none: they are extremes of the
+    points. An axis, a middle, an offset plane and the mean of planes take
+    theirs from what they are made of.
+  - **Measured** (`test/trust.test.js`, seeded, 40 of each in the suite;
+    `TRIALS=300` for these): diameters 98.3, 97.3 (over half) and 98.3 % (over
+    a quarter), a ball 98.3, two faces 96.3, a ball over a face 95.0, hole to
+    hole 98.0, a hole over a face 97.3, angles 98.0 to 99.3; together 97.9 %.
+    The scanner's error left out, where there was one, 63.7 %. Through the
+    engine itself, on four made-up scans of a plate with twelve holes, three of
+    them with a check on record: 194 of 196 dimensions held the true value; the
+    two outside were a diameter and an angle.
+  - **Not in it:** Studio's *Measure* reads the CAD part and not the scan, so it
+    has no ±. The caliper has none either (it rests on the highest points). The
+    app writes no dimension made in Studio into a report yet; when it does, its
+    ± goes with it. That a real scanner errs as the ± supposes is still open.
 - **Y92 · Parts of one kind, charted · Both · M · P2 · after Y49.** Y49 runs
   one plan on every next part and keeps a history. Added to it: each dimension
   charted across the parts with its limits, a warning when values drift
@@ -3340,7 +3364,7 @@ frames), our own calibration and the accuracy check on the board (Y38,
 Y113, Y114), the rest of Revo Scan's scanning, the turntable, Wi-Fi, Linux
 on the Steam Deck (Y58), and the recordings (Y112). Phase 5, measuring
 against Revo Measure, shares nothing with this and is mostly built: left are
-Y46, Y53, Y93, the app's use of the engine's share of Y94, and Y45 and Y47 in a check (in
+Y46, Y53, Y93, and Y45 and Y47 in a check (in
 Studio they are).
 
 **The new items for the makers' programs.**

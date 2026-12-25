@@ -7,6 +7,17 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Surfaces closed into a solid by hand.** Studio's *Surface* tab has *Cut and
+  sew*: surfaces fitted to the scan are carried on until they cross, each cut by
+  the others with the piece you choose kept, then sewn, a solid where no edge
+  stays open; else it says how many are, and shows them in red. *Fill an
+  opening* closes one with a patch, and *Cut, keep a side* cuts a body with a
+  surface, you clicking the side to keep.
+- **How well what you fitted is known.** In Studio a cylinder or a ball fitted
+  to the scan has its own ± beside its diameter, and a dimension between fitted
+  elements has one in its answer: from the scatter of the points, how much was
+  seen, and the scanner's error by its last check. A limit that ± reaches over
+  is said to be one that cannot be told.
 - **Aligning by symmetry takes seconds.** In Studio's *Align the scan*, *By
   symmetry* now finds the plane itself on a scan with triangles: 2 s on a
   bracket where it was still looking after two and a half minutes. It says how
@@ -300,7 +311,8 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the tree afterwards.
 - **Studio: four more ways to construct.** The mean of several planes, a line
   parallel to another through a point, and the scan's furthest point along a
-  direction, or a plane there. Each follows what it was made from. A part with
+  direction, or a plane there. Each follows what it was made from, in the
+  Construct box and by the clicks of *Plane by…*, *Line by…*, *Point by…*. A part with
   one of these in it, or with an Extend, does not open in an earlier version of
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a

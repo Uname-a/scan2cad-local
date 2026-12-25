@@ -8,6 +8,7 @@ import { t } from '../i18n.js'
 import { num } from '../format.js'
 import { lenAsIs, lenText, saySizes, tu } from '../lengths.js'
 import { plainly } from './plaintext.js'
+import { offBy, restsOnWords, whyNone } from './trustwords.js'
 
 const ended = (s) => (!s || /[.!?]$/.test(s) ? s : `${s}.`)
 const said = (...parts) => parts.map((s) => ended(saySizes(plainly(s ?? '')))).filter(Boolean).join(' ')
@@ -15,21 +16,23 @@ const said = (...parts) => parts.map((s) => ended(saySizes(plainly(s ?? '')))).f
 /**
  * dimension_add's answer: "Plane distance: 10.4 mm", and between what, how it was read, and whether it keeps its limit.
  * A straightness or a run-out the scan did not show all of is the least it can be (atLeast), "≥"; within its limit it
- * has pass null and why (untold): neither kept nor broken.
+ * has pass null and why (untold): neither kept nor broken. trust: how far it can be trusted (server/src/trust.js): its ±
+ * beside it, and a limit that ± reaches over is one that cannot be told.
  */
-export function dimensionSaid(json) {
+export function dimensionSaid(json, { trust = null } = {}) {
   const d = json?.dimension
   if (!d?.label) return []
   const show = (v) => (d.unit === '°' ? `${num(v, 2)}°` : lenText(v, 3))
   const v = d.verdict
   // "limit 0.05 mm", "nominal 10.400 mm +0.1 mm / −0.1 mm"
   const limit = saySizes(String(v?.allowance ?? '').replace(/^limit /, ''))
-  const kept = !v ? '' : v.pass === true ? t('Within its limit: {limit}.', { limit }) : v.pass === false ? t('Outside its limit: {limit}.', { limit }) : t('Whether it is within its limit cannot be told: {limit}.', { limit })
+  const over = trust?.verdict === 'untold' && v && (v.pass === true || v.pass === false)
+  const kept = !v ? '' : over ? t('Whether it is within its limit cannot be told, its ± reaches over it: {limit}.', { limit }) : v.pass === true ? t('Within its limit: {limit}.', { limit }) : v.pass === false ? t('Outside its limit: {limit}.', { limit }) : t('Whether it is within its limit cannot be told: {limit}.', { limit })
   // The engine's own opening words, said already.
   const why = v && v.pass !== true && v.pass !== false ? said(String(v.untold ?? '').replace(/^cannot be told: (.)/, (_, c) => c.toUpperCase())) : ''
   // Its furthest points apart: 0.015 mm of scatter reads a run-out of 0.10 as 0.18 (server/bench/tolerances.mjs).
   const noisy = typeof d.value === 'number' && /^(form-straightness|runout-)/.test(d.type ?? '') ? t('Read point by point, with the scan’s own noise in it: the part itself can be better.') : ''
-  return [{ head: typeof d.value === 'number' ? `${d.label}: ${d.atLeast ? '≥ ' : d.atMost ? '≤ ' : ''}${show(d.value)}` : `${d.label}: ${said(d.invalid) || '–'}`, rest: [ended(d.title), said(d.detail?.replaceAll(' · ', ', ')), kept, why, said(v?.alarm), said(d.atLeast ?? d.atMost), said(d.warning), noisy].filter(Boolean).join(' ') }]
+  return [{ head: typeof d.value === 'number' ? `${d.label}: ${d.atLeast ? '≥ ' : d.atMost ? '≤ ' : ''}${show(d.value)}${trust?.u ? ` ${offBy(trust.u, d.unit)}` : ''}` : `${d.label}: ${said(d.invalid) || '–'}`, rest: [ended(d.title), said(d.detail?.replaceAll(' · ', ', ')), kept, why, over ? '' : said(v?.alarm), trust?.u ? restsOnWords(trust) : whyNone(trust), said(d.atLeast ?? d.atMost), said(d.warning), noisy].filter(Boolean).join(' ') }]
 }
 
 /** dimension_caliper's answer: the width between the jaws; it rests on the scan's highest points, so its noise is in it. */

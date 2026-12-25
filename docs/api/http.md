@@ -1249,7 +1249,9 @@ Needs no session, but the engine running.
 `{ tool, args, step? }` (up to 8 MB): one tool run on the part, after the steps before
 it. A file it reads or writes must lie in the job's `input/` folder. Answer:
 `{ ok, json, text, images: [{ mime, data }], error, state? }`. `json` is the
-engine's answer, `text` its words where it is no JSON. In that of
+engine's answer, `text` its words where it is no JSON. With a dimension added
+(`dimension_add`) comes `trust`, as [`POST …/studio/trust`](#post-apijobsidstudiotrust)
+answers it. In that of
 `reverse_body_review` the places where a broken part was carried on past its
 scan have `pastBreak: true`, as in the job's own review, and `thisSide`
 (`{ withinT, leftOutPct }`) is the share within tolerance without the scan
@@ -1262,6 +1264,21 @@ engine started afresh with the part as it was last saved, `state` that part's.
 So is any call whose engine page freezes, or does not hear `stop`; `error` says
 what is lost. `undo`, `redo`, `reset`, `keep` and `shape` answer 409 then, with
 code `lost` and `state`.
+
+#### `POST /api/jobs/{id}/studio/trust`
+
+How far something read off the scan can be trusted. `{ element }` or
+`{ dimension }`, an id. Answer: `{ trust }`. Changes nothing.
+
+| Field | What |
+|---|---|
+| `u` | A dimension's own ±, in its unit, at 95 in 100: what its fits rest on, by the rule of a check's sizes. `scatter`, `scanner`, `scale`: what of it is the points' scatter, the scanner's error in one place and over a length. |
+| `verdict` | With a limit: `in`, `out`, or `untold` where the ± reaches over it. |
+| `used`, `sigma`, `coverage` | An element's: the points its fit used, their scatter in mm, and how much was seen (`share`, `roundDeg`, as the engine's `element_evidence` says it). |
+| `sizes` | An element's sizes: `diameter`, `tube`, `ring`, `width`, `length`, each `{ value, u }` in mm. |
+| `place`, `lean` | The ± of where an element's middle stands, mm, and of its direction, degrees; `lean` null for a ball. |
+| `scanner` | Whether the scanner's own error is in it: a check of the scanner is on record with this scan. |
+| `why` | No ± can be said, and why: `kind` (a form, a position or a run-out), `numbers` (it rests on what was typed in or picked, or is made of others in a way not followed), `cut` (fitted with a cut-off under 3), `turned` (its direction was laid square to something), `held` (the size was given), `few` (too few points), `apart` (the engine reads it another way). |
 
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 

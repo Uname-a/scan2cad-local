@@ -1,32 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Reference geometry in Studio (PARITY.md X10): the engine's ways to make a
-// plane, a line or a point each a row of a menu that says what it takes; and
-// the ways it lacks, worked out here and made as elements of numbers — the axis
-// a region is turned about, the way one is pulled, the mean of several planes,
-// the scan's furthest point along a direction, a plane from a line drawn across
-// the view, a line through a point parallel to another. Those of numbers stay
-// where they were made: they do not follow what they were made from.
+// plane, a line or a point each a row of a menu that says what it takes, most
+// in the Construct box, some asked for by clicks (refermade.js); and the ways
+// it lacks, worked out here and made as elements of numbers: the axis a region
+// is turned about, the way one is pulled, a plane from a line drawn across the
+// view. Those of numbers stay where they were made: they do not follow what
+// they were made from.
 //
 // Several elements picked with Shift are offered what is made of just them.
 
 import { t } from '../i18n.js'
 import { unitWord } from '../lengths.js'
 import { fail } from '../ui.js'
-import { back, placed, pointed } from './rigid.js'
+import { alongOf, furthestOf, meanOf } from './refermade.js'
+import { pointed } from './rigid.js'
 import { axisOf, lineAt, lineOf, madeOf, takeRegions } from './regionpick.js'
 import { cutOnce, lying, nameOf, now as regions, pickRegions, pickedRegions, placesOf } from './regions.js'
-import { moved, scanWhole } from './scan.js'
-import { session } from './session.js'
+import { moved } from './scan.js'
+import { joinSteps, session } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { cross, dot, unit } from './surfit.js'
-import { pick, picked, setPicked, viewer } from './view.js'
+import { pick, picked, setPicked, setShown, viewer } from './view.js'
 import { axisFor, pullOf, squared } from './wizardmaths.js'
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5 + 0
 const r9 = (v) => Math.round(v * 1e9) / 1e9 + 0
 const show = (e) => e && setPicked({ type: 'element', id: e.id, name: e.name, kind: e.kind })
 const byId = (id) => session.state.elements.find((e) => e.id === id && e.fit)
-const middleOf = (e) => e.fit.center ?? e.fit.point ?? e.fit.at
 const wayOf = (e) => e.fit.normal ?? e.fit.axis ?? e.fit.direction ?? e.fit.dir
 const span = () => {
   const b = session.state.scan?.bounds ?? viewer().bounds()
@@ -37,7 +37,7 @@ const planeAt = (at, normal, name) => {
   const [nx, ny, nz] = normal.map(r9)
   return madeOf({ kind: 'plane', method: 'plane-coords', params: { nx, ny, nz, px, py, pz }, name })
 }
-const pointAt = ([x, y, z], name) => madeOf({ kind: 'point', method: 'point-coords', params: { x: r5(x), y: r5(y), z: r5(z) }, name })
+const pointAt = ([x, y, z]) => madeOf({ kind: 'point', method: 'point-coords', params: { x: r5(x), y: r5(y), z: r5(z) } })
 const free = (name) => {
   const names = new Set(session.state.elements.map((e) => e.name))
   if (!names.has(name)) return name
@@ -93,44 +93,42 @@ async function pulledWay() {
   show(await lineAt({ at: lying(some[0]).seed, dir, length: span() / 2, name }))
 }
 
-// ---- made here, of numbers
+// ---- made by the engine, of what is picked
 
 async function meanPlane(list) {
   const some = list ?? (await elements(['plane'], { multiple: true, hint: t('Click the planes, or flat regions; Enter when done') }))
   if (!some) return
   if (some.length < 2) throw new Error(t('Two planes or more: click one, then the others.'))
-  const first = wayOf(some[0])
-  const normals = some.map((e) => wayOf(e).map((v) => v * Math.sign(dot(wayOf(e), first) || 1)))
-  if (normals.some((n) => dot(n, first) < 0.5)) throw new Error(t('These planes face too many ways for a mean.'))
-  const sum = (A) => A.reduce((s, p) => s.map((v, i) => v + p[i]), [0, 0, 0])
-  show(await planeAt(sum(some.map(middleOf)).map((v) => v / some.length), unit(sum(normals)), free(t('Mean plane'))))
+  show(await madeOf({ ...meanOf(some), name: free(t('Mean plane')) }))
 }
 
 async function parallelLine(list) {
-  let line = list?.find((e) => e.kind !== 'point')
-  let point = list?.find((e) => e.kind === 'point') && middleOf(list.find((e) => e.kind === 'point'))
+  let line = list?.find((e) => e.kind === 'line')
+  let point = list?.find((e) => e.kind !== 'line')
   if (!line) line = (await elements(['line', 'cylinder', 'cone', 'plane'], { hint: t('Click the line, the round face or the plane it runs along') }))?.[0]
   if (!line) return
-  if (!point) point = (await pick('point', { hint: t('Click the point it goes through') }))?.point
-  if (!point) return
-  show(await lineAt({ at: point, dir: wayOf(line), length: span() / 2, name: free(t('Line along {name}', { name: line.name })) }))
+  const steps = session.state.steps
+  if (!point) {
+    const at = (await pick('point', { hint: t('Click the point it goes through') }))?.point
+    if (!at) return
+    // A point of its own, for the line to follow.
+    point = await pointAt(at)
+  }
+  show(await madeOf({ ...alongOf(line, point), name: free(t('Line along {name}', { name: line.name })) }))
+  joinSteps(steps, session.state.steps)
 }
 
-/** The scan's furthest place along a direction. */
-async function furthest(dir) {
-  const whole = await scanWhole()
-  if (!whole) throw new Error(t('This scan has no triangles to look over: it came as points.'))
-  const m = moved()
-  const got = await whole.mesh.ask('furthest', { dir: m ? pointed(back(m), dir) : dir })
-  return placed(m, got.point)
-}
 function furthestMenu(at, plane) {
   const go = async (ask) => {
     try {
-      const dir = await ask()
-      if (!dir) return
-      const p = await furthest(dir)
-      show(plane ? await planeAt(p, dir, free(t('Furthest plane'))) : await pointAt(p, free(t('Furthest point'))))
+      const [along, side] = (await ask()) ?? []
+      if (!along) return
+      const was = new Set(session.state.elements.map((e) => e.id))
+      const e = await madeOf({ ...furthestOf(along, side, plane), name: free(plane ? t('Furthest plane') : t('Furthest point')) })
+      // The plane across an axis is made with it, for it to follow: nobody asked to see that one.
+      const beside = session.state.elements.filter((x) => !was.has(x.id) && x.id !== e?.id)
+      if (beside.length) setShown({ element: Object.fromEntries(beside.map((x) => [x.id, false])) })
+      show(e)
     } catch (err) {
       fail(err)
     }
@@ -138,13 +136,13 @@ function furthestMenu(at, plane) {
   const e = picked()?.type === 'element' && byId(picked().id)
   const along = async (s) => {
     const x = e && wayOf(e) ? e : (await elements(['line', 'cylinder', 'cone', 'plane', 'circle'], { hint: t('Click what says the direction') }))?.[0]
-    return x && wayOf(x).map((v) => s * v)
+    return x && [x, s]
   }
   popMenu(
     at,
     [
       { say: t('Furthest along') },
-      ...['+X', '−X', '+Y', '−Y', '+Z', '−Z'].map((w) => ({ label: w, run: () => go(() => [0, 1, 2].map((i) => ('XYZ'[i] === w[1] ? (w[0] === '+' ? 1 : -1) : 0))) })),
+      ...['+X', '−X', '+Y', '−Y', '+Z', '−Z'].map((w) => ({ label: w, run: () => go(() => [w]) })),
       { line: true },
       { label: t('Along an element or a region'), run: () => go(() => along(1)) },
       { label: t('Against it'), run: () => go(() => along(-1)) },
@@ -152,6 +150,8 @@ function furthestMenu(at, plane) {
     { label: t('The direction') },
   )
 }
+
+// ---- made here, of numbers
 
 /** A line drawn over the view: its two ends on the page, or null on Esc. */
 function drawnLine() {

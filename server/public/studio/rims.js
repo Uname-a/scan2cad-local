@@ -60,6 +60,9 @@ function open(edges) {
   return edges.filter(({ ends }) => ends && (key(ends[0]) === key(ends[1]) || ends.some((p) => at.get(key(p)) === 2)))
 }
 
+/** The same by number, those that cannot be drawn too. [{ body, edge, length, mid, ends, faces }] */
+export const openEdges = (json) => (json?.bodies ?? []).flatMap((b) => open((b.edgeList ?? []).filter((e) => e.faces?.length === 1)).map((e) => ({ body: b.id, edge: e.index, length: e.length ?? 0, mid: e.mid, ends: e.ends, faces: e.faces })))
+
 /** The open edges in what the engine describes: [{ body, near, faces, ends: six numbers a piece }], the bodies in hidden left out. */
 export function rimsOf(json, hidden = new Set()) {
   return (json?.bodies ?? []).flatMap((b) =>

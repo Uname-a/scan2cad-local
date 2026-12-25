@@ -7,6 +7,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A turned part open on one side makes up less.** Built without an AI model, a
+  part turned on a lathe whose inside or end was not scanned is now closed the
+  way that adds the least surface no one scanned, and a core seen inside a sleeve
+  is part of it. Before, a wall seen for a millimetre could be carried on for 25.
+  The log says how much of the surface was made up.
+
+- **Scans no longer laid wrong by their shape.** Aligning several scans by their
+  shape alone now and then laid one wrong without a word: a round part turned
+  about its axis (Revo's cup, 2 runs in 36), a plate turned over (1 in 36). The
+  round one is now left in doubt and offered, or placed by its markers, the
+  plate found the right way round, in each of 36 runs.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and
@@ -521,9 +533,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
-- **The engine is Banana Scan `1aa1b48`.** The above is in it, with slots and
+- **The engine is Banana Scan `a37e1fa`.** The above is in it, with slots and
   the virtual caliper, since `7d8cde7` curves, ribs, walls of a thickness each, a
-  reference beside the part and a STEP body moved onto its scan, and since `365280f` what a surface, a face, a pattern and an
+  reference beside the part, a STEP body moved onto its scan and shorter waits on
+  scans of millions of triangles, and since `365280f` what a surface, a face, a pattern and an
   alignment can do by themselves; its wall thickness and deviation share one search tree,
   with the same readings. What a flatness, a profile and the deviation's fit
   read is now the very points the surface was fitted on, so these can shift a

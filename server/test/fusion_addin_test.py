@@ -242,7 +242,7 @@ class Plans(unittest.TestCase):
         self.assertEqual([s['kind'] for s in p['steps']], ['sketch', 'extrude', 'sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'chamfer', 'chamfer'])
 
     def test_one_that_is_not_is_refused(self):
-        for change in ({'format': 3}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
+        for change in ({'format': 4}, {'steps': None}, {'steps': [{'kind': 'exec', 'name': 'x'}]}, {'steps': [{'kind': ['hole'], 'name': 'x'}]},{'steps': [{'kind': 'hole', 'name': 'x', 'r': float('nan')}]}, {'parameters': [['a']]}, {'missed': [1]}):
             with self.assertRaises(client.ScanError, msg=str(change)):
                 client.check_plan(dict(plan(), **change))
 
@@ -330,7 +330,7 @@ class Runner(unittest.TestCase):
         step = {'kind': 'body', 'name': 'Thread', 'label': 'Thread (its body)', 'there': [1], 'bodies': [{'key': 'b1', 'step': base64.b64encode(zlib.compress(b'ISO-10303-21;')).decode()}]}
         sk = {'kind': 'sketch', 'name': 's', 'origin': [0, 0, 0], 'normal': [0, 0, 1], 'pieces': []}
         post = lambda key: {'kind': 'extrude', 'name': key, 'key': key, 'sketch': 's', 'op': 'new', 'target': None, 'symmetric': False, 'from': 0, 'to': 5, 'exprs': {}}
-        self.assertEqual(client.check_plan(dict(plan(), format=2, steps=[step], brought=['Thread: a thread']))['brought'], ['Thread: a thread'])
+        self.assertEqual(client.check_plan(dict(plan(), format=3, steps=[step], brought=['Thread: a thread']))['brought'], ['Thread: a thread'])
         c, app, read = Component(), App(), []
         inside = types.SimpleNamespace(bRepBodies=Coll([types.SimpleNamespace(isSolid=True), types.SimpleNamespace(isSolid=False)]), allOccurrences=Coll())
         occ = mock.MagicMock(component=inside)

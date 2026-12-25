@@ -19,8 +19,8 @@ import stat
 import sys
 import urllib.parse
 
-# The plan's formats this takes (server/src/fusionaddin.js PLAN_FORMAT): 2 where a body is brought in from a STEP.
-FORMATS = (1, 2)
+# The plan's formats this takes (server/src/fusionaddin.js PLAN_FORMAT): 3 where a body is brought in from a STEP; 2 is a gear's outline.
+FORMATS = (1, 3)
 TIMEOUT_S = 6
 MAX_BYTES = 64 * 1024 * 1024
 # What runner.py builds. Another is refused before anything is built: an update would put a part short of it in the place of a whole one.

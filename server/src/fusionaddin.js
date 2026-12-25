@@ -15,11 +15,11 @@ import { FUSION_DIR, fusionSteps, wholePlan } from './cadscript.js'
 import { zipFiles } from './zip.js'
 
 /**
- * The plan's format, as the add-in's client.py (FORMATS) takes it: up when an older runner could not read it. 2 where a
- * body is brought in from a STEP (PARITY.md X38), which an add-in from before it refuses whole; every other plan stays 1.
+ * The plan's format, as the add-in's client.py (FORMATS) takes it: up when an older runner could not read it. 3 where a
+ * body is brought in from a STEP (PARITY.md X38), which an add-in from before it refuses whole; 2 is a gear’s outline (ROADMAP A5); every other plan stays 1.
  */
 export const PLAN_FORMAT = 1
-export const PLAN_WITH_BODIES = 2
+export const PLAN_WITH_BODIES = 3
 
 const FINISHED = new Set(['done', 'target_reached', 'not_done', 'changed'])
 

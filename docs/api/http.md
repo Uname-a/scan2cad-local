@@ -1910,7 +1910,7 @@ in the scan's details file.
 |---|---|
 | `GET /api/fusion/addin` | The Fusion add-in, `Scan2CAD-for-Fusion.zip`, to unpack and add in Fusion. |
 | `GET /api/fusion/parts` | The finished parts the add-in can build: `{ version, parts }`. |
-| `GET /api/fusion/parts/{id}` | One part's build plan: its feature tree as steps. `format` is 1, or 2 where a step is a `body`, brought in from a STEP it carries because Fusion cannot build it (`brought` names them). `404` when it is gone, being changed, or has no tree. |
+| `GET /api/fusion/parts/{id}` | One part's build plan: its feature tree as steps. `format` is 1, or 3 where a step is a `body`, brought in from a STEP it carries because Fusion cannot build it (`brought` names them). `404` when it is gone, being changed, or has no tree. |
 | `GET /api/mcp/bundle` | `Scan2CAD-Local.mcpb`, the Claude Desktop extension made for this install ([mcp.md](mcp.md#claude-desktop-extension)). |
 
 The add-in (`server/integrations/fusion/Scan2CAD/`) finds the app through the

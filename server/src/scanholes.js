@@ -17,6 +17,7 @@
 // gear's teeth): it is kept only where what there is of it is round.
 
 import { compareScore } from './profile.js'
+import { cutEnds } from './through.js'
 
 /** A small fixed-seed generator: the same scan finds the same holes. */
 function rng(seed = 1) {
@@ -208,6 +209,39 @@ export function closedRound(cloud, { start, end, radius }) {
 /** Whether a hole is one, by its wall: whole, round, or closed round at some depth; else it is a groove, open on one side. */
 const isHole = (cloud, h) => h.cover >= CLOSED || h.rms <= Math.max(ROUND_MM, ROUND * h.radius) || closedRound(cloud, h) >= CLOSED
 
+/** A hole's floor: points this far within its wall facing back up it, by its radius; this near its wall's end, mm, short of it and past it; so many, in so many of eight sectors. */
+const FLOOR_IN = 0.9
+const FLOOR_NEAR = [0.5, 1.5]
+const FLOOR_POINTS = 12
+const FLOOR_SECTORS = 5
+
+/**
+ * The floors the scan shows at a hole's two ends, each as mm past the end of the wall it shows (start, end), or null
+ * where it shows none — the hole goes through there, or the scanner did not see down it. null where neither has one.
+ */
+export function holeFloors(cloud, { start, end, radius }) {
+  const d = unit(end.map((v, k) => v - start[k]))
+  if (!d) return null
+  const [e1, e2] = basisOf(d)
+  const span = Math.hypot(...end.map((v, k) => v - start[k]))
+  const seen = [[], []]
+  for (let i = 0; i < cloud.count; i++) {
+    const p = [0, 1, 2].map((k) => cloud.positions[3 * i + k] - start[k])
+    const t = dot(p, d)
+    const faces = dot([0, 1, 2].map((k) => cloud.normals[3 * i + k]), d)
+    if (Math.abs(faces) < 0.9) continue
+    // Facing up the hole: the start's floor looks along it, the end's back.
+    const e = faces > 0 ? 0 : 1
+    const past = e ? t - span : -t
+    if (past < -FLOOR_NEAR[0] || past > FLOOR_NEAR[1]) continue
+    const [x, y] = [dot(p, e1), dot(p, e2)]
+    if (Math.hypot(x, y) > FLOOR_IN * radius) continue
+    seen[e].push([past, Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * 8) % 8])
+  }
+  const floors = seen.map((list) => (list.length >= FLOOR_POINTS && new Set(list.map((s) => s[1])).size >= FLOOR_SECTORS ? list.map((s) => s[0]).sort((a, b) => a - b)[list.length >> 1] : null))
+  return floors.some((f) => f !== null) ? floors : null
+}
+
 /**
  * The round holes square to one direction. Returns [{ dir, axisPoint (on
  * the axis, where it crosses the plane through the origin), radius, from,
@@ -304,7 +338,7 @@ export function holesAlong(pts, dir, { minR = 0.5, maxR = 30, side = 0.3, near =
 /**
  * The round holes of a scan, in any direction: { dir, start, end, radius,
  * points, cover, rms } each, start and end the ends of the wall the scan
- * shows on its axis; largest wall first. One hole found along two near
+ * shows on its axis, and floors (holeFloors) where it shows one; largest wall first. One hole found along two near
  * directions is kept once, along the one it fits best. cloud: { positions,
  * normals, count }.
  */
@@ -330,7 +364,13 @@ export function scanHoles(cloud, { maxPoints = 60000, ...opts } = {}) {
     if (kept.some((k) => Math.abs(dot(k.dir, h.dir)) > Math.cos((15 * Math.PI) / 180) && off(k, mid(h)) < k.radius && off(h, mid(k)) < h.radius)) continue
     kept.push(h)
   }
-  return kept.filter((h) => isHole(cloud, h)).sort((x, y) => y.points - x.points)
+  return kept
+    .filter((h) => isHole(cloud, h))
+    .sort((x, y) => y.points - x.points)
+    .map((h) => {
+      const floors = holeFloors(cloud, h)
+      return floors ? { ...h, floors } : h
+    })
 }
 
 /** Whether the body already has a bore on the hole's axis: a cylinder face of its radius, square to the same axis, through its line. */
@@ -350,8 +390,9 @@ export function hasBore(faces, hole) {
 
 /**
  * The scan's holes the body lacks, drilled into it: each on a line element
- * along its axis, as deep as the scan shows its wall and margin more each
- * way. Kept when the part is no further from the scan for them (the review's
+ * along its axis, as deep as the scan shows its wall: to the floor it shows
+ * at an end, else on past the face it comes out at (through.js cutEnds), or
+ * margin more where the part goes on. Kept when the part is no further from the scan for them (the review's
  * share within ±T falls by no more than half a point); else taken off again.
  * holes: scanHoles(cloud) when already found (scanwork.js finds them off the
  * service's thread). Returns { found, drilled, kept, withinT } or null with no holes found.
@@ -365,10 +406,15 @@ export async function drillScanHoles({ cloud, holes: found = null, body, T, with
   const made = []
   for (const [k, h] of missing.entries()) {
     const n = k + 1
-    const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: h.start.map(r4), name: `Hole ${n} start` }, { quiet: true }))?.json?.element?.id
-    const p1 = p0 ? (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: h.end.map(r4), name: `Hole ${n} end` }, { quiet: true }))?.json?.element?.id : null
+    const long = Math.hypot(...h.start.map((v, i) => v - h.end[i]))
+    const along = h.end.map((v, i) => (v - h.start[i]) / long)
+    const [a, b] = [0, 1].map((e) => h.floors?.[e] ?? margin)
+    const ends = await cutEnds({ tryCall, body, places: [h.start], dir: along, r: h.radius, from: -a, to: long + b, blind: [0, 1].map((e) => Number.isFinite(h.floors?.[e])) })
+    const [start, end] = [ends.from, ends.to].map((t) => h.start.map((v, i) => r4(v + t * along[i])))
+    const p0 = (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: start, name: `Hole ${n} start` }, { quiet: true }))?.json?.element?.id
+    const p1 = p0 ? (await tryCall('element_construct', { kind: 'point', method: 'point-coords', params: end, name: `Hole ${n} end` }, { quiet: true }))?.json?.element?.id : null
     const line = p1 ? (await tryCall('element_construct', { kind: 'line', method: 'line-two-points', refs: [p0, p1], name: `Hole ${n} axis` }, { quiet: true }))?.json?.element?.id : null
-    const depth = Math.hypot(...h.start.map((v, i) => v - h.end[i])) / 2 + margin
+    const depth = (ends.to - ends.from) / 2
     const f = line ? await tryCall('reverse_feature_add', { feature: { kind: 'hole', name: `Hole ${n}`, body, axis: { kind: 'element', id: line }, radius: r4(h.radius), depth: r4(depth) }, detail: 'none' }, { quiet: true }) : null
     if (f && (f.json?.status ?? 'ok') === 'ok') made.push({ n, elements: [p0, p1, line], hole: h })
     else {

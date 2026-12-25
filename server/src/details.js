@@ -11,9 +11,9 @@
 // feature for the standard size it matches. Each is a feature the person can
 // change in the tree; one the kernel will not build is taken off.
 
-import { PAST_END } from './dimensions.js'
 import { addEdgeFeature, EDGE_LIMIT_S, limitedCall, putBack, SURFACE_LIMIT_S } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
+import { cutEnds, PAST_END } from './through.js'
 
 /** Thread reads on at most this many round faces: each reads thousands of scan points. */
 export const THREAD_FACES = 12
@@ -710,14 +710,16 @@ export function holePatternPlan({ name, tag, layout }) {
 
 /**
  * One hole's cylinder, patterned and cut from the body: hole { at, dir (unit), from, to (mm along dir from
- * at), r }; layout as patternLayout's, its directions and centre in the part's frame (dir, dir2, center:
+ * at), r, places (every hole's place) and blind [from, to] (the scan shows its floor there) }: where it comes out of the
+ * body it runs on past it (through.js cutEnds); layout as patternLayout's, its directions and centre in the part's frame (dir, dir2, center:
  * [x, y, z]). The features are called after name: "<name> hole" (its sketch), "<name> tool", name (the
- * pattern) and "<name> cut". Returns { features, elements, flip (its tool runs against dir) } or null where the
+ * pattern) and "<name> cut". Returns { features, elements, flip (its tool runs against dir), past (how far the tool runs
+ * past hole.from and hole.to, at its own two ends) } or null where the
  * engine refused a step — the caller takes back what was made.
  */
 // A tool's end rounded away from the part, never into it: rounded to the nearest, a through hole's tool stopped 8 nm
 // short of a 6.040615 mm plate's faces and each hole was sealed in by a skin (AUDIT-2026-11-30 V1). And a hair past the
-// part's face (dimensions.js PAST_END), its plane at its hole's very place: put down to 0.1 µm, the plane alone took
+// part's face (through.js PAST_END), its plane at its hole's very place: put down to 0.1 µm, the plane alone took
 // a tool 0.02 µm short of the face, and each hole of the bench's plate had a skin again (ROADMAP.md A9).
 const outward = (v, side) => (side < 0 ? Math.floor((v - PAST_END) * 1e4) : Math.ceil((v + PAST_END) * 1e4)) / 1e4 + 0
 /** A place or a direction as exactly as the engine takes it: a direction to 4 figures tilts a tool 3 µm at 60 mm. */
@@ -745,7 +747,8 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   const c = [dot(rel, frame.basisU), dot(rel, frame.basisV)].map((v) => Number(v.toFixed(4)) + 0)
   // The plane's normal may face against the hole's direction: the extent turned with it.
   const along = Array.isArray(frame.normal) && dot(frame.normal, hole.dir) < 0 ? -1 : 1
-  const [from, to] = along > 0 ? [hole.from, hole.to] : [-hole.to, -hole.from]
+  const ends = await cutEnds({ tryCall, body, places: hole.places ?? [hole.at], dir: hole.dir, r: hole.r, from: hole.from, to: hole.to, blind: hole.blind })
+  const [from, to] = along > 0 ? [ends.from, ends.to] : [-ends.to, -ends.from]
   const features = [`${name} hole`, `${name} tool`, name, `${name} cut`]
   const sketch = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name: features[0], plane: { kind: 'plane', id: plane }, sketch: { entities: [{ kind: 'circle', c, r: Number(hole.r.toFixed(4)) }], infer: false } }, detail: 'none' }, { quiet: true })
   if (!built(sketch)) return null
@@ -767,7 +770,8 @@ export async function buildHolePattern({ tryCall, body, name, hole, layout }) {
   if (!built(await tryCall('reverse_feature_add', { feature: pattern, detail: 'none' }, { quiet: true }))) return null
   if (!built(await tryCall('reverse_feature_add', { feature: { kind: 'boolean', name: features[3], op: 'cut', body, tool: name }, detail: 'none' }, { quiet: true }))) return null
   for (const element of elements) await tryCall('element_set_visible', { element, visible: false }, { quiet: true })
-  return { features, elements, flip: along < 0 }
+  const past = [hole.from - ends.from, ends.to - hole.to].map((v) => r4(Math.max(PAST_END, v)))
+  return { features, elements, flip: along < 0, past: along > 0 ? past : past.reverse() }
 }
 
 /**
@@ -812,8 +816,8 @@ export async function sketchPatternItems({ tryCall, exact }) {
  * The patterns among the holes drilled off the scan (scanholes.js drillScanHoles), as holePatternFeatures
  * takes them: holes, the holes read off the scan ({ dir, start, end, radius }); drilled, drillScanHoles's
  * holes made ({ index into holes, feature, elements }). A pattern is of drilled holes alone; it lies on the
- * plane through their middles square to them, each as deep as their mean and margin mm past both ends — as
- * drillScanHoles drills them — and its holes' features and their elements are taken off.
+ * plane through their middles square to them, each as deep as their mean and margin mm past both ends, or to the floor
+ * the scan shows at one — as drillScanHoles drills them — and its holes' features and their elements are taken off.
  */
 export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol = 0.2 }) {
   const byIndex = new Map((drilled ?? []).map((d) => [d.index, d]))
@@ -833,12 +837,17 @@ export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol
     const L = hp.members.reduce((s, i) => s + len(sub(holes[i].end, holes[i].start)), 0) / hp.members.length
     const r = hp.members.reduce((s, i) => s + holes[i].radius, 0) / hp.members.length
     const words = patternWords(hp)
+    // An end with a floor under every one of them: as deep as those lie, on the mean.
+    const floors = hp.members.map((i) => (dot(holes[i].dir ?? da, da) < 0 ? [...(holes[i].floors ?? [])].reverse() : (holes[i].floors ?? [])))
+    const blind = [0, 1].map((e) => floors.every((f) => Number.isFinite(f[e])))
+    const past = [0, 1].map((e) => (blind[e] ? floors.reduce((s, f) => s + f[e], 0) / floors.length : margin))
     items.push({
       words,
       from: 'the holes drilled',
+      blind,
       pattern: { ...p, words },
       frame,
-      span: [-(L / 2 + margin), L / 2 + margin],
+      span: [-(L / 2 + past[0]), L / 2 + past[1]],
       r,
       remove: async () => {
         for (const d of ds) {
@@ -856,10 +865,10 @@ export function drilledPatternItems({ tryCall, holes, drilled, margin = 0.6, tol
  * Patterns of holes, each built as one hole and a pattern feature (buildHolePattern) in place of its holes —
  * items as sketchPatternItems and drilledPatternItems give them: { words, from, pattern (pattern2d's answer),
  * frame (the plane the layout is on: origin, basisU, basisV, normal), span ([from, to] mm along the normal),
- * r, remove(), follows (the extrude its holes went through, where they were its sketch's) }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
+ * r, blind (its ends where the scan shows a floor), remove(), follows (the extrude its holes went through, where they were its sketch's) }. Each kept where the part fits the scan as well after (score: its % within ±T; withinT: as it
  * fits before), taken back to a checkpoint otherwise; its count and spacing given parameters
  * (patternParameters). Returns { made: [{ name, from, words, count, withinT, depth }], parameters: [names] }, depth
- * { tool, feature, flip } where it follows an extrude: for dimensions.js depthUpdates, once that has its parameters.
+ * { tool, feature, flip, past } where it follows an extrude: for dimensions.js depthUpdates, once that has its parameters.
  */
 /** How many hollows the visible bodies have sealed inside them (reverse_body_check), 0 where it does not answer. */
 async function hollows(tryCall) {
@@ -881,13 +890,13 @@ export async function holePatternFeatures({ tryCall, body, items, T, withinT, sc
     const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
     if (!mark) break
     const sealedBefore = await hollows(tryCall)
-    const b = (await it.remove()) ? await buildHolePattern({ tryCall, body, name, hole: { at: world(layout.first), dir: it.frame.normal, from: it.span[0], to: it.span[1], r: it.r }, layout: placed }) : null
+    const b = (await it.remove()) ? await buildHolePattern({ tryCall, body, name, hole: { at: world(layout.first), dir: it.frame.normal, from: it.span[0], to: it.span[1], r: it.r, places: it.pattern.ideal.map(world), blind: it.blind }, layout: placed }) : null
     const after = b ? await score() : -1
     // A pattern that seals a hollow inside the part is taken back, whatever its score (AUDIT-2026-11-30 V1).
     const sealed = b ? (await hollows(tryCall)) > sealedBefore : false
     if (b && !sealed && after >= withinT - 0.1) {
       withinT = Math.max(withinT, after)
-      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after, ...(it.follows ? { depth: { tool: b.features[1], feature: it.follows, flip: b.flip } } : {}) })
+      made.push({ name, from: it.from, words: it.words, count: it.pattern.count, withinT: after, ...(it.follows ? { depth: { tool: b.features[1], feature: it.follows, flip: b.flip, past: b.past } } : {}) })
       const params = await patternParameters({ tryCall, plan: holePatternPlan({ name, tag, layout }), log })
       parameters.push(...params)
       log(`${name}: ${it.words} — one hole and a pattern feature${params.length ? `, its numbers the parameters ${params.join(', ')}` : ''} (${after}% within ±${T} mm)`)

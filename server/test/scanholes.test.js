@@ -4,7 +4,7 @@
 // already has left alone; the holes kept only where the part fits better.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closedRound, fitCircle, hasBore, scanHoles, drillScanHoles } from '../src/scanholes.js'
+import { closedRound, fitCircle, hasBore, holeFloors, scanHoles, drillScanHoles } from '../src/scanholes.js'
 
 const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
 
@@ -167,4 +167,29 @@ test('the report names the holes drilled, or why they were left off', async () =
   assert.match(kept, /Holes read off the scan and drilled as deep as it shows them: Ø5\.5, Ø5\.48 — 99\.9 % within ±T after\./)
   const off = renderReport({ ...base, profile: { options: [], kept: 'X', holes: { found: 1, drilled: 1, kept: false, withinT: 90, holes: [{ diameter: 4 }] } } })
   assert.match(off, /Holes read off the scan \(Ø4\) left off: the part fitted the scan less well with them\./)
+})
+
+test('a blind hole is drilled to the floor the scan shows, a through one on past the part: neither short of its mouth nor through its floor', async () => {
+  // Two Ø6 holes in a plate 10 thick, down from its top: one 6 deep on a floor, one through.
+  const disc = (n, x, z) => Array.from({ length: n }, (_, k) => {
+    const [r, a] = [3 * Math.sqrt((k + 0.5) / n), k * 2.399963]
+    return [x + r * Math.cos(a), r * Math.sin(a), z, 0, 0, 1]
+  })
+  const wall = (x, from, to) => Array.from({ length: 1500 }, (_, k) => {
+    const a = k * 2.399963
+    return [x + 3 * Math.cos(a), 3 * Math.sin(a), from + ((to - from) * (k + 0.5)) / 1500, -Math.cos(a), -Math.sin(a), 0]
+  })
+  const cloud = cloudOf([...disc(300, 0, 4), ...wall(0, 4.2, 9.8), ...wall(20, 0.2, 9.8)])
+  const at = (x, start, end) => ({ dir: [0, 0, 1], start: [x, 0, start], end: [x, 0, end], radius: 3 })
+  const [blind, through] = [at(0, 4.2, 9.8), at(20, 0.2, 9.8)]
+  const floors = holeFloors(cloud, blind)
+  assert.ok(Math.abs(floors[0] - 0.2) < 0.02 && floors[1] === null, JSON.stringify(floors))
+  assert.equal(holeFloors(cloud, through), null)
+  const e = fakeEngine({ after: 99 })
+  // The holes run up, and so do the rays: into the plate at 0 and out of it at 10.
+  const tryCall = (tool, args) => (tool === 'reverse_body_probe' ? { json: { rays: args.rays.map((r) => ({ hits: [{ t: -r.from[2], way: 'enter' }, { t: 10 - r.from[2], way: 'leave' }] })) } } : e.tryCall(tool, args))
+  await drillScanHoles({ cloud, holes: [{ ...blind, floors }, through], body: 'B', T: 0.1, withinT: 90, tryCall })
+  const depths = e.calls.filter(([t, a]) => t === 'reverse_feature_add' && a.feature.kind === 'hole').map(([, a]) => 2 * a.feature.depth)
+  // From its floor at 4 to half a millimetre past the top at 10; and half a millimetre past both faces.
+  assert.deepEqual(depths.map((d) => Number(d.toFixed(1))), [6.5, 11])
 })

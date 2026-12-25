@@ -19,6 +19,8 @@ const unit = (v) => {
 }
 /** A bore's wall stops short of its mouth by its edge's scatter, mm: cut on past the part's outside where it is this near it. */
 const MOUTH = 1
+/** And this far on past a face of the part inside its outside, or half of it where the part goes on there, mm. */
+const ON = 1
 
 /** A face as the page sends it, checked: { kind, … } or a reason. */
 export function checkFace(f) {
@@ -77,14 +79,16 @@ export async function faceFeatures(f, { body, bounds, name, inside, frameOf = nu
   if (f.kind === 'plane') {
     return [{ kind: 'cutPlane', name, body, plane: { kind: 'oriented', point: f.point.map(r4), normal: f.normal.map((v) => Number(v.toFixed(8)) + 0) }, keep: -1 }]
   }
-  if (f.kind === 'cone' || f.kind === 'sphere') return turned(f, { body, bounds, name, frameOf })
+  if (f.kind === 'cone' || f.kind === 'sphere') return turned(f, { body, bounds, name, inside, frameOf })
   if (f.kind === 'freeform') return surfaceCut(f, { body, name })
   let [lo, hi] = ends(f)
   const part = bounds ? reach(bounds, f.centre, f.axis) : null
   if (f.side === 'bore') {
     // Its mouth: on through the part's outside, so no skin is left over it.
-    if (part && part[0] < lo + 1e-9 && lo - part[0] < MOUTH) lo = part[0] - 1
-    if (part && hi - 1e-9 < part[1] && part[1] - hi < MOUTH) hi = part[1] + 1
+    const [first, last] = [part && part[0] < lo + 1e-9 && lo - part[0] < MOUTH, part && hi - 1e-9 < part[1] && part[1] - hi < MOUTH]
+    const on = await pastFaces(f, first ? null : lo, last ? null : hi, inside)
+    lo = first ? part[0] - 1 : on[0]
+    hi = last ? part[1] + 1 : on[1]
   } else {
     // Its foot: a little into the part, so that the two meet.
     const at = await inside([along(f.centre, f.axis, lo - 0.3), along(f.centre, f.axis, hi + 0.3)])
@@ -108,6 +112,17 @@ export async function faceFeatures(f, { body, bounds, name, inside, frameOf = nu
 }
 
 const sub = (a, b) => a.map((v, k) => v - b[k])
+
+/**
+ * The ends of a cut along a face's axis, each on past the face it opens on where that is lower than the part's outside — a
+ * flange's, under its boss: the part itself says, nothing of it a little way on. One that ends in the part is as it was; null: not asked.
+ */
+async function pastFaces(f, lo, hi, inside) {
+  const asked = [[lo, -1], [hi, 1]].filter(([t]) => t !== null)
+  const at = asked.length ? await inside(asked.flatMap(([t, way]) => [t + (way * ON) / 2, t + way * ON].map((h) => along(f.centre, f.axis, h)))) : null
+  const on = new Map(asked.map(([t, way], k) => [way, t + way * (at?.[2 * k] !== false ? 0 : at[2 * k + 1] === false ? ON : ON / 2)]))
+  return [on.get(-1) ?? null, on.get(1) ?? null]
+}
 
 /** The scan's points read this far round a freeform surface's box, mm: its strips' boxes stop short of its edge by their scatter. */
 const SURFACE_PAD = 0.5
@@ -192,7 +207,7 @@ async function hexagon(f, lo, hi, name, op, body, frameOf) {
 }
 
 /** A cone's or a sphere's half profile turned about its axis: cut, or joined. frameOf(plane): the plane's frame (reverse.plane.describe). */
-async function turned(f, { body, bounds, name, frameOf }) {
+async function turned(f, { body, bounds, name, inside, frameOf }) {
   const n = Math.abs(f.axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
   // A plane through the axis: square to it and to another way.
   const c = [f.axis[1] * n[2] - f.axis[2] * n[1], f.axis[2] * n[0] - f.axis[0] * n[2], f.axis[0] * n[1] - f.axis[1] * n[0]]
@@ -221,9 +236,10 @@ async function turned(f, { body, bounds, name, frameOf }) {
     const tan = Math.tan((f.halfAngle * Math.PI) / 180)
     // Its box is wider than its axis by its own slant: no further than its tip.
     hi = Math.min(hi, f.radius / tan - 1e-3)
-    // Its wide mouth, on through the part's outside.
+    // Its wide mouth, on through the part's outside, or through the face inside it where it opens (pastFaces).
     const part = bounds ? reach(bounds, f.centre, f.axis) : null
     if (f.side === 'bore' && part && lo - part[0] < MOUTH) lo = part[0] - 1
+    else if (f.side === 'bore') [lo] = await pastFaces(f, lo, null, inside)
     const r = (h) => Math.max(0.01, f.radius - h * tan)
     entities = [line([lo - 1, 0], [hi + 1, 0], { construction: true, id: 1 }), line([lo, 0], [lo, r(lo)], { id: 2 }), line([lo, r(lo)], [hi, r(hi)], { id: 3 }), line([hi, r(hi)], [hi, 0], { id: 4 }), line([hi, 0], [lo, 0], { id: 5 })]
   }

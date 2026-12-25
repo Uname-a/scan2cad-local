@@ -297,6 +297,8 @@ test('a hole pattern goes as deep as the extrude it goes through, by the numbers
   const at = { z_level_2: 8, z_level_3: 12 }
   assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: false }])[0], at), [-1.001, 3.001])
   assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: true }])[0], at), [-3.001, 1.001])
+  // As far past its own two ends as it was built.
+  assert.deepEqual(ends(depthUpdates(slab, [{ tool: 'T', feature: 'Body z level 2', flip: true, past: [0.5, 0.001] }])[0], at), [-3.5, 1.001])
   // An extrude that follows no parameter: its holes left as they are.
   assert.deepEqual(depthUpdates(plain, [{ tool: 'T', feature: 'Body x', flip: false }]), [])
   assert.deepEqual(depthUpdates(plain), [])

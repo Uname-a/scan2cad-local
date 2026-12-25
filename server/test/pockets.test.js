@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bandSlope, snapDraft } from '../src/profile.js'
-import { leans, slabHoles } from '../src/pockets.js'
+import { draftPockets, leans, slabHoles, slabNow } from '../src/pockets.js'
 
 /** A cloud from [[x, y, z, nx, ny, nz], …]. */
 const cloudOf = (pts) => ({ positions: Float32Array.from(pts.flatMap((p) => p.slice(0, 3))), normals: Float32Array.from(pts.flatMap((p) => p.slice(3))), count: pts.length })
@@ -62,4 +62,29 @@ test('a slab’s holes: the regions its extrude leaves out inside one it keeps, 
   assert.deepEqual(holes[0].box.max.map((x) => Math.round(x * 100) / 100), [9.3, 33, 6.25])
   // Kept by key though the key's position moved: matched by its pieces.
   assert.equal(slabHoles(regions, ['9.10.11.12@-6.20,0.10'], frame, 1).length, 1)
+})
+
+test('a pocket is cut from its slab as it is built, a hair past its other face: to the levels as read it left a skin on the hole there', async () => {
+  // The slab read from 4.996 to 10.004, its ends since made parameters: 5 and 10.
+  const frame = { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }
+  const extent = { kind: 'distance', from: 5, to: 10 }
+  assert.deepEqual(slabNow(extent, frame, 2), { lo: 5, hi: 10 })
+  assert.deepEqual(slabNow({ kind: 'distance', from: -10, to: -5 }, { ...frame, normal: [0, 0, -1] }, 2), { lo: 5, hi: 10 })
+  assert.deepEqual([slabNow({ kind: 'symmetric', total: 5 }, frame, 2), slabNow(extent, { ...frame, normal: [0, 1, 0] }, 2), slabNow(extent, null, 2)], [{}, {}, {}])
+  const regions = [{ key: 'in', area: 100, inside: [0, 0], min: [-5, -5], max: [5, 5] }, { key: 'round', area: 900, inside: [12, 0], min: [-20, -20], max: [20, 20] }]
+  const made = []
+  const tryCall = async (tool, args) => {
+    if (tool === 'reverse_feature_list') return { json: args.feature === 'Slab' ? { feature: { extent, regions: ['round'] } } : args.feature ? { frame, regions } : { features: [] } }
+    if (tool === 'reverse_body_check') return { json: { bodies: [{ voids: 0 }] } }
+    if (tool === 'history_checkpoint') return { json: { checkpoint: 1 } }
+    if (tool === 'reverse_feature_add') made.push(args.feature)
+    return { json: {} }
+  }
+  const asked = []
+  const scan = { bandSlope: async (i, lo, hi) => (asked.push([i, lo, hi]), { sloped: 100, walls: 0, deg: 45, facing: 1 }) }
+  const out = await draftPockets({ tryCall, scan, i: 2, a: 'z', slabs: [{ feature: 'Slab', sketch: 'Sketch', lo: 4.996, hi: 10.004 }], body: 'Body', T: 0.1, scoreOf: async () => ({ withinT: 99 }) })
+  assert.deepEqual(asked, [[2, 5, 10]])
+  assert.deepEqual(made[0].plane, { kind: 'world', axis: 'z', offset: 10 })
+  assert.deepEqual(made[1].extent, { kind: 'distance', from: -5.001, to: 0.25 })
+  assert.deepEqual(out, [{ slab: 'Slab', deg: 45, mouth: 10, depth: 5 }])
 })

@@ -557,7 +557,7 @@ test('a pattern built as one hole and a pattern feature: kept with its parameter
   assert.deepEqual(adds[3], { kind: 'boolean', name: 'Hole pattern cut', op: 'cut', body: 'Body z', tool: 'Hole pattern' })
   assert.ok(!calls.some(([n]) => n === 'history_restore'))
   // Its holes an extrude's: said which, and that the tool runs against it, for its depth to follow (dimensions.js depthUpdates).
-  assert.deepEqual((await run(99.4, { follows: 'Body z' })).out.made[0].depth, { tool: 'Hole pattern tool', feature: 'Body z', flip: true })
+  assert.deepEqual((await run(99.4, { follows: 'Body z' })).out.made[0].depth, { tool: 'Hole pattern tool', feature: 'Body z', flip: true, past: [0.001, 0.001] })
   // Further from the scan: taken back whole, no parameters.
   const worse = await run(98)
   assert.deepEqual(worse.out, { made: [], parameters: [] })
@@ -598,4 +598,22 @@ test('a through hole’s tool runs past both faces, and a pattern that seals hol
   const sealed = await run(4)
   assert.deepEqual(sealed.out.made, [], 'the score did not move, but the holes are sealed in')
   assert.ok(sealed.calls.some(([n]) => n === 'history_restore'))
+  // Where the engine says the part ends there, the tool goes on past it with room to spare, at each hole; to the
+  // floor the scan shows where it is blind; and a tool that follows its extrude's parameters is as far past them.
+  const body = (it) => {
+    const calls = []
+    const tryCall = async (name, args) => {
+      calls.push([name, args])
+      if (name === 'history_checkpoint') return { json: { checkpoint: 'c1' } }
+      if (name === 'element_construct') return { json: { element: { id: calls.length } } }
+      if (name === 'reverse_plane_describe') return { json: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, -1] } }
+      if (name === 'reverse_body_probe') return { json: { rays: args.rays.map((r) => ({ hits: [{ t: -3.0203075 - r.from[2], way: 'enter' }, { t: 3.0203075 - r.from[2], way: 'leave' }] })) } }
+      return { json: {} }
+    }
+    return holePatternFeatures({ tryCall, body: 'Body z', items: [it], T: 0.1, withinT: 99.4, score: async () => 99.4 }).then((out) => ({ out, extent: calls.find(([n, a]) => n === 'reverse_feature_add' && a.feature.kind === 'extrude')[1].feature.extent }))
+  }
+  const open = await body({ ...item, follows: 'Body z' })
+  assert.deepEqual(open.extent, { kind: 'distance', from: -3.5214, to: 3.5214 })
+  assert.deepEqual(open.out.made[0].depth, { tool: 'Hole pattern tool', feature: 'Body z', flip: true, past: [0.5, 0.5] })
+  assert.deepEqual((await body({ ...item, span: [-2, 3.0203075], blind: [true, false] })).extent, { kind: 'distance', from: -3.5214, to: 2.001 })
 })

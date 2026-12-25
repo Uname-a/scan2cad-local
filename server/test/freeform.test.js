@@ -111,6 +111,11 @@ test('a turned piece is cylinders joined to the base, not a surface; refused, ta
   const [sk, ex] = e.calls.slice(2, 4).map(([, a]) => a.feature)
   assert.deepEqual(sk.sketch.shapes, [{ kind: 'circle', center: [30, 25, 24], world: true, radius: 5 }])
   assert.deepEqual([ex.extent, ex.op, ex.target], [{ kind: 'distance', from: -0.5, to: 18 }, 'join', 'Body z base'])
+  // A head on a neck: the wider cannot begin inside the narrower, so the narrower runs on into it. End on end, a rounding parts them.
+  const h = engine()
+  const head = { ...stand, pieces: [{ ...stand.pieces[0], turned: { center: [30, 25], steps: [{ from: 0, to: 12, r: 5 }, { from: 12, to: 30, r: 8 }] } }] }
+  await freeformOnto({ tryCall: h.tryCall, body: 'Body z base', stand: head, T: 0.1 })
+  assert.deepEqual(h.calls.map(([, a]) => a?.feature).filter((x) => x?.kind === 'extrude').map((x) => x.extent), [{ kind: 'distance', from: -0.5, to: 12.5 }, { kind: 'distance', from: 0, to: 18 }])
   // Its edges are the part's own: rounds and chamfers are read there.
   assert.equal(pastFace({ stand, made })([30, 25, 20]), false)
   assert.equal(pieceWords(made[0]), 'turned, Ø16 × 12 and Ø10 × 18')

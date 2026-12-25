@@ -1050,3 +1050,54 @@ test('strokes of the brush are saved once they rest, with no shape asked for: a 
   const note = JSON.parse(fs.readFileSync(path.join(r.dir, 'studio-autosave.json'), 'utf8'))
   assert.equal(note.mesh.edits.length, 2)
 })
+
+test('a long edit of the mesh stopped, which the engine does not hear: its page is given up, and nothing done before is lost', async () => {
+  let deaf = false
+  let cut = null
+  const m = meshed({ answer: (name) => {
+    if (name === 'mesh_remesh') return new Promise((_, no) => ((deaf = true), (cut = () => no(Object.assign(new Error('Cancelled'), { code: 'cancelled' })))))
+    return deaf ? new Promise(() => {}) : null
+  } })
+  const r = rig({ ...m, limits: { stepMs: 40, later: () => null } })
+  const { studio } = r
+  await studio.open('j1')
+  await studio.shape('j1')
+  await studio.mesh('j1', { edit: 'flip', given: {} })
+  assert.equal(r.saves.length, 0)
+  const ensure = studio.engine.ensurePage
+  studio.engine.ensurePage = async () => ((deaf = false), ensure())
+  const long = studio.mesh('j1', { edit: 'remesh', given: { size: 1, edgesDeg: 30 } })
+  while (!cut) await tick()
+  assert.equal(r.saves.length, 1, 'saved before a long one begins')
+  studio.stop('j1')
+  cut()
+  await assert.rejects(long, (e) => e.code === 'lost' && /did not answer Stop/.test(e.message) && /as it was before this step/.test(e.message) && e.state.mesh.edits.length === 1)
+  assert.equal(studio.view('j1').state.mesh.edits.length, 1, 'the session goes on')
+  assert.ok(r.names().includes('engine.stop'))
+})
+
+test('an edit of the mesh stopped with strokes before it not saved yet: the engine is waited for, and none is lost', async () => {
+  let cut = null
+  let free = null
+  const m = meshed({ answer: (name) => {
+    if (name === 'mesh_smooth') return new Promise((_, no) => (cut = () => no(Object.assign(new Error('Cancelled'), { code: 'cancelled' }))))
+    // Deaf until what it works out is done.
+    return cut && !free?.done ? new Promise((yes) => (free ??= { go: () => ((free.done = true), yes(null)) })) : null
+  } })
+  const r = rig({ ...m, limits: { stepMs: 20, later: () => null } })
+  const { studio } = r
+  await studio.open('j1')
+  await studio.shape('j1')
+  await studio.mesh('j1', { edit: 'flip', given: {} })
+  const stroke = studio.mesh('j1', { edit: 'smooth', given: { size: 6, limit: 1, keepEdges: true } })
+  const ended = assert.rejects(stroke, code('stopped'))
+  while (!cut) await tick()
+  studio.stop('j1')
+  cut()
+  await new Promise((yes) => setTimeout(yes, 80))
+  assert.ok(!r.names().includes('engine.stop'), 'not given up')
+  assert.equal(r.saves.length, 0)
+  free.go()
+  await ended
+  assert.equal(studio.view('j1').state.mesh.edits.length, 1)
+})

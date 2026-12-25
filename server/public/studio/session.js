@@ -369,7 +369,7 @@ export const meshEdit = (body, { quiet = false } = {}) =>
   })
 /** What the part is measured against from now on: 'opened', the scan as it was opened, or 'edited', its mesh as edited here. */
 export const measureAgainst = (against) =>
-  changing('mesh', async () => {
+  changing('shape', async () => {
     const was = session.state
     take((await api('studio/mesh', { body: { against } })).state)
     await follow(was)

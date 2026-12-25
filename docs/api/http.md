@@ -1523,6 +1523,9 @@ numbers from the scan whole last written out, `of` its `n`; `400` where the scan
 has changed since. With `preview: true` nothing is changed: `defeature`, `remesh`,
 `sharpen`, `rim` and `split` only. `edit: "opened"` puts the scan as opened back
 in the mesh's place, the part as it stands; the history begins anew.
+The session is saved before a `remesh`. An edit stopped that the engine goes on
+with is waited for; with all before it saved for 20 s only, then the engine is
+started afresh from the save and the answer is the error `lost`, with the state.
 `{ against: "opened" | "edited" }` says which of the two the part is measured
 against from now on. Answer: `{ ok, json, error, state }`, `json` the engine's
 answer. The scan as opened stays in the part's project and is what its review,

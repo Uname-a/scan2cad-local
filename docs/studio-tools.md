@@ -189,8 +189,8 @@ The *Mesh* tab (X34, X35) was tried in the window on two made-up scans, a block 
 dent, a boss and a rounded edge, and an open tube with a wavy rim: every tool of it,
 the five new ones measured (`PARITY.md`, "Where it stands"); a sketch traced over the
 dent, the dent brushed smooth, *Fit the sketch again*; the switch in the Accuracy
-panel; undo and redo; *Update the part*, opened again, and Discard. *Remove
-islands* had none to find and said so.
+panel; undo and redo; *Update the part*, opened again, and Discard. Then on a
+scanner's own mesh of 289 thousand triangles and on one of 3.4 million.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six
@@ -207,7 +207,8 @@ patches clicked, changed and undone.
   to its edge.
 - **Remove islands**: a piece is measured corner to corner of the box round it.
 - **A large scan**: a stroke on 3.4 million triangles takes about half a minute,
-  and an even remesh was stopped after ten. Reduce it first.
+  and an even remesh was stopped after ten: the box says so beforehand, and *Stop*
+  then starts the engine afresh, with what was done before it kept. Reduce it first.
 - **Fit the sketch again**: takes a sketch on a plane square to X, Y or Z; what was
   drawn or sized in it by hand goes, and the box says how much.
 - **Fit a feature again**: the engine knows by itself only the numbers fitted

@@ -1054,10 +1054,16 @@ export class Studio {
       return { ok: true, json: null, error: null, state: s.state }
     }
     if (edit === 'opened') return this.#asOpened(s)
-    const { calls, line } = meshEdit(edit, given, { preview: preview === true })
+    const { calls, line, long } = meshEdit(edit, given, { preview: preview === true })
+    const holds = () => (s.byHand || s.shape?.answer.solid) && !s.over
     const done = await this.#then(s, 'mesh', async ({ call }) => {
       if (['vertices', 'a', 'b'].some((k) => given[k]) && (of !== s.whole?.n || s.whole?.edit !== this.#meshId(s))) throw new StudioError('bad', 'The scan has changed since that was selected: select it again.')
       if ((await call('session_state')).json?.plugins?.mesh?.copy) throw new StudioError('bad', 'A tool under All tools has made an edited copy of the scan that is not in use: take it into use with “Use the edited mesh for analysis”, or throw it away with “Discard the edits”, first.')
+      // What is not saved yet is, first: stopped, a long one can cost the engine's page (below).
+      if (long && holds() && this.#changed(s) && s.kept !== s.seq) {
+        await this.#autosave(s, call)
+        s.kept = s.seq
+      }
       let made = 0
       let json = null
       try {
@@ -1071,20 +1077,41 @@ export class Studio {
         made++
       } catch (err) {
         if (err.code === 'page_lost') throw err
-        // None of it where one is refused or it is stopped: not with the step's own signal.
+        if (err.code === 'cancelled') {
+          await this.#stoppedEdit(s, preview ? null : made)
+          throw err
+        }
+        // None of it where one is refused.
         if (!preview) await this.#takeBack(s, made)
-        if (err.code === 'cancelled') throw err
         return { ok: false, json: null, error: plain(err), state: s.state }
       }
       return { ok: true, json, error: null, state: await this.#refresh(s, { line, made, mesh: true }) }
     })
-    if (done.ok && !preview && (s.byHand || s.shape?.answer.solid) && !s.over) this.#saveSoon(s, MESH_REST_MS)
+    if (done.ok && !preview && holds()) this.#saveSoon(s, MESH_REST_MS)
     return done
   }
 
+  /**
+   * An edit of the mesh stopped: taken back, not with the step's own signal (made; null: it was only looked at). The engine works
+   * one out on a thread that hears no Stop, for minutes on a large scan, and answers nothing till then: past a while its page
+   * is taken for frozen, and the session goes on in a fresh one from the last save (#thawed). With something not saved yet, as
+   * strokes one upon another, it is waited for instead: nothing done before is given up for a Stop.
+   */
+  async #stoppedEdit(s, made) {
+    const saved = s.kept === s.seq || !this.#changed(s)
+    const late = new AbortController()
+    const signal = AbortSignal.any([s.abort.signal, late.signal])
+    try {
+      await inTime(made === null ? this.#calls(signal).tryCall('history_checkpoint') : this.#takeBack(s, made, signal), { ms: saved ? this.stepMs : null })
+    } catch (err) {
+      late.abort()
+      throw err.code === 'stuck' ? Object.assign(new Error('The engine did not hear Stop.'), { code: 'page_lost', frozen: true }) : err
+    }
+  }
+
   /** The engine's steps past those the session knows of taken back; made: how many there are at least. */
-  async #takeBack(s, made) {
-    const { tryCall } = this.#calls(s.abort.signal)
+  async #takeBack(s, made, signal = s.abort.signal) {
+    const { tryCall } = this.#calls(signal)
     let back = 0
     for (; back < 8; back++) {
       const steps = (await tryCall('history_checkpoint'))?.json?.steps ?? 0

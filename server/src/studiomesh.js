@@ -65,7 +65,7 @@ const REPAIRED = ['nonManifoldEdges', 'nonManifoldVertices', 'duplicateTriangles
 /**
  * Each edit: calls(given) → the engine's tools for it, in order, every size among them: one left out would be the size last
  * given, on another scan. The first one's answer is what the window reads. told(given): the size it was done at, for the
- * list of what was done. looks: it can be looked at first, with preview: true. The names are the window's (meshform.js).
+ * list of what was done. looks: it can be looked at first, with preview: true. long: minutes on a large scan. The names are the window's (meshform.js).
  */
 export const MESH_EDITS = {
   fill: {
@@ -90,7 +90,7 @@ export const MESH_EDITS = {
   },
   cut: { title: 'Cut the mesh', calls: ({ plane: on, offset, keep, cap }) => [['mesh_cut', { plane: plane(on), offset: number(offset, 'Where, mm', { min: -Infinity }), keep: one(keep, ['plus', 'minus'], 'Keep'), cap: cap === true }]], told: ({ plane: on, offset }) => `${typeof on === 'string' ? on : 'an element'} at ${mm(offset)}` },
   defeature: { title: 'Take a feature off the mesh', looks: true, calls: ({ vertices, margin }) => [['mesh_defeature', { region: region(vertices), ...maybe('margin', margin || null, (v) => number(v, 'Wider by, mm')) }]] },
-  remesh: { title: 'Remesh evenly', looks: true, calls: ({ size, edgesDeg }) => [['mesh_remesh', { size: number(size, 'Triangles of, mm'), edgesDeg: edgesDeg === 'none' ? 'none' : number(edgesDeg, 'Edges over, degrees', { max: 180 }) }]], told: ({ size }) => `triangles of ${mm(size)}` },
+  remesh: { title: 'Remesh evenly', looks: true, long: true, calls: ({ size, edgesDeg }) => [['mesh_remesh', { size: number(size, 'Triangles of, mm'), edgesDeg: edgesDeg === 'none' ? 'none' : number(edgesDeg, 'Edges over, degrees', { max: 180 }) }]], told: ({ size }) => `triangles of ${mm(size)}` },
   sharpen: { title: 'Make an edge sharp', looks: true, calls: ({ a, b, reach }) => [['mesh_sharpen', { a: region(a, 'The one side'), b: region(b, 'The other side'), ...maybe('reach', reach || null, (v) => number(v, 'Reach, mm')) }]] },
   rim: {
     title: 'Put an open rim right',
@@ -126,7 +126,7 @@ export function meshEdit(what, given = {}, { preview = false } = {}) {
   if (preview && !e.looks) throw bad(`${e.title} cannot be looked at first.`)
   const calls = e.calls(given ?? {})
   const told = e.told?.(given)
-  return { calls: preview ? [[calls[0][0], { ...calls[0][1], preview: true }]] : calls, line: `${e.title}${told ? `: ${told}` : ''}` }
+  return { calls: preview ? [[calls[0][0], { ...calls[0][1], preview: true }]] : calls, ...(e.long ? { long: true } : {}), line: `${e.title}${told ? `: ${told}` : ''}` }
 }
 
 // ---- the zip

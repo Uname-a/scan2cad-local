@@ -255,7 +255,8 @@ async function begin() {
     const got = kept ? await work('take', { doc: kept, pose: (await scanWhole())?.pose ?? null }) : null
     if (got?.fits) now.fine = got.how.fine
     else await work('show', {})
-    if (kept && !got.fits) notify(t('The regions kept with this part are of another scan: they are left out.'))
+    // Dropped with an edit of its mesh, which has said so: no more to say with the next.
+    if (kept && !got.fits && !had.size) notify(t('The regions kept with this part are of another scan: they are left out.'))
     work('ready').catch(() => {})
   } finally {
     now.busy = null

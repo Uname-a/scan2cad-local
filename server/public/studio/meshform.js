@@ -26,6 +26,8 @@ const ALL = 1e9
 const MOST_DRAWN = 4000
 /** A stroke of the brush that took longer than this, s, says why. */
 const SLOW_S = 4
+/** An even remesh to more triangles than this is one to be warned of: over a minute. */
+const MANY = 200000
 /** What is not said is left to the engine: a size of nought. */
 const given = (v) => (v > 0 ? v : null)
 
@@ -60,7 +62,8 @@ const partedSaid = (r) => [tn(r.pieces.length, 'Parted into {n} piece', 'Parted 
 /**
  * By the edit's name (src/studiomesh.js MESH_EDITS): rows(k, m) its fields, k the box's kit, m the scan's measures; of:
  * 'must' or 'may', it is of the selection; sides: of two; args(v): the fields as the server takes them; can(v): whether
- * they are enough; said(json, v): what came of it. looks: it can be looked at first.
+ * they are enough; said(json, v): what came of it. looks: it can be looked at first; heavy(v, m):
+ * what is said of it beforehand where it would take long.
  */
 const FORMS = {
   fill: {
@@ -109,6 +112,11 @@ const FORMS = {
   },
   remesh: {
     looks: true,
+    // Laid by its size over the same surface: 300,000 took a minute and a half, and it grows with their number.
+    heavy({ size }, { edge, count }) {
+      const n = size ? count * (edge / size) ** 2 : 0
+      return n > MANY ? t('About {n} triangles: that takes minutes. Give a larger size, or Reduce the scan first.', { n: num(two(n), 0) }) : ''
+    },
     rows: (k, { edge }) => [k.mm('size', t('Triangles of'), two(edge)), k.tick('keep', t('Keep its edges'), true), k.number('edgesDeg', t('Edges over'), 30, { unit: '°', min: '1', max: '180', title: t('Where the surface turns by more than this it is an edge') })],
     args: ({ size, keep, edgesDeg }) => ({ size, edgesDeg: keep ? edgesDeg : 'none' }),
     can: (v) => !v.keep || v.edgesDeg > 0,
@@ -245,6 +253,7 @@ export const meshForm = (what) => (el, host) => {
 
   function selection() {
     if (form.sides) return void (chosen.textContent = now.chosen.count ? chosenLine() : t('Select the face on one side of the edge, press its button, then the other.'))
+    if (form.heavy) chosen.textContent = form.heavy(v(), its.measures)
     if (form.of) chosen.textContent = now.chosen.count ? chosenLine() : form.of === 'must' ? t('Select it on the scan first, with the tools of this tab.') : form.whole()
   }
   function changed() {
@@ -330,8 +339,9 @@ export const meshForm = (what) => (el, host) => {
     const got = await scanWhole()
     if (its.gone) return
     if (!got) return void (said.textContent = t('This scan came as points: it has no mesh to edit.'))
-    its.rows = form.rows(kit(changed, host), { ...measures(), middle: middleAlong('XY') })
-    body.replaceChildren(...(form.of || form.sides ? [chosen] : []), ...(form.sides ? [side('a', t('One side')), side('b', t('The other side'))] : []), ...its.rows.map((r) => r.el), ...(look ? [look] : []), said)
+    its.measures = measures()
+    its.rows = form.rows(kit(changed, host), { ...its.measures, middle: middleAlong('XY') })
+    body.replaceChildren(...(form.of || form.sides || form.heavy ? [chosen] : []), ...(form.sides ? [side('a', t('One side')), side('b', t('The other side'))] : []), ...its.rows.map((r) => r.el), ...(look ? [look] : []), said)
     said.textContent = ''
     changed()
     if (form.first) said.textContent = await form.first(v()).catch(() => '')

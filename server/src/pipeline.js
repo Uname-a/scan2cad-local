@@ -34,7 +34,7 @@ import { askAgain } from './scanagain.js'
 import { chamferEdges, closedCuts, cutThreads, cutsNote, drilledPatternItems, exactPatterns, FINISH_FROM, holePatternFeatures, holePatterns, patternWords, readBevels, roundsOrBevels, sketchPatternItems, surfaceBody, worthFinishing } from './details.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
-import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, strayPiecesApart } from './scanwork.js'
+import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, stepFacesApart, strayPiecesApart } from './scanwork.js'
 import { FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
 import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
@@ -80,6 +80,7 @@ import { writeInspection } from './inspection.js'
 import { writeDrawing } from './drawing.js'
 import { printedFields } from './partfields.js'
 import { toRunMatrix, withScanFrame } from './scanframe.js'
+import { partFaces } from './stepfaces.js'
 import { cutSections, cutterSection, cutterDxf } from './sections.js'
 import { flatPattern, flatWords } from './flatpattern.js'
 import { PROVIDERS } from './providers.js'
@@ -2140,7 +2141,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   result.deviationMap = await deviationReadings({ dir, T, tryCall, log, stalled })
   if (stalled) result.warnings.push('The engine could not compare the scan with this part point by point: the colours on the part are left out, and what is read from them, its angles against the scan among it. The part and its files are whole.')
   // Each face: measured, partial or inferred, from those readings (provenance.js).
-  result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log }) : null
+  result.provenance = result.deviationMap?.reference ? await partProvenance({ dir, T, result, tryCall, log, faces: () => partFaces(dir, result, { read: stepFacesApart, matrix: result.exportFrame === 'scan' && result.frame ? toRunMatrix(result.frame) : null }) }) : null
   // Much of the part with no scan near it: said with the likely cause, the sides not scanned among them (scanadvice.js).
   const missing = scanAdvice({ inferredPct: result.provenance?.inferredPct, unseen: result.unseen })
   result.scanAdvice = [...(result.scanAdvice ?? []).filter((a) => a.kind !== 'missing'), ...missing]

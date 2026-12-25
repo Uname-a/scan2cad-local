@@ -928,6 +928,25 @@ begun.
   exactly. **The housing:** five sketch edits took 132 s, not looked into.
   Neither is changed here. With the machine busy (84 %) the same bolt took
   606 s.
+  *Both mended on 24 December, in the app.* **The points** are taken on the
+  part's own STEP faces, which it has already (`facesunder.js`, in a worker):
+  the nearest face of each point in 0.05 to 0.4 s, where the kernel was asked
+  2 500 times. The faces' triangles stand up to 0.045 mm off the surface. On
+  2 500 points of four parts the scan's shares (measured, thin, filled) came
+  out the same to the last digit, and the face named was the same at 98 % on
+  the plate and the bracket, 97 % on the housing and 85 % on the bolt, the
+  feature that made it at 99.6, 99.7, 98.7 and 99.4 %; the others lie on an
+  edge between two faces. A feature's share moved by up to 1.6 points on the
+  housing and 1.2 on the bolt, the count of faces the scan hardly saw by one on
+  two parts. Where the STEP cannot be read the kernel is asked as before.
+  **The sketch edits:** each of the housing's four dimensioned sketches built
+  the whole part again (54, 26, 26 and 27 s). The dimensions a sketch takes are
+  found on a copy of it that nothing stands on (about 20 ms a try), then all
+  the sketches and parameters are set in one edit, the part built once: 53 s
+  for 132. Whole runs before and after, the same sizes in tolerance (8/8, 7/7,
+  8/8, 7/7): plate 46 and 46 s, bracket 49 and 46, housing 323 and 200, bolt
+  600 and 244. What is left of the housing is the kernel's own: its hollow, the
+  roof's sheet and the joining of the ribs, 12 to 21 s each.
 - [x] **GP25 · P1 · run · The repair of a large mesh.** The largest Revo
   mesh (4.4 million triangles) spent over 44 minutes filling 270 small
   holes and did not finish (GP2). *Done 23 December, in the app alone.* The

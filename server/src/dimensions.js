@@ -218,6 +218,56 @@ export function depthUpdates(updates, depths = []) {
   })
 }
 
+/** The copy a sketch's dimensions are tried on (settledAside). */
+const ASIDE = 'Dimensions tried'
+
+/**
+ * Which of a sketch's dimensions it takes without being defined twice over, tried on a copy of it that nothing is built
+ * on: an edit of the sketch itself builds the part again each time, a minute on the bench housing (GPU.md GP19), one of
+ * the copy takes milliseconds. All at once, as most sketches take them; where they over-define it (a profile whose every
+ * side is held level, upright or at an angle has two lengths too many round each loop), in halves, those that would
+ * leave it defined twice over left off; at most `most` tries.
+ * Returns { dims: those it takes, why: what kept the others out } or null where the engine does not take the copy.
+ */
+async function settledAside({ tryCall, sketch, dims, most }) {
+  const kept = []
+  let why = null
+  let tries = 0
+  const add = async (group) => {
+    if (tries++ >= most) return true
+    const feature = { kind: 'sketch', name: ASIDE, plane: { kind: 'world', axis: 'z', offset: 0 }, sketch: { ...sketch, constraints: [...(sketch.constraints ?? []), ...kept, ...group], infer: false } }
+    const r = (await tryCall('reverse_feature_add', { feature, detail: 'brief' }, { quiet: true }))?.json
+    if (r) await tryCall('history_undo', {}, { quiet: true })
+    if (r && !r.solve) return false
+    if (r?.solve.ok && !(r.solve.redundant > 0)) return kept.push(...group) > 0
+    why ??= r?.solve.redundant > 0 ? 'the dimensions would over-define it' : 'it would not solve'
+    // Refused whole, it may be the copy that is not taken: the first half says.
+    if (group.length === 1) return Boolean(r) || kept.length > 0
+    const half = Math.ceil(group.length / 2)
+    const first = await add(group.slice(0, half))
+    return (await add(group.slice(half))) || first
+  }
+  return (await add(dims)) ? { dims: kept, why } : null
+}
+
+/**
+ * Every sketch's dimensions, and the features on their parameters, in one edit: the part is built again once after it,
+ * where an edit a sketch built it once each. Kept where all of it was made and the part builds on it; put back otherwise,
+ * for each to be tried alone. todo: [{ name, sketch, dims }]; plan: { parameters, updates }. Returns whether it was kept.
+ */
+async function allAtOnce({ tryCall, todo, plan, broke }) {
+  if (plan.parameters.length && !(await tryCall('reverse_parameter_add', { parameters: plan.parameters }, { quiet: true }))) return false
+  const drawn = todo.map((t) => ({ feature: t.name, set: { sketch: { ...t.sketch, constraints: [...(t.sketch.constraints ?? []), ...t.dims], infer: false } } }))
+  const features = [...drawn, ...(plan.parameters.length ? plan.updates : [])]
+  const r = (await tryCall('reverse_feature_update', { features, detail: 'none' }, { quiet: true }))?.json
+  const rows = r?.updated ?? []
+  if (r && !r.stopped && rows.length === features.length && rows.every((x) => x.status === 'ok') && !broke(r)) return true
+  // Two undo steps: the update, when any of it was made, and the parameters.
+  if (rows.length) await tryCall('history_undo', {}, { quiet: true })
+  if (plan.parameters.length) await tryCall('history_undo', {}, { quiet: true })
+  return false
+}
+
 /**
  * Dimension the kept sketches and give the main sizes parameters, on the
  * part open in the engine. also: more { parameters, updates } plans (a
@@ -232,20 +282,46 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
   // features an answer says failed count, but for those that did before.
   const failing = new Set(((await tryCall('reverse_feature_list', {}, { quiet: true }))?.json?.features ?? []).filter((f) => f.status === 'failed').map((f) => f.id))
   const broke = (r) => (r?.failed ?? []).some((f) => !failing.has(f.id))
+  const todo = []
   for (const name of sketches) {
     const sketch = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json?.sketch
     const dims = sketchDimensions(sketch)
-    if (!dims.length) continue
-    // All at once, as most sketches take them; where they over-define it (a
-    // profile whose every side is held level, upright or at an angle has two
-    // lengths too many round each loop), in halves, the ones that would leave
-    // it defined twice over left off.
-    // At most maxEdits edits a sketch: each rebuilds the part, and a stacked part's tree is long.
+    if (dims.length) todo.push({ name, sketch, dims })
+  }
+  const plan = parameterPlan({ extrudes, fillets })
+  for (const p of also) {
+    plan.parameters.push(...(p?.parameters ?? []))
+    plan.updates.push(...(p?.updates ?? []))
+  }
+  const deep = depthUpdates(plan.updates, depths)
+  // At most maxEdits tries a sketch. A scanned free-form section of a hundred pieces or more re-solves for seconds a try: fewer still than its snaps get (snap.js snapEdits).
+  const mostOf = (sketch) => Math.min(maxEdits, snapEdits((sketch?.entities ?? []).filter((e) => !e.construction).length, 240))
+  const settled = []
+  for (const t of todo) {
+    const aside = await settledAside({ tryCall, sketch: t.sketch, dims: t.dims, most: mostOf(t.sketch) })
+    if (aside) settled.push({ ...t, ...aside, of: t.dims.length })
+  }
+  const ready = settled.filter((t) => t.dims.length)
+  const taken = ready.length > 0 && (await allAtOnce({ tryCall, todo: ready, plan, broke }))
+  const parametersTaken = taken && plan.parameters.length > 0
+  for (const t of todo) {
+    const aside = settled.find((x) => x.name === t.name)
+    if (aside && !aside.dims.length) {
+      out.sketches.push({ sketch: t.name, left: aside.why })
+      log(`${t.name}: left without dimensions (${aside.why})`)
+      continue
+    }
+    if (aside && taken) {
+      out.sketches.push({ sketch: t.name, dimensions: aside.dims.length, ...(aside.dims.length < aside.of ? { over: aside.of - aside.dims.length } : {}) })
+      continue
+    }
+    // On the sketch itself, in halves where they will not all stand: each edit builds the part again.
+    const { name, sketch } = t
+    const dims = aside?.dims ?? t.dims
     let kept = 0
     let why = null
     let edits = 0
-    // A scanned free-form section of a hundred pieces or more re-solves for seconds an edit, and here the whole part rebuilds after it: fewer edits still than its snaps get (snap.js snapEdits).
-    const most = Math.min(maxEdits, snapEdits((sketch?.entities ?? []).filter((e) => !e.construction).length, 240))
+    const most = mostOf(sketch)
     const add = async (group) => {
       if (edits++ >= most) return
       const r = (await tryCall('reverse_sketch_edit', { sketch: name, add: { constraints: group }, detail: 'brief' }, { quiet: true }))?.json
@@ -265,24 +341,18 @@ export async function dimensionPart({ tryCall, log = () => {}, sketches = [], ex
     }
     await add(dims)
     if (kept) {
-      out.sketches.push({ sketch: name, dimensions: kept, ...(kept < dims.length ? { over: dims.length - kept } : {}) })
+      out.sketches.push({ sketch: name, dimensions: kept, ...(kept < t.dims.length ? { over: t.dims.length - kept } : {}) })
       continue
     }
     out.sketches.push({ sketch: name, left: why })
     log(`${name}: left without dimensions (${why})`)
   }
-  const plan = parameterPlan({ extrudes, fillets })
-  for (const p of also) {
-    plan.parameters.push(...(p?.parameters ?? []))
-    plan.updates.push(...(p?.updates ?? []))
-  }
-  if (plan.parameters.length && (await tryCall('reverse_parameter_add', { parameters: plan.parameters }, { quiet: true }))) {
-    const u = (await tryCall('reverse_feature_update', { features: plan.updates, detail: 'none' }, { quiet: true }))?.json
-    const ok = u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok') && !broke(u)
+  if (plan.parameters.length && (parametersTaken || (await tryCall('reverse_parameter_add', { parameters: plan.parameters }, { quiet: true })))) {
+    const u = parametersTaken ? null : (await tryCall('reverse_feature_update', { features: plan.updates, detail: 'none' }, { quiet: true }))?.json
+    const ok = parametersTaken || (u && !u.stopped && (u.updated ?? []).every((x) => x.status === 'ok') && !broke(u))
     if (ok) {
       out.parameters = plan.parameters.map((p) => p.name)
       // The holes' depths apart from the rest: one that would not build on them costs the part none of its parameters.
-      const deep = depthUpdates(plan.updates, depths)
       if (deep.length) {
         const d = (await tryCall('reverse_feature_update', { features: deep, detail: 'none' }, { quiet: true }))?.json
         if (!d || d.stopped || !(d.updated ?? []).every((x) => x.status === 'ok') || broke(d)) {

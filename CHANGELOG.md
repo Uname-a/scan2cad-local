@@ -7,6 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Threaded and hollow parts are done sooner.** Saying where each face comes
+  from took most of a threaded part's run and is done in seconds now, and
+  a part with many sketches is rebuilt once for its dimensions instead of once a
+  sketch. A bench bolt takes 4 minutes instead of 10, a hollow housing just over
+  3 instead of 5.
 - **Parts with free curves are drawn as half too.** A sketch whose curve runs
   over the part's mirror plane, or whose arc crosses it twice, is cut there and
   mirrored like the others, so its sizes are one side's.

@@ -59,6 +59,7 @@ import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pi
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
 import { readTrust, restsFor } from './trust.js'
+import { foundIn, guessesUnder } from '../public/studio/found.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
 import { bodyShapeApart, layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepChosenApart, stepFacesApart } from './scanwork.js'
@@ -166,7 +167,7 @@ export function toolList(tools) {
   return { tools: list, kinds: feature?.properties?.kind?.enum ?? [] }
 }
 
-/** What a call did, in a line: the tool's title, and the names of what it made or changed. */
+/** What a call did, in a line: the tool's title, the names of what it made or changed, and a guess it is or stands on. */
 export function didLine(tool, args, json, state) {
   const title = tool?.title || tool?.annotations?.title || tool?.name || 'A change'
   const named = (v, list) => {
@@ -186,7 +187,9 @@ export function didLine(tool, args, json, state) {
   ]
   const names = [...new Set(tries.map((t) => of(...t)).find((n) => n.length) ?? [])]
   const said = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
-  return `${title}${said ? `: ${said}` : ''}${typeof args?.expression === 'string' ? ` = ${args.expression}` : ''}`.slice(0, 200)
+  const under = guessesUnder(args?.feature, state?.elements ?? []).map((e) => e.name)
+  const guess = foundIn(json?.element)?.guess ? ' (a guess)' : under.length ? ` (on a guess: ${under.join(', ')})` : ''
+  return `${title}${said ? `: ${said}` : ''}${typeof args?.expression === 'string' ? ` = ${args.expression}` : ''}${guess}`.slice(0, 200)
 }
 
 /** The part's features as the engine's list of them has them. */

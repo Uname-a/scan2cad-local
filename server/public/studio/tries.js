@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What a box of Studio tries on the part before it is kept (closeform.js,
+// copyform.js): several features of the engine's, laid on the part as it stood
+// before the box, shown, and taken back as one. Left in the middle, or asked for
+// otherwise meanwhile, the rest of it is not made and what was made is undone. No
+// page needed: node tests it.
+
+import { t } from '../i18n.js'
+import { plainly } from './plaintext.js'
+import { openEdges } from './rims.js'
+import { joinSteps, session } from './session.js'
+
+/** What closing.js works through, its calls made by call. */
+export const through = (call) => ({
+  call,
+  rims: async (body) => openEdges((await call('reverse_body_describe', body === null ? {} : { body })).json),
+  bodies: () => session.state.bodies,
+})
+
+/**
+ * What a box tries on the part: run(fn) lays fn's work on it as it stood before the box, undo() takes it back. fn is given the
+ * engine's calls to make it by (and closing.js's io): left in the middle, or asked for otherwise, it gets no further than the
+ * call under way. Asked for while one is worked out, another is let go, or with last comes in its place.
+ */
+export function tries(host, said, { call, leave }) {
+  /** seen: the view shows what was tried; leaving: it is being taken back; work: what is under way. */
+  const now = { steps: 0, mark: null, laid: false, busy: false, gone: false, seen: false, leaving: false, work: null }
+  let next = null
+  const halted = () => now.gone || now.leaving || next !== null
+  const guarded = async (tool, args) => {
+    if (halted()) throw new Error('left')
+    return call(tool, args)
+  }
+  async function back() {
+    if (now.mark && session.state.steps > now.steps) {
+      const r = await call('history_restore', { checkpoint: now.mark })
+      if (!r.ok) throw new Error(plainly(r.error))
+    }
+    now.laid = false
+  }
+  function run(fn, { last = false } = {}) {
+    if (now.busy) return last ? ((next = fn), now.work) : undefined
+    now.busy = true
+    return (now.work = (async () => {
+      for (let f = fn; f && !now.gone && !now.leaving; f = next) (next = null), await one(f)
+      next = null
+      now.busy = false
+      if (now.gone) return
+      host.sync()
+      if (now.leaving) return
+      now.seen = now.laid
+      await host.shape()
+    })())
+  }
+  async function one(fn) {
+    host.say('')
+    said.textContent = t('Working it out…')
+    host.sync()
+    try {
+      await back()
+      now.steps = session.state.steps
+      now.mark = (await call('history_checkpoint')).json?.checkpoint ?? null
+      if (!now.mark) throw new Error(t('The engine does not answer.'))
+      const r = await fn(guarded, through(guarded))
+      if (halted()) throw new Error('left')
+      now.laid = r.stands
+      if (!r.stands) await back()
+      joinSteps(now.steps, session.state.steps)
+      said.textContent = r.text
+    } catch (err) {
+      said.textContent = ''
+      if (!halted()) host.say(err.message, { bad: true })
+      await back().catch(() => {})
+    }
+  }
+  return {
+    now,
+    run,
+    form: {
+      ready: () => now.laid && !now.busy,
+      make: async () => ({ ok: true, json: null, from: now.steps }),
+      async undo() {
+        now.leaving = true
+        try {
+          await now.work
+          await back()
+        } finally {
+          now.leaving = false
+        }
+        if (now.seen) await host.shape()
+        now.seen = false
+        return true
+      },
+      dispose() {
+        now.gone = true
+        leave()
+      },
+    },
+  }
+}

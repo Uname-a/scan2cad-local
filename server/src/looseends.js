@@ -13,9 +13,10 @@ export async function looseEnds(call, features = []) {
   const walls = features.flatMap((f) => {
     if (f.kind !== 'extrude' || !f.thin || f.op !== 'join' || f.suppressed || (f.result?.status ?? 'ok') !== 'ok') return []
     const s = features.find((x) => x.id === f.sketchId)
-    if (!s?.frame || !tailsOf(s.sketch).length) return []
+    const tails = s?.frame ? tailsOf(s.sketch).map((x) => x.id) : []
+    if (!tails.length) return []
     // Those carried on alone are looked at: an end that met nothing was said then.
-    return [{ id: f.id, ...endRays(f, { frame: s.frame, entities: s.sketch.entities }, tailsOf(s.sketch)) }]
+    return [{ id: f.id, ...endRays(f, { frame: s.frame, entities: s.sketch.entities }, tails) }]
   })
   const out = {}
   for (const { id, rays, ends } of walls) {

@@ -7,6 +7,7 @@
 import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
+import { fill } from './fillin.js'
 import { hasTriangles, moved, scanWhole } from './scan.js'
 import { back, placed, pointed } from './rigid.js'
 import { call, session } from './session.js'
@@ -61,32 +62,32 @@ async function wallsRead(at) {
 export function wallLine({ sheet, places, missing, put }) {
   if (!hasTriangles()) return () => null
   const el = make('div', { class: 'sf-note wl', role: 'status' })
-  const start = () => el.replaceChildren(make('button', { class: 'small', type: 'button', text: t(READ), title: t('Looks through the scan where both skins of the wall were scanned'), click: read }))
+  const start = () => fill(el, make('button', { class: 'small', type: 'button', text: t(READ), title: t('Looks through the scan where both skins of the wall were scanned'), click: read }))
   async function read() {
     let at = null
     if (sheet || places) {
-      el.replaceChildren(make('p', { text: t('Reading the scan…') }))
+      fill(el, make('p', { text: t('Reading the scan…') }))
       if (places) at = places()
       else {
         const P = await placesOn(sheet()).catch(() => null)
         at = P?.length ? { P, within: 1.5 } : null
       }
-      if (!at) return el.replaceChildren(make('p', { text: missing ?? t('Choose the surface first: the wall is read beside it.') }), ...again())
+      if (!at) return fill(el, make('p', { text: missing ?? t('Choose the surface first: the wall is read beside it.') }), ...again())
     }
-    el.replaceChildren(make('p', { text: t('Reading the scan…') }))
+    fill(el, make('p', { text: t('Reading the scan…') }))
     try {
       say(await wallsRead(at))
     } catch (err) {
-      el.replaceChildren(make('p', { text: t('The wall could not be read: {why}', { why: err.message }) }), ...again())
+      fill(el, make('p', { text: t('The wall could not be read: {why}', { why: err.message }) }), ...again())
     }
   }
   const again = () => [make('button', { class: 'small', type: 'button', text: t(READ), click: read })]
   const press = (v, text, title) => make('button', { class: 'small', type: 'button', title, text, click: () => put(v) })
   const asRead = (v) => press(v, tu('As read: {n} mm', { n: len(v, 3) }), t('As it was read'))
   function say({ walls, range }) {
-    if (!walls.length && range) return el.replaceChildren(make('p', { text: tu('No one thickness: the scan is {low} to {high} mm thick there, {mid} mm in the middle.', { low: len(range.low, 2), high: len(range.high, 2), mid: len(range.mid, 2) }) }), asRead(Number(range.mid.toFixed(2))))
-    if (!walls.length) return el.replaceChildren(make('p', { text: t('No wall was found that many places of the scan agree on: both its skins must have been scanned.') }), ...again())
-    el.replaceChildren(
+    if (!walls.length && range) return fill(el, make('p', { text: tu('No one thickness: the scan is {low} to {high} mm thick there, {mid} mm in the middle.', { low: len(range.low, 2), high: len(range.high, 2), mid: len(range.mid, 2) }) }), asRead(Number(range.mid.toFixed(2))))
+    if (!walls.length) return fill(el, make('p', { text: t('No wall was found that many places of the scan agree on: both its skins must have been scanned.') }), ...again())
+    fill(el, 
       make('p', { text: walls.length === 1 ? t('The scan’s own wall') : tn(walls.length, 'The scan has {n} wall', 'The scan has {n} walls, the widest first') }),
       ...walls.map((w) =>
         make(

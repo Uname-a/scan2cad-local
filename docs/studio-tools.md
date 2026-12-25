@@ -201,8 +201,10 @@ between faces (X22, X19, X18) were tried in the window on a made-up tray (walls 
 2, 4 and 5 mm, a rib with 1.5° of draft, a round of 3 mm at one corner, 0.015 mm of
 noise): every size read off the scan and pressed, previewed, cancelled, kept, undone,
 opened again from the History and changed; the part updated, and opened again after.
-Again on a real scan, a folded sheet bracket: its sheet, its bend and its end
-plate read, the plate made as a rib.
+Again on a real scan, a folded sheet bracket: both its bends rounded between faces
+at the R2.627 read, the sheet shelled to the 1.3 mm read, its end plate made as a
+thin wall, 1.6 mm at its foot and leaning 0.85° as the scan's; and on a tray with
+a hole in the scan of its floor.
 
 ## Worth knowing
 
@@ -217,14 +219,19 @@ plate read, the plate made as a rib.
   leaves that one out and says so. A tapped hole is not told from a plain one
   on a scan: choose Tapped for it.
 - **Thin wall**: it follows its line when that is changed. The pieces that carry its
-  ends on to the part are drawn in the same sketch, held to the line; the part made
-  longer later does not lengthen them. A wall made before 25 December stands on an
+  ends on to the part are drawn in the same sketch, held to the line. The part made
+  longer or shorter later does not redraw them: the History then says *ends free*
+  beside the wall, and opened, its box has *Carry the ends on anew*. So does any
+  other change of the wall in its box, by itself. The end of a curve is not carried
+  on: draw a straight line on from it. A wall whose lean is all to one side is told
+  as such, and *Lean it* pulls it that way. A wall made before 25 December stands on an
   outline of its own, folded under one name: it opens and changes as an extrusion,
   and does not follow its line.
 - **Rib**: the ends of the line have to run into the part, or be drawn down to it: a
-  line that ends in the air above it is refused.
-- **Round, between faces**: its radius is read off the scan while the round is new.
-  Opened again, the edges it stood on are gone, and the box says so.
+  line that ends in the air above it is refused. *Pattern of features* does not take
+  a rib: a thin wall it does.
+- **Round, between faces**: opened again, its radius is read on the part as it was
+  before the round, for the edges it stood on are gone.
 - **Variants**: the files lie in the part's folder under `variants/` until they
   are made again, and are saved from the box; they are not among the part's own
   results. A variant built before the part was changed is of the part as it was.

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chainsOf, endRays, freeEnds, movedBy, reachOf, runsOf, sidesOf, tailsOf } from '../public/studio/thinmaths.js'
+import { chainsOf, curveEndsOf, endRays, endsOf, freeEnds, movedBy, reachOf, runsOf, sidesOf, tailsAt, tailsOf } from '../public/studio/thinmaths.js'
 
 const line = (a, b, more = {}) => ({ kind: 'line', a, b, ...more })
 const near = (a, b, off = 1e-6) => assert.ok(Math.abs(a - b) <= off, `${a}, not ${b}`)
@@ -40,14 +40,42 @@ test('how far an end goes on until it is in the part', () => {
   assert.equal(reachOf([hit([4, 'enter']), []]), null)
 })
 
+test('an end on another piece of the sketch is none: the foot of a T, a Y, and where a curve goes on', () => {
+  const at = (list) => list.map((e) => e.at.map((x) => Math.round(x)))
+  const ids = (list) => list.map((e) => [e.piece.id, e.end])
+  const tee = [line([-20, 0], [20, 0], { id: 1 }), line([0, 0], [0, 15], { id: 2 })]
+  assert.deepEqual(ids(endsOf(tee)), [[1, 'a'], [1, 'b'], [2, 'b']])
+  const wye = [[20, 0], [-10, 15], [-10, -15]].map((b, i) => line([0, 0], b, { id: i + 1 }))
+  assert.deepEqual(ids(endsOf(wye)), [[1, 'b'], [2, 'b'], [3, 'b']])
+  // On a round and on a whole circle too; one that stops short of them is an end.
+  const ring = { kind: 'circle', id: 9, c: [0, 0], r: 5 }
+  assert.deepEqual(ids(endsOf([ring, line([5, 0], [12, 0], { id: 1 })])), [[1, 'b']])
+  assert.deepEqual(ids(endsOf([ring, line([5.5, 0], [12, 0], { id: 1 })])), [[1, 'a'], [1, 'b']])
+  const curve = { kind: 'spline', id: 3, pts: [[-5, 0], [0, 2], [6, 8], [10, 9]] }
+  assert.deepEqual(ids(endsOf([line([-20, 0], [-5, 0], { id: 1 }), curve])), [[1, 'a']])
+  assert.deepEqual(at(curveEndsOf([line([-20, 0], [-5, 0], { id: 1 }), curve])), [[10, 9]])
+  const [a, b] = curveEndsOf([curve])
+  assert.deepEqual(at([a, b]), [[-5, 0], [10, 9]])
+  assert.ok(a.dir[0] < 0 && b.dir[0] > 0)
+  assert.deepEqual(curveEndsOf([{ ...curve, closed: true }, { ...curve, construction: true }]), [])
+})
+
 test('the pieces that carry a line on are told from what was drawn: straight on, and held to it', () => {
   const held = (kind, a, b) => ({ kind, a, b })
   const drawn = [line([0, 0], [10, 0], { id: 1 }), { kind: 'arc', id: 2, c: [10, 5], r: 5, start: -Math.PI / 2, sweep: Math.PI / 2 }]
   const on = [line([0, 0], [-4, 0], { id: 3 }), line([15, 5], [15, 9], { id: 4 })]
   const constraints = [held('parallel', 3, 1), held('tangent', 4, 2)]
-  assert.deepEqual(tailsOf({ entities: [...drawn, ...on], constraints }).sort(), [3, 4])
+  const ids = (s) => tailsOf(s).map((x) => x.id)
+  assert.deepEqual(ids({ entities: [...drawn, ...on], constraints }).sort(), [3, 4])
+  // One line carried on at both its ends, the newest end told first: the line itself is none of them.
+  const both = { entities: [drawn[0], on[0], line([10, 0], [12, 0], { id: 7 })], constraints: [held('parallel', 3, 1), held('parallel', 7, 1)] }
+  assert.deepEqual(tailsOf(both), [{ id: 3, on: 1, at: 'a' }, { id: 7, on: 1, at: 'b' }])
+  assert.deepEqual(tailsAt(tailsOf(both), { piece: drawn[0], end: 'b' }), [7])
   // Carried on twice: both go, the last one first.
-  assert.deepEqual(tailsOf({ entities: [...drawn, on[0], line([-4, 0], [-6, 0], { id: 5 })], constraints: [held('parallel', 3, 1), held('parallel', 5, 3)] }), [5, 3])
+  const twice = { entities: [...drawn, on[0], line([-4, 0], [-6, 0], { id: 5 })], constraints: [held('parallel', 3, 1), held('parallel', 5, 3)] }
+  assert.deepEqual(ids(twice), [5, 3])
+  assert.deepEqual(tailsAt(tailsOf(twice), { piece: drawn[0], end: 'a' }), [3, 5])
+  assert.deepEqual(tailsAt(tailsOf(twice), { piece: drawn[1], end: 'b' }), [])
   // Held by nothing, or round a corner, it is a line like others.
   assert.deepEqual(tailsOf({ entities: [...drawn, ...on], constraints: [] }), [])
   assert.deepEqual(tailsOf({ entities: [drawn[0], line([10, 0], [10, 6], { id: 6 })], constraints: [held('parallel', 6, 1)] }), [])

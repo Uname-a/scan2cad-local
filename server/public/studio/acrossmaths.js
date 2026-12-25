@@ -87,6 +87,15 @@ export function acrossAt(scan, from, along) {
   return out
 }
 
+/** How the wall's middle lies off the rays' own places: { off (at the line), tiltDeg (how far the wall as a whole leans to one side; 0 where the scatter allows none) }. */
+function middleOf(list) {
+  const { t0, s, dd } = lineThrough(list.map((p) => [p[0], p[2]]))
+  const scatter = 1.4826 * middle(list.map((p) => Math.abs(p[2] - t0 - s * p[0])))
+  const tiltDeg = (Math.atan(s) * 180) / Math.PI
+  const sure = (Math.atan(Math.max(scatter, 0.002) / Math.sqrt(Math.max(dd, 1e-9))) * 180) / Math.PI
+  return Math.abs(tiltDeg) >= Math.max(LEAST_DRAFT, SURE * sure) ? { off: t0, tiltDeg } : { off: middle(list.map((p) => p[2])), tiltDeg: 0 }
+}
+
 /** The straight line through places [[d, t], …] that lies best: { t0, s }. */
 function lineThrough(list) {
   const n = list.length
@@ -98,7 +107,8 @@ function lineThrough(list) {
 
 /**
  * The wall off what was met: { mm (at the line), spread (one standard deviation), draftDeg (each side's lean; more than 0 where it is thicker
- * deeper in), off (how far the line lies from the wall's middle, along the rays), share (of the places with a skin to both sides), n }; null where no thickness is agreed on.
+ * deeper in), off (how far the line lies from the wall's middle, along the rays), tiltDeg (how
+ * far that middle leans to one side: no draft makes that), share (of the places with a skin to both sides), n }; null where no thickness is agreed on.
  * under: no thicker than this, mm.
  */
 export function wallAcross(d, met, { under = Infinity } = {}) {
@@ -138,7 +148,18 @@ export function wallAcross(d, met, { under = Infinity } = {}) {
   const sure = lean(Math.max(spread, 0.002) / Math.sqrt(Math.max(line.dd, 1e-9)))
   const drafted = Math.abs(lean(line.s)) >= Math.max(LEAST_DRAFT, SURE * sure)
   const mm = drafted ? line.t0 : middle(list.map((p) => p[1]))
-  return mm > 0 ? { mm, spread, draftDeg: drafted ? lean(line.s) : 0, off: middle(list.map((p) => p[2])), share: list.length / all.length, n: list.length } : null
+  return mm > 0 ? { mm, spread, draftDeg: drafted ? lean(line.s) : 0, ...middleOf(list), share: list.length / all.length, n: list.length } : null
+}
+
+/** The way a pulled wall goes for its middle to lean as the scan's does (an extrusion's direction), from wallAcross's tiltDeg and the way looked in; null where its lines do not all run one way. */
+export function leaningWay({ frame, entities }, { tiltDeg, way }) {
+  const dirs = runsOf(entities).flatMap(({ run }) => run.slice(1).map((q, i) => [q[0] - run[i][0], q[1] - run[i][1]])).filter((d) => Math.hypot(...d) > 1e-6).map((d) => d.map((x) => x / Math.hypot(...d)))
+  const [d] = dirs
+  if (!d || !tiltDeg || dirs.some((x) => x[0] * d[0] + x[1] * d[1] < 0.9999)) return null
+  const by = way * Math.tan((tiltDeg * Math.PI) / 180)
+  const to = [0, 1, 2].map((k) => frame.normal[k] + by * (-d[1] * frame.basisU[k] + d[0] * frame.basisV[k]))
+  const l = Math.hypot(...to)
+  return to.map((x) => Number((x / l).toFixed(6)))
 }
 
 /** The draft offered for one read: to the half degree where it lies that near, else to the tenth. */

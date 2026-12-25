@@ -15,11 +15,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 - **Rib, and a thin wall that follows its line.** *Rib* on Studio's Solid tab fills an
   open line of a sketch down to the part. *Thin wall* is one feature now: change its
   line and the wall goes along. In both, *Read it off the scan* gives the wall's
-  thickness at the line and its draft. Thin walls made before stay as they are.
+  thickness at the line and its draft, and for a wall that leans to one side as a
+  whole, a press that makes it lean so. When the part is changed and the wall's ends
+  no longer reach it, the History says *ends free*, and one press carries them on
+  anew. Thin walls made before stay as they are.
 
 - **More to round.** *Round* takes a whole face, the top of a wall closed by one round
   from side to side, and two sets of faces, rounded wherever they meet. *Read the
-  radius off the scan* stands under the radius.
+  radius off the scan* stands under the radius, also once the round is made.
+
+- **More numbers to change in the main window.** A rib's and a thin wall's thickness,
+  a shell's walls of their own and the radius of a round between faces stand in the
+  part's list of features, for *Change in words* too.
 
 - **A turned part open on one side makes up less.** Built without an AI model, a
   part turned on a lathe whose inside or end was not scanned is now closed the

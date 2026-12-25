@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildTree } from '../public/mesh/meshtree.js'
-import { acrossAt, draftOffer, looksOf, placesAlong, wallAcross } from '../public/studio/acrossmaths.js'
+import { acrossAt, draftOffer, leaningWay, looksOf, placesAlong, wallAcross } from '../public/studio/acrossmaths.js'
 import { runsOf } from '../public/studio/thinmaths.js'
 
 let seed = 11
@@ -66,6 +66,23 @@ test('a straight one has no draft, and the line beside its middle is told', () =
   const got = read(rib(3, 0, 0.02, 1), { frame: middlePlane, entities: [line([2, 20], [38, 20])] }, 'rib', -1)
   assert.equal(got.draftDeg, 0)
   assert.ok(Math.abs(got.mm - 3) < 0.02 && Math.abs(got.off - 1) < 0.02, JSON.stringify(got))
+})
+test('a wall that leans to one side as a whole is told, one side upright and the other not, and where it stands at the line', () => {
+  // One side straight up, the other 1.4° off: half of that is each side's draft, half the lean of the whole.
+  const out = []
+  const foot = 1.6 - 20 * Math.tan((1.4 * Math.PI) / 180)
+  sheet(out, [1.6, 0, 0], [0, 40, 0], [foot - 1.6, 0, 20], 0.015)
+  sheet(out, [0, 0, 0], [0, 0, 20], [0, 40, 0], 0.015)
+  const sketch = { frame: { origin: [0.8, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }, entities: [line([0, 2], [0, 38])] }
+  const got = read(scanOf(out), sketch, 'wall', 1)
+  assert.ok(Math.abs(got.mm - 1.6) < 0.03 && Math.abs(got.draftDeg + 0.7) < 0.08, JSON.stringify(got))
+  assert.ok(Math.abs(Math.abs(got.tiltDeg) - 0.7) < 0.08 && Math.abs(got.off) < 0.03, JSON.stringify(got))
+  // Pulled that way the wall's middle goes as the scan's: 0.24 mm over in 20 up.
+  const way = leaningWay(sketch, { ...got, way: 1 })
+  assert.ok(Math.abs((20 * way[0]) / way[2] + 0.244) < 0.03 && way[1] === 0, JSON.stringify(way))
+  assert.equal(leaningWay({ ...sketch, entities: [line([0, 2], [0, 20]), line([0, 20], [9, 20])] }, { ...got, way: 1 }), null)
+  // One that leans alike to both sides does not.
+  assert.equal(read(rib(2, 1.5, 0.015), { frame: middlePlane, entities: [line([2, 20], [38, 20])] }, 'rib', -1).tiltDeg, 0)
 })
 test('a wall pulled up from a line on the floor, thinner the higher', () => {
   const floor = { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }

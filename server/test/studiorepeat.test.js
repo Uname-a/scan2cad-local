@@ -47,6 +47,7 @@ test('what can be repeated: what changes a body that is not its own', () => {
   assert.equal(notRepeated([{ id: 3, kind: 'sketch', plane: { body: 2 } }, { id: 4, op: 'cut' }], rows), null)
   assert.equal(notRepeated([{ id: 5, kind: 'fillet', body: 2 }], rows), null)
   assert.match(notRepeated([{ id: 2, op: 'new' }], rows), /body of its own/)
+  assert.match(notRepeated([{ id: 3, kind: 'sketch', plane: { body: 2 } }, { id: 6, kind: 'rib', body: 2 }], rows), /^A rib cannot be repeated\. Make it with Thin wall/)
   for (const f of [{ id: 3, kind: 'sketch', plane: {} }, { id: 3, kind: 'sketch', plane: { body: 2 } }]) assert.match(notRepeated([f], rows), /Nothing here/)
 })
 

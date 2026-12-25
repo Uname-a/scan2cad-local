@@ -132,7 +132,8 @@ test('a rib, a thin wall, a shell with walls of its own and the rounds on faces 
     { id: 4, kind: 'fillet', name: 'Top', full: ['c'], radius: 1 },
     { id: 5, kind: 'fillet', name: 'Corner', between: [['a'], ['b']], radius: 3 },
   ]
-  const values = { 2: 15, 3: 2, 4: 1, 5: 3 }
+  // As the engine's brief list has them: a rib's and a round between faces' are not in it.
+  const values = { 2: 15, 3: 2, 4: 1 }
   const t = summarizeModel({ features: list.map(({ id, name, kind }) => ({ id, name, kind, status: 'ok', ...(values[id] ? { value: values[id], unit: 'mm' } : {}) })) }, { features: list }, {})
   const said = t.features.map((f) => [f.value, f.label, f.editable, ...(f.dimensions ?? []).map((d) => [d.id, d.label, d.value, d.unit, d.editable])])
   assert.deepEqual(said, [

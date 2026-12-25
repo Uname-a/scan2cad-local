@@ -9,7 +9,7 @@
 import { tn } from '../i18n.js'
 import { plainly } from './plaintext.js'
 import { call, featureFull, readBefore, session } from './session.js'
-import { endsOf, reachOf, sidesOf, tailsOf } from './thinmaths.js'
+import { curveEndsOf, endsOf, reachOf, sidesOf, tailsAt, tailsOf } from './thinmaths.js'
 
 /** The rays run so far over the sketch, mm: in its very plane they would graze the face it lies on. */
 const OVER_MM = 0.05
@@ -28,19 +28,18 @@ export function piecesOn(ends, next) {
   return { entities, constraints }
 }
 
-/** The sketch's pieces that carry the wall's line on already. */
-export const carriedOn = (sketch) => tailsOf(sketch ?? { entities: [] })
-
 /**
  * commands.js prepare: what the wall's form holds → { said: what is worth saying } or { error }. wall: the id of one that stands
- * already: its ends are drawn anew, where they were carried on before or, asked, where they were not.
+ * already: its ends are drawn anew, where they were carried on before or, asked, where they were not. One that meets nothing any
+ * more keeps what it has.
  */
 export async function carryOn(held, { wall = null, asked = false } = {}) {
   const f = (wall !== null || held.carry) && session.state.bodies.length ? await featureFull(held.sketchId) : null
-  if (!f?.frame || !held.thin) return {}
-  const drawnOn = wall === null ? [] : carriedOn(f.sketch)
+  // A groove is cut where it is drawn: its ends are not to go into the walls beside it.
+  if (!f?.frame || !held.thin || held.op === 'cut') return {}
+  const drawnOn = wall === null ? [] : tailsOf(f.sketch)
   if (wall !== null && !asked && !drawnOn.length) return {}
-  const entities = f.sketch.entities.filter((e) => !drawnOn.includes(e.id))
+  const entities = f.sketch.entities.filter((e) => !drawnOn.some((x) => x.id === e.id))
   const { origin, basisU, basisV, normal } = f.frame
   const { extent } = held
   const [from, to] = extent?.kind === 'distance' ? [extent.from ?? 0, extent.to ?? 0] : [0, extent?.reverse ? -1 : 1]
@@ -48,7 +47,8 @@ export async function carryOn(held, { wall = null, asked = false } = {}) {
   // At its foot and half way up.
   const heights = [from + Math.sign(to - from) * OVER_MM, ...(extent?.kind === 'distance' && Math.abs(to - from) > 1 ? [(from + to) / 2] : [])]
   const sides = sidesOf(held.thin.thickness, held.thin.side ?? 'both')
-  const ends = endsOf(entities)
+  const curved = curveEndsOf(entities).map((e) => ({ ...e, curved: true, had: [] }))
+  const ends = [...endsOf(entities).map((e) => ({ ...e, had: tailsAt(drawnOn, e) })), ...curved].filter((e) => wall === null || asked || e.had.length)
   const rays = ends.flatMap(({ at, dir, left }) => heights.flatMap((h) => [...sides, (sides[0] + sides[1]) / 2].map((w) => {
     const [u, v] = [at[0] - w * left[1], at[1] + w * left[0]]
     return { from: origin.map((x, k) => x + u * basisU[k] + v * basisV[k] + (h || way * OVER_MM) * normal[k]), dir: basisU.map((x, k) => dir[0] * x + dir[1] * basisV[k]) }
@@ -70,13 +70,18 @@ export async function carryOn(held, { wall = null, asked = false } = {}) {
   const each = rays.length / Math.max(1, ends.length)
   const reach = ends.map((e, i) => ({ ...e, by: reachOf(hits.slice(i * each, (i + 1) * each), held.op === 'new' ? 0 : INTO_MM + back) }))
   const loose = reach.filter((e) => e.by === null).length
-  const said = loose ? tn(loose, '{n} end meets nothing and stays where it is drawn.', '{n} ends meet nothing and stay where they are drawn.') : ''
-  const on = reach.filter((e) => e.by > 0)
+  const short = reach.filter((e) => e.curved && e.by > 0).length
+  const said = [
+    loose && tn(loose, '{n} end meets nothing and stays where it is drawn.', '{n} ends meet nothing and stay where they are drawn.'),
+    short && tn(short, '{n} end of a curve stops short of the part: a curve is not carried on. Draw a straight line on from it in the sketch.', '{n} ends of a curve stop short of the part: a curve is not carried on. Draw a straight line on from each in the sketch.'),
+  ].filter(Boolean).join(' ')
+  const on = reach.filter((e) => e.by > 0 && !e.curved)
   const { nextId } = f.sketch
   const pieces = piecesOn(on, nextId)
+  const out = reach.flatMap((e) => (e.by === null ? [] : e.had))
   // The same again is no step.
-  if (sameEnds(f.sketch.entities.filter((e) => drawnOn.includes(e.id)), pieces.entities)) return { said }
-  const r = await call('reverse_sketch_edit', { sketch: f.id, ...(drawnOn.length ? { remove: { pieces: drawnOn } } : {}), ...(on.length ? { add: { ...pieces, infer: false } } : {}), detail: 'none' }, { quiet: true })
+  if (sameEnds(f.sketch.entities.filter((e) => out.includes(e.id)), pieces.entities)) return { said }
+  const r = await call('reverse_sketch_edit', { sketch: f.id, ...(out.length ? { remove: { pieces: out } } : {}), ...(on.length ? { add: { ...pieces, infer: false } } : {}), detail: 'none' }, { quiet: true })
   return r.ok ? { said, drawn: true } : { error: plainly(r.error) }
 }
 

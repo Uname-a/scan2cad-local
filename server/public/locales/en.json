@@ -161,6 +161,7 @@
   "A preview of the round took the edge away meanwhile: press it again.": "A preview of the round took the edge away meanwhile: press it again.",
   "A preview: OK keeps it, Cancel takes it back.": "A preview: OK keeps it, Cancel takes it back.",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "A relation or a dimension holds it: it did not go all the way. Let go of that first.",
+  "A rib cannot be repeated. Make it with Thin wall, from a line on the floor it stands on: that can be repeated.": "A rib cannot be repeated. Make it with Thin wall, from a line on the floor it stands on: that can be repeated.",
   "A room mirrored in the part, as in polished metal": "A room mirrored in the part, as in polished metal",
   "A rough patch": "A rough patch",
   "A round wherever the one meets the other": "A round wherever the one meets the other",
@@ -376,6 +377,7 @@
   "Arrows, Page Up / Down": "Arrows, Page Up / Down",
   "As a cleanup of its own": "As a cleanup of its own",
   "As a scan of this cleanup": "As a scan of this cleanup",
+  "As a whole it leans {n}° to one side.": "As a whole it leans {n}° to one side.",
   "As few as follow the scan about as closely as more would": "As few as follow the scan about as closely as more would",
   "As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.": "As it lies, at 100 %, without supports. It is 126 × 106 × 78 mm.",
   "As it looks": "As it looks",
@@ -645,7 +647,7 @@
   "Carry its ends on to the part": "Carry its ends on to the part",
   "Carry on by": "Carry on by",
   "Carry on with a second model when this one fails": "Carry on with a second model when this one fails",
-  "Carry them on anew": "Carry them on anew",
+  "Carry the ends on anew": "Carry the ends on anew",
   "Cell size, mm": "Cell size, mm",
   "Centimetres": "Centimetres",
   "Chamfer": "Chamfer",
@@ -2023,6 +2025,7 @@
   "Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.": "Lays a sketch round a fitted cylinder or cone, raised or sunk: letters, a logo. The sketch is on a plane that touches it.",
   "Lays the scan on balls, circles or points whose places the drawing gives, each held the ways you name. What is modelled goes along.": "Lays the scan on balls, circles or points whose places the drawing gives, each held the ways you name. What is modelled goes along.",
   "Lean": "Lean",
+  "Lean it {n}°": "Lean it {n}°",
   "Leans {deg}° here": "Leans {deg}° here",
   "Leave": "Leave",
   "Leave a hole open": "Leave a hole open",
@@ -2132,6 +2135,7 @@
   "Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.": "Made by the built-in route, which suits extruded and turned parts: profiles, their rounds and holes. This part fits {pct} % of the scan within ±{T} mm: teeth, ribs and cast or moulded shapes need an AI model.",
   "Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.": "Made by the built-in route, with no AI model: {pct} % of the scan within ±{T} mm. An AI model can start from this part and add what it lacks.",
   "Made from": "Made from",
+  "Made from this sketch it stands straight: tilt the sketch’s plane by as much to follow the scan.": "Made from this sketch it stands straight: tilt the sketch’s plane by as much to follow the scan.",
   "Made of numbers typed in: no ± can be said.": "Made of numbers typed in: no ± can be said.",
   "Made on": "Made on",
   "Made on it": "Made on it",
@@ -2985,6 +2989,7 @@
   "Pulls a sketch into a solid, or cuts it out of one.": "Pulls a sketch into a solid, or cuts it out of one.",
   "Pulls a sketch’s lines into a surface, to split a body with.": "Pulls a sketch’s lines into a surface, to split a body with.",
   "Pulls the lines of a sketch into a wall that follows them: so thick, a distance or until it meets the part, with draft, its ends carried on to the part.": "Pulls the lines of a sketch into a wall that follows them: so thick, a distance or until it meets the part, with draft, its ends carried on to the part.",
+  "Pulls the wall the way the scan’s own leans": "Pulls the wall the way the scan’s own leans",
   "Put back": "Put back",
   "Put back by hand": "Put back by hand",
   "Put every frame back as the check has it": "Put every frame back as the check has it",
@@ -6124,6 +6129,10 @@
     "one": "{n} end meets nothing and stays where it is drawn.",
     "other": "{n} ends meet nothing and stay where they are drawn."
   },
+  "{n} end of a curve stops short of the part: a curve is not carried on. Draw a straight line on from it in the sketch.": {
+    "one": "{n} end of a curve stops short of the part: a curve is not carried on. Draw a straight line on from it in the sketch.",
+    "other": "{n} ends of a curve stop short of the part: a curve is not carried on. Draw a straight line on from each in the sketch."
+  },
   "{n} end of the wall no longer reaches the part: open it to carry it on anew.": {
     "one": "{n} end of the wall no longer reaches the part: open it to carry it on anew.",
     "other": "{n} ends of the wall no longer reach the part: open it to carry them on anew."
@@ -6736,6 +6745,7 @@
   "{v} mm": "{v} mm",
   "{v} ± {u} mm long over its ends": "{v} ± {u} mm long over its ends",
   "{v} ± {u} mm wide": "{v} ± {u} mm wide",
+  "{what} (was: {where}). Pick it again in the feature’s box, or undo the change above it.": "{what} (was: {where}). Pick it again in the feature’s box, or undo the change above it.",
   "{what}, {mm} mm deep, {where}.": "{what}, {mm} mm deep, {where}.",
   "{what}, {mm} mm deep.": "{what}, {mm} mm deep.",
   "{what}, {where}.": "{what}, {where}.",

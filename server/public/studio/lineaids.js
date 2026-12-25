@@ -8,7 +8,8 @@
 import { num } from '../format.js'
 import { t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
-import { draftOffer } from './acrossmaths.js'
+import { draftOffer, leaningWay } from './acrossmaths.js'
+import { fill } from './fillin.js'
 import { back, placed, pointed } from './rigid.js'
 import { hasTriangles, moved, scanWhole } from './scan.js'
 import { call, featureFull, session } from './session.js'
@@ -59,15 +60,15 @@ export function lineAids(host) {
   const el = make('div', { class: 'sf-note wl', role: 'status' })
   const button = (text, click, title) => make('button', { class: 'small', type: 'button', text, title, click })
   const ask = () => button(t('Read it off the scan'), read, t('Looks across the line for the scan’s own wall: its thickness and its draft'))
-  const start = () => el.replaceChildren(ask())
-  const say = (text) => el.replaceChildren(make('p', { text }), ask())
+  const start = () => fill(el, ask())
+  const say = (text) => fill(el, make('p', { text }), ask())
   async function read() {
-    el.replaceChildren(make('p', { text: t('Reading the scan…') }))
+    fill(el, make('p', { text: t('Reading the scan…') }))
     try {
       const f = await sketchNow()
       if (!f?.frame || !runsOf(f.sketch?.entities ?? []).length) return say(t('Choose a sketch with a line in it first: the scan is read across the line.'))
       const got = await acrossRead(f, rib ? 'rib' : 'wall', wayNow())
-      if (!gone) got ? tell(got) : say(t('The scan has no wall along this line that both sides were scanned of.'))
+      if (!gone) got ? tell(got, f) : say(t('The scan has no wall along this line that both sides were scanned of.'))
     } catch (err) {
       if (!gone) say(t('The wall could not be read: {why}', { why: err.message }))
     }
@@ -79,21 +80,25 @@ export function lineAids(host) {
     if (extent?.kind === 'distance') return Math.sign((extent.to ?? 0) + (extent.from ?? 0))
     return extent?.reverse === true ? -1 : extent?.kind === 'symmetric' ? 0 : 1
   }
-  function tell({ mm, spread, draftDeg, off }) {
+  function tell({ mm, spread, draftDeg, off, tiltDeg, way }, f) {
     const near = ON_IT[0] + ON_IT[1] * mm
     const lies = [['both', 0], ['left', mm / 2], ['right', -mm / 2]].find(([, by]) => Math.abs(off - by) <= near)?.[0]
     // A rib's draft is told as it widens into the part, a pulled wall's as it narrows away from its sketch.
     const draft = draftOffer(rib ? draftDeg : -draftDeg)
+    const leaning = tiltDeg && !rib ? leaningWay({ frame: f.frame, entities: f.sketch.entities }, { tiltDeg, way }) : null
     const [first, ...more] = wallOffers({ mm, spread })
     const press = (o) => button(o.round ? tu('{n} mm', { n: len(o.v) }) : tu('As read: {n} mm', { n: len(o.v, 3) }), () => host.form().set(at.thick, o.v), o.round ? t('The round value the scan cannot tell from its own wall') : t('As it was read'))
     const notes = [
       draftDeg ? (rib === draftDeg > 0 ? t('Each side leans {n}°.', { n: num(Math.abs(draftDeg), 2) }) : t('Each side leans {n}° the other way: a draft cannot make that.', { n: num(Math.abs(draftDeg), 2) })) : t('Its sides are straight.'),
       lies ? '' : tu('The line lies {n} mm beside the wall’s middle: move it in the sketch.', { n: len(Math.abs(off), 2) }),
+      tiltDeg ? t('As a whole it leans {n}° to one side.', { n: num(Math.abs(tiltDeg), 2) }) : '',
+      tiltDeg && !leaning ? t('Made from this sketch it stands straight: tilt the sketch’s plane by as much to follow the scan.') : '',
     ].filter(Boolean)
-    el.replaceChildren(
+    fill(el, 
       make('div', { class: 'wl-row' }, make('span', { class: 'wl-read', text: tu('{mm} mm ± {spread} at the line', { mm: len(mm, 3), spread: len(spread, 3) }) }), ...[first, ...more].filter(Boolean).map(press)),
       make('div', { class: 'wl-row' }, make('span', { class: 'wl-read', text: notes.join(' ') }),
         draft > 0 ? button(t('Draft {n}°', { n: num(draft, 1) }), () => host.form().set('draftDeg', draft), t('The draft as the scan has it')) : null,
+        leaning ? button(t('Lean it {n}°', { n: num(Math.abs(tiltDeg), 2) }), () => host.form().set('direction', leaning), t('Pulls the wall the way the scan’s own leans')) : null,
         lies && lies !== (wall().side ?? 'both') ? button(lies === 'both' ? t('Half to each side') : lies === 'left' ? t('To one side') : t('To the other side'), () => host.form().set(at.side, lies), t('The line lies so in the scan’s wall')) : null),
     )
   }
@@ -103,7 +108,7 @@ export function lineAids(host) {
 
   const ends = make('div', { class: 'sf-note wl', role: 'status' })
   async function lookAtEnds() {
-    ends.replaceChildren()
+    fill(ends)
     const { op, thin, sketchId } = held()
     const row = session.state?.features.find((f) => f.id === host.editing)
     if (rib || !host.editing || op !== 'join' || !thin || sketchId === undefined || row?.status !== 'ok' || session.busy) return
@@ -114,7 +119,7 @@ export function lineAids(host) {
     const r = await call('reverse_body_probe', { rays }, { quiet: true })
     const free = r.ok ? freeEnds(r.json.rays.map((x) => x.hits ?? []), n) : 0
     if (gone || !free) return
-    ends.replaceChildren(make('p', { text: tn(free, '{n} end of the wall stands free of the part, or reaches it only in part.', '{n} ends of the wall stand free of the part, or reach it only in part.') }), button(t('Carry them on anew'), host.anew, t('Draws the wall’s ends again as far as the part is now, longer or shorter')))
+    fill(ends, make('p', { text: tn(free, '{n} end of the wall stands free of the part, or reaches it only in part.', '{n} ends of the wall stand free of the part, or reach it only in part.') }), button(t('Carry the ends on anew'), host.anew, t('Draws the wall’s ends again as far as the part is now, longer or shorter')))
   }
 
   let line = null
@@ -147,5 +152,6 @@ async function acrossRead(f, how, way) {
   const frame = home ? { origin: placed(home, origin), basisU: pointed(home, basisU), basisV: pointed(home, basisV), normal: pointed(home, normal) } : { origin, basisU, basisV, normal }
   const got = await w.mesh.ask('across', { sketch: { frame, entities: f.sketch.entities }, how, reach: sides[2], under: sides[1] / 2 })
   // Not told the side: the one where more of the scan agrees, for a line across a wall has some of it to both.
-  return way ? got[way > 0 ? 0 : 1] : (got.filter(Boolean).sort((a, b) => b.n - a.n)[0] ?? null)
+  const both = got.map((x, i) => x && { ...x, way: i ? -1 : 1 })
+  return way ? both[way > 0 ? 0 : 1] : (both.filter(Boolean).sort((a, b) => b.n - a.n)[0] ?? null)
 }

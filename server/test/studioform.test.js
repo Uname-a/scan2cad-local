@@ -390,6 +390,7 @@ test('an engine’s message loses its tools, its JSON and its kernel’s errors,
   assert.equal(plainly('Sketch the profile square to it — the plane { kind: "world", axis: "x", offset: 20 } is square to it there.'), 'Sketch the profile square to it — the YZ plane at X = 20 mm is square to it there.')
   assert.equal(plainly('Name the numbers (angleDeg, extent.to).'), 'Name the numbers (angle, “Extent › To”).')
   assert.match(plainly('The offsetBody is missing something it needs — see the feature’s fields.'), /^Something it needs is missing/)
+  assert.equal(plainly('The face given a wall of 4.00 mm is gone (was: plane 1200 mm² at (30.0, 0.0, 15.0)).'), 'The face given a wall of 4.00 mm is gone (was: plane 1200 mm² at (30.0, 0.0, 15.0)). Pick it again in the feature’s box, or undo the change above it.')
   assert.match(plainly('Reading the faces: out of memory: the WebAssembly memory could not grow'), /^The engine ran out of memory/)
   assert.equal(plainly('The edge does not round at 50 mm — drawn red on the part. Try less.'), 'The edge does not round at 50 mm. Try less.')
   // A person's own words are left: a file, a name in quotes.

@@ -51,19 +51,47 @@ export function chainsOf(entities) {
   return { chains, curves: drawn.filter((e) => e.kind === 'spline').length }
 }
 
-/** The two ends of each open chain: { at, dir (out of the line), left (the line's own way there), piece (the sketch's), end: 'a' | 'b' }. */
+/** Whether a place lies on a piece, ends and middle: [u, v], mm. */
+function onPiece(at, e) {
+  const along = (p, q, off) => {
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]]
+    const s = Math.min(1, Math.max(0, ((at[0] - p[0]) * dx + (at[1] - p[1]) * dy) / (dx * dx + dy * dy || 1)))
+    return near(at, [p[0] + s * dx, p[1] + s * dy], off)
+  }
+  if (e.kind === 'line') return along(e.a, e.b)
+  if (e.kind === 'spline') return e.pts?.length > 1 && curvePoints(e.pts, e.closed).some((p, i, all) => i > 0 && along(all[i - 1], p, 0.05))
+  if (e.kind !== 'arc' && e.kind !== 'circle') return false
+  if (Math.abs(Math.hypot(at[0] - e.c[0], at[1] - e.c[1]) - e.r) > 0.01) return false
+  if (e.kind === 'circle' || near(endOf(e, 0).at, at) || near(endOf(e, 1).at, at)) return true
+  const turn = (Math.atan2(at[1] - e.c[1], at[0] - e.c[0]) - e.start) * Math.sign(e.sweep)
+  return ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) <= Math.abs(e.sweep)
+}
+/** Whether a line's end is the sketch's too, not on another of its pieces: the foot of a T, or where a curve goes on, ends nothing. */
+const ended = (at, piece, entities) => !entities.some((e) => e !== piece && !e.construction && onPiece(at, e))
+
+/** The two ends of each open chain, those that lie on another piece left out: { at, dir (out of the line), left (the line's own way there), piece (the sketch's), end: 'a' | 'b' }. */
 export function endsOf(entities) {
   const drawn = entities.filter((e) => !e.construction && (e.kind === 'line' || e.kind === 'arc'))
   return chainsOf(entities).chains.filter((c) => !c.closed).flatMap((c) => [0, 1].map((last) => {
     const { at, dir } = endOf(last ? c.pieces.at(-1) : c.pieces[0], last)
     const piece = drawn.find((e) => near(endOf(e, 0).at, at) || near(endOf(e, 1).at, at))
     return { at, dir: last ? dir : dir.map((x) => -x), left: dir, piece, end: near(endOf(piece, 0).at, at) ? 'a' : 'b' }
-  }))
+  })).filter((e) => ended(e.at, e.piece, entities))
 }
+/** The ends of its open curves through points, as endsOf has them, without the piece's end: a straight line on from one is not held to it. */
+export const curveEndsOf = (entities) => entities.filter((e) => e.kind === 'spline' && !e.construction && !e.closed && e.pts?.length > 1).flatMap((piece) => {
+  const run = curvePoints(piece.pts, false)
+  return [[run[1], run[0]], [run.at(-2), run.at(-1)]].map(([p, at], last) => {
+    const l = Math.hypot(at[0] - p[0], at[1] - p[1])
+    const dir = [(at[0] - p[0]) / l, (at[1] - p[1]) / l]
+    return { at, dir, left: last ? dir : dir.map((x) => -x), piece }
+  })
+}).filter((e) => ended(e.at, e.piece, entities))
 
 /**
  * The pieces that carry a sketch's lines on to the part (thinends.js), by their numbers: a line at an open end that goes straight
  * on from the piece before it and is held to it there. Drawn so by hand it is no other: the wall is the same with it and without.
+ * Each is { id, on, at }: the piece it goes on from, and that one's end ('a' | 'b').
  */
 export function tailsOf({ entities, constraints = [] }) {
   const out = []
@@ -77,13 +105,24 @@ export function tailsOf({ entities, constraints = [] }) {
       if (!before) continue
       const at = near(endOf(before, 0).at, inner.at) ? 0 : 1
       const [out1, out2] = [endOf(before, at).dir.map((x) => (at ? x : -x)), inner.dir.map((x) => (end === 'a' ? -x : x))]
-      const held = (c) => (c.kind === 'parallel' || c.kind === 'tangent') && [c.a, c.b].includes(piece.id) && [c.a, c.b].includes(before.id)
+      // The newer piece is the one held (thinends.js piecesOn): of two in one line, only that says which was drawn first.
+      const held = (c) => (c.kind === 'parallel' || c.kind === 'tangent') && c.a === piece.id && c.b === before.id
       if (out1[0] * out2[0] + out1[1] * out2[1] < 0.99999 || !constraints.some(held)) continue
-      out.push(piece.id)
+      out.push({ id: piece.id, on: before.id, at: at ? 'b' : 'a' })
       left = left.filter((e) => e !== piece)
       more = true
       break
     }
+  }
+  return out
+}
+
+/** Those of them that carry on one end of what is left without any: { piece, end } as endsOf has it. */
+export function tailsAt(tails, { piece, end }) {
+  const out = []
+  for (let at = tails.find((x) => x.on === piece.id && x.at === end); at; at = tails.find((x) => x.on === at.id)) {
+    if (out.includes(at.id)) break
+    out.push(at.id)
   }
   return out
 }

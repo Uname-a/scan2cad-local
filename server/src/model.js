@@ -173,8 +173,8 @@ export function summarizeModel(brief, full, parameters) {
       ...(madeFrom(f).length ? { from: madeFrom(f) } : {}),
       ...(patternOf(f) ? { pattern: patternOf(f) } : {}),
     }
-    // A rib's is not among those the engine gives in brief.
-    const value = b.value ?? (f.kind === 'rib' ? f.thickness : undefined)
+    // A rib's, and a round's between two sets of faces, are not among those the engine gives in brief.
+    const value = b.value ?? (f.kind === 'rib' ? f.thickness : f.kind === 'fillet' && f.between && Number.isFinite(f.radius) ? f.radius : undefined)
     if (value !== undefined && field) {
       Object.assign(row, { value: round(value), unit: b.unit ?? 'mm', label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
     }

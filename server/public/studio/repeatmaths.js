@@ -154,6 +154,8 @@ const makers = (rows, id) => rows.find((f) => f.id === id)
 export function notRepeated(fulls, rows) {
   const own = new Set(fulls.map((f) => f.id))
   if (fulls.some((f) => f.op === 'new')) return t('One of these makes a body of its own: repeat that with Pattern.')
+  // The engine has no copies of a rib; it has of a wall pulled from a line.
+  if (fulls.some((f) => f.kind === 'rib')) return t('A rib cannot be repeated. Make it with Thin wall, from a line on the floor it stands on: that can be repeated.')
   const named = [...fulls.map((f) => f.body ?? f.target ?? (f.op && f.op !== 'new' ? makers(rows, f.id)?.bodies?.[0] : undefined)), ...fulls.map((f) => f.plane?.body)].filter((b) => typeof b === 'number')
   return fulls.some((f) => f.kind !== 'sketch') && named.some((b) => !own.has(Math.floor(b))) ? null : t('Nothing here changes a body: pick a cut, a hole, a boss, with what is made on it.')
 }

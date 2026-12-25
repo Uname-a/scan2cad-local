@@ -802,12 +802,18 @@ async function build(now) {
       if (full) was = Object.fromEntries(Object.keys({ ...was, ...held }).filter((k) => full[k] !== undefined).map((k) => [k, full[k]]))
     }
     const set = changesFor(now.entry ?? now.like, was, held, names)
-    if (!elsewhere && !Object.keys(set).length && (!now.entry?.prepare || now.made.form === JSON.stringify(now.form.value()))) return { ok: true, json: null }
+    const same = !Object.keys(set).length && !now.anew
+    // One that did not build before still does not: said, not called a preview.
+    const asItStands = () => {
+      now.made = { ...now.made, failed: failureOf({ feature: session.state.features.find((f) => f.id === now.made.id) }) }
+      return { ok: true, json: null }
+    }
+    if (!elsewhere && same && (!now.entry?.prepare || now.made.form === JSON.stringify(now.form.value()))) return asItStands()
     // A field emptied: the engine takes no "none" for most, so a feature of this box's own is made anew.
     // So is one with something done before it (Thin wall's ends): that is done again too, by what the form holds now.
     if (now.made.added && (elsewhere || now.entry?.prepare || Object.values(set).includes(null))) {
       if (!(await takeBack(now, { quiet: true }))) return null
-    } else if (!Object.keys(set).length && !now.anew) return { ok: true, json: null }
+    } else if (same) return asItStands()
     else {
       const asked = now.anew
       now.anew = false
@@ -820,6 +826,8 @@ async function build(now) {
       now.note = got?.said ?? ''
       if (got?.error) return { ok: false, error: got.error }
       if (!Object.keys(set).length) {
+        // The sketch alone was changed, and that quietly: the view does not show it yet.
+        if (got?.drawn) await refreshShape()
         if (session.state.seq !== seq) now.made = { ...now.made, first, seq: session.state.seq, untouched: false, failed: failureOf({ result: session.state.features.find((f) => f.id === now.made.id) }) }
         return { ok: true, json: null }
       }

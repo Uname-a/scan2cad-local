@@ -68,6 +68,8 @@ const REWORDED = [
   [/^(.+) has no closed region — its pieces have to close a loop, their ends coincident\.$/, (m) => t('{name} has no closed outline. Its lines must meet end to end, all the way round: open it with “Edit the sketch” and close the gaps.', { name: m[1] })],
   [/^Nothing of this feature was fitted this session — name the fields to fit/, () => t('There is nothing here to fit again: it can be done to a round, a chamfer, a draft and an extrusion.')],
   [/^The move moves nothing — /, () => t('Nothing would move: give how far to move or to turn, or tick Copy.')],
+  // A pick lost by a change above it: what it was is said, and what to do.
+  [/^((?:The|A) .+ is gone) \(was: (.+)\)\.$/s, (m) => t('{what} (was: {where}). Pick it again in the feature’s box, or undo the change above it.', { what: m[1], where: m[2] })],
   [/^Reading STEP: .*no shapes found/, () => t('There is no shape in this file to bring in.')],
   [/^no place over T to point at$/, () => t('No place lies outside the tolerance.')],
   [/^weakDeg \(([\d.]+)\) is over strongDeg \(([\d.]+)\)/, (m) => t('“Weak” ({a}°) must be smaller than “Strong” ({b}°).', { a: m[1], b: m[2] })],

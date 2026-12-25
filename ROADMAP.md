@@ -441,8 +441,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
   worded on the results page in nine languages (scanadvice.js); the spray
   field for the next scan one click from the advice.
 - **B6 · More point cloud formats · Simple · M · P3.** E57 and LAS from
-  long-range scanners. Done (22 November), readers written in, no dependency;
-  LAZ still refused.
+  long-range scanners. Done (22 November), readers written in, no dependency.
+  LAZ (24 December): a decompressor of our own from the LAZ specification 1.4
+  R1 (`laz.js`, `lazpoints.js`, `lazlayers.js`, `lazcoder.js`), point formats
+  0 to 3, 6 and 7 with extra bytes, chunk by chunk. Checked on two real files
+  against the same 1,065 points as LAS: one of format 3 byte for byte, a COPC
+  of format 7 field by field. Those two reach neither GPS times that go by a
+  step, grey or 16-bit colours, extra bytes, pulses of more than four returns,
+  a change of scanner channel, nor more than one chunk of the older kind: the
+  specification and the tests' own compressor alone speak for these. Refused by
+  name: format 8 (near infrared) and 4, 5, 9, 10 (waveforms), for want of a
+  file to check them on, and LASzip's first kind of items.
 - **B7 · Inspection by datums and limits · Engineer · L · P2.** Added 23
   December by a review of every open plan (the audit of 30 November, G4);
   built 24 December but for its proof on a real part (below). B3 lays the scan on the CAD part by best fit and gives one pass

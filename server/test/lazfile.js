@@ -249,6 +249,134 @@ function pointwise(records, items) {
   return Buffer.concat([records[0], e.close()])
 }
 
+const KIND14 = `
+0 1 2 3 4 5 3 4 4 5 5 5 5 5 5 5
+1 0 1 3 3 3 3 3 3 3 3 3 3 3 3 3
+2 1 2 4 4 4 4 4 4 4 4 3 3 3 3 3
+3 3 4 5 4 4 4 4 4 4 4 4 4 4 4 4
+4 3 4 4 5 4 4 4 4 4 4 4 4 4 4 4
+5 3 4 4 4 5 4 4 4 4 4 4 4 4 4 4
+3 3 4 4 4 4 5 4 4 4 4 4 4 4 4 4
+4 3 4 4 4 4 4 5 4 4 4 4 4 4 4 4
+4 3 4 4 4 4 4 4 5 4 4 4 4 4 4 4
+5 3 4 4 4 4 4 4 4 5 4 4 4 4 4 4
+5 3 4 4 4 4 4 4 4 4 5 4 4 4 4 4
+5 3 3 4 4 4 4 4 4 4 4 5 5 4 4 4
+5 3 3 4 4 4 4 4 4 4 4 5 5 5 4 4
+5 3 3 4 4 4 4 4 4 4 4 4 5 5 5 4
+5 3 3 4 4 4 4 4 4 4 4 4 4 5 5 5
+5 3 3 4 4 4 4 4 4 4 4 4 4 4 5 5`.trim().split('\n').map((l) => l.split(' ').map(Number))
+
+const flagsOf = (r) => (r[15] & 15) | ((r[15] >> 2) & 48)
+
+/** Point format 6's part, each kind of field to the encoder of its layer; every scanner channel learns by itself. */
+function point14(e, first) {
+  const channel = (from) => ({
+    was: from, timed: 0, changed: [], numbers: [], returns: [], classes: [], flags: [], users: [],
+    channels: new Symbols(3), sameTime: new Symbols(13),
+    dx: new Integers(e.places, 32, 2), dy: new Integers(e.places, 32, 22), zs: new Integers(e.heights, 32, 20),
+    mx: several(12, () => new Middle()), my: several(12, () => new Middle()),
+    lastZ: several(8, () => from.readInt32LE(8)), lastIntensity: several(8, () => from.readUInt16LE(12)),
+    intensities: new Integers(e.intensities, 16, 4), angles: new Integers(e.angles, 16, 2), sources: new Integers(e.sources, 16),
+    time: gpsTime(e.times, { same: false }), begun: from.subarray(22, 30),
+  })
+  const place = (r, n) => (r === 1 ? (n < 2 ? 3 : 2) : r >= n ? 1 : 0)
+  let now = (first[15] >> 4) & 3
+  const channels = []
+  channels[now] = channel(first)
+  return (is) => {
+    let c = channels[now]
+    const to = (is[15] >> 4) & 3
+    const went = channels[to] ?? c // the point its fields are held against
+    const was = went.was
+    const r = is[14] & 15
+    const n = is[14] >> 4
+    const timed = is.compare(was, 22, 30, 22, 30) ? 1 : 0
+    const turn = (r - (was[14] & 15)) & 15
+    const bits = (to !== now ? 64 : 0) | (is.compare(was, 20, 22, 20, 22) ? 32 : 0) | (timed << 4) | (is.compare(was, 18, 20, 18, 20) ? 8 : 0) | (n !== was[14] >> 4 ? 4 : 0) | (turn === 0 ? 0 : turn === 1 ? 1 : turn === 15 ? 2 : 3)
+    e.places.symbol(pick(c.changed, place(c.was[14] & 15, c.was[14] >> 4) * 2 + c.timed, 128), bits)
+    if (to !== now) {
+      e.places.symbol(c.channels, (to - now - 1) & 3)
+      c = channels[to] ??= channel(c.was)
+      now = to
+    }
+    if (bits & 4) e.places.symbol(pick(c.numbers, was[14] >> 4, 16), n)
+    if ((bits & 3) === 3) {
+      if (timed) e.places.symbol(pick(c.returns, was[14] & 15, 16), r)
+      else e.places.symbol(c.sameTime, turn - 2)
+    }
+    const one = n === 1 ? 1 : 0
+    const m = KIND14[n][r] * 2 + timed
+    const x = (is.readInt32LE(0) - was.readInt32LE(0)) | 0
+    c.dx.write(c.mx[m].value, x, one)
+    c.mx[m].add(x)
+    const y = (is.readInt32LE(4) - was.readInt32LE(4)) | 0
+    c.dy.write(c.my[m].value, y, one + Math.min(c.dx.k & ~1, 20))
+    c.my[m].add(y)
+    const level = Math.min(7, Math.abs(n - r))
+    c.zs.write(c.lastZ[level], is.readInt32LE(8), one + Math.min(((c.dx.k + c.dy.k) >> 1) & ~1, 18))
+    c.lastZ[level] = is.readInt32LE(8)
+    const at = place(r, n)
+    e.classes.symbol(pick(c.classes, (was[16] & 31) * 2 + (at === 3 ? 1 : 0), 256), is[16])
+    e.flags.symbol(pick(c.flags, flagsOf(was), 64), flagsOf(is))
+    c.intensities.write(c.lastIntensity[at * 2 + timed], is.readUInt16LE(12), at)
+    c.lastIntensity[at * 2 + timed] = is.readUInt16LE(12)
+    if (bits & 8) c.angles.write(was.readUInt16LE(18), is.readUInt16LE(18), timed)
+    e.users.symbol(pick(c.users, was[17] >> 2, 256), is[17])
+    if (bits & 32) c.sources.write(was.readUInt16LE(20), is.readUInt16LE(20))
+    if (timed) c.time(c.begun, is.subarray(22, 30))
+    c.timed = timed
+    c.was = is
+  }
+}
+
+/** The colours or an extra byte by the points' channel: come back to one, the last value of the one left goes on (clause 12.2). */
+function byChannel(make, first, channel) {
+  const sets = []
+  let now = channel
+  sets[now] = { was: first, write: make() }
+  return (is, to) => {
+    let from = sets[now]
+    if (to !== now) {
+      if (!sets[to]) from = sets[to] = { was: from.was, write: make() }
+      now = to
+    }
+    sets[now].write(from.was, is)
+    from.was = is
+  }
+}
+
+/** One chunk of the layered kind: its first record, its count, its layers' sizes, its layers; one that never differs from the first record is left out. */
+function layered(records, items, { says = records.length } = {}) {
+  const names = ['places', 'heights', 'classes', 'flags', 'intensities', 'angles', 'users', 'sources', 'times']
+  const e = Object.fromEntries(names.map((n) => [n, new Encoder()]))
+  const first = records[0]
+  const channel = (r) => (r[15] >> 4) & 3
+  const point = point14(e, first)
+  const layers = names.map((n) => e[n])
+  const differs = (from, to) => records.some((r) => r.compare(first, from, to, from, to))
+  const used = [true, true, differs(16, 17), records.some((r) => flagsOf(r) !== flagsOf(first)), differs(12, 14), differs(18, 20), differs(17, 18), differs(20, 22), differs(22, 30)]
+  const others = []
+  let at = 0
+  for (const { type, size } of items) {
+    for (let i = 0; i < (type === 14 ? size : type === 11 ? 1 : 0); i++) {
+      const c = new Encoder()
+      const from = at + i
+      const to = type === 11 ? at + size : from + 1
+      layers.push(c)
+      used.push(differs(from, to))
+      others.push({ from, to, write: byChannel(() => (type === 11 ? rgb(c) : extra(c)), first.subarray(from, to), channel(first)) })
+    }
+    at += size
+  }
+  for (const r of records.slice(1)) {
+    point(r)
+    for (const o of others) o.write(r.subarray(o.from, o.to), channel(r))
+  }
+  const bytes = layers.map((l, i) => (used[i] ? l.close() : Buffer.alloc(0)))
+  return Buffer.concat([first, u32(says, ...bytes.map((b) => b.length)), ...bytes])
+}
+
 /** The table of the chunks: [[points, bytes] …], the points only where they vary. */
 export function tableOf(chunks, vary) {
   const e = new Encoder()
@@ -265,9 +393,9 @@ export function tableOf(chunks, vary) {
 /**
  * A LAS file (cloudfiles.js lasFile) as LAZ: chunkSize points a chunk, or chunks of the sizes given (counts); table:
  * 'front' (its place before the chunks), 'end' (in the last 8 bytes) or 'none'. change(items) may alter the record that
- * says how it is packed.
+ * says how it is packed; says: the number of points every layered chunk says it holds, right or not.
  */
-export function lazOf(las, { chunkSize = 50000, counts = null, table = 'front', compressor = 2, change = (v) => v } = {}) {
+export function lazOf(las, { chunkSize = 50000, counts = null, table = 'front', compressor = las.readUInt8(104) >= 6 ? 3 : 2, change = (v) => v, says = 0 } = {}) {
   const format = las.readUInt8(104)
   const length = las.readUInt16LE(105)
   const offset = las.readUInt32LE(96)
@@ -296,7 +424,7 @@ export function lazOf(las, { chunkSize = 50000, counts = null, table = 'front', 
   for (let at = 0, c = 0; at < records.length; c++) {
     const n = counts ? counts[c] : chunkSize
     const some = records.slice(at, at + n)
-    chunks.push(pointwise(some, items))
+    chunks.push(items[0].type === 10 ? layered(some, items, says ? { says } : {}) : pointwise(some, items))
     sizes.push([some.length, chunks.at(-1).length])
     at += n
   }
@@ -310,8 +438,9 @@ export function lazOf(las, { chunkSize = 50000, counts = null, table = 'front', 
 
 /** What a point format's records are made of, extra bytes last. */
 export function itemsOf(format, length) {
-  const items = { 0: [6], 1: [6, 7], 2: [6, 8], 3: [6, 7, 8] }[format].map((type) => ({ type, size: { 6: 20, 7: 8, 8: 6 }[type], version: 2 }))
+  const version = format >= 6 ? 3 : 2
+  const items = { 0: [6], 1: [6, 7], 2: [6, 8], 3: [6, 7, 8], 6: [10], 7: [10, 11] }[format].map((type) => ({ type, size: { 6: 20, 7: 8, 8: 6, 10: 30, 11: 6 }[type], version }))
   const more = length - items.reduce((n, i) => n + i.size, 0)
-  if (more) items.push({ type: 0, size: more, version: 2 })
+  if (more) items.push({ type: format >= 6 ? 14 : 0, size: more, version })
   return items
 }

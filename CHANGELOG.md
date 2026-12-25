@@ -7,9 +7,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
-- **LAZ point clouds.** A compressed LAS (point formats 0 to 3) opens as a LAS
-  does, everywhere a scan is dropped, picked or uploaded. A damaged file is
-  refused rather than read wrong; one cut off gives the points that are whole.
+- **LAZ point clouds.** A compressed LAS opens as a LAS does, everywhere a scan
+  is dropped, picked or uploaded: point formats 0 to 3, 6 and 7, COPC files
+  among them. A damaged file is refused rather than read wrong; one cut off
+  gives the points that are whole. Points with near infrared or waveforms are
+  still to be saved as LAS first, and the app says so.
 
 - **Studio's panels where you want them.** Objects and History, the tool's box,
   and Accuracy and Shape are dragged by their heads to the left or the right,

@@ -6,9 +6,10 @@
 // from a guess, its size first (k, the bits it needs), then its value.
 //
 // A stream has no mark at its end and no checksum, but its writer must close
-// it in one way (clause 9.5.2): closed() holds a stream read to its last
-// symbol to that, so that bytes changed anywhere in it, which send every
-// symbol after them astray, do not pass for points.
+// it in one way (clause 9.5.2), so closed() holds a stream read to its last
+// symbol to that. One that passes is, to the byte, what a writer makes of the
+// symbols read: bytes changed in it send every symbol after them astray, and
+// nearly always the end with them. No check on the stream could find the rest.
 
 /** A file whose bytes cannot be what its writer wrote. short: they ran out, so it may be cut off. */
 export class LazDamage extends Error {

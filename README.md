@@ -483,11 +483,12 @@ E57 (every scan through its pose, the points the scanner marked invalid left
 out) or a LAS (1.0 to 1.4, in metres, or feet its coordinate system names
 turned to metres) — works as it is, with nothing to install. A survey's
 cloud far from the origin is moved near it first, said in the report, so
-its millimetres survive. LAZ (compressed LAS) is read too, point formats 0
-to 3; the layered kind of LAS 1.4 and points with waveforms are refused with
-the way round: save it as LAS, PLY or E57 in CloudCompare first. A LAZ whose
-bytes were changed is refused; one cut off gives the points that are whole,
-and the log says how many. A cloud with no normals
+its millimetres survive. LAZ (compressed LAS) is read too, COPC among it:
+point formats 0 to 3, 6 and 7. Points with near infrared or waveforms, and
+files of the first LASzip programs, are refused with the way round: save it
+as LAS, PLY or E57 in CloudCompare first. A LAZ damaged on its way is refused;
+as the format has no checksum, a few changed colours can pass. One cut off
+gives the points that are whole, and the log says how many. A cloud with no normals
 gets estimated ones, turned to face outward, so an open side can still be
 closed. Each point becomes a small triangle lying on the
 surface (normals from the file, or estimated from each point's neighbours),

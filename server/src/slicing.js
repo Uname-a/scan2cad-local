@@ -5,7 +5,7 @@
 // of its settings and written to a scratch folder; the settings themselves are
 // never written to, and the slicer keeps its own data in the scratch folder.
 //
-// OrcaSlicer and Bambu Studio keep a preset as a JSON file that names the one
+// OrcaSlicer, Bambu Studio and QIDI Studio (made from it) keep a preset as a JSON file that names the one
 // it inherits from; their command line takes whole ones only, so they are put
 // together here. PrusaSlicer is asked what it has and takes presets by name.
 
@@ -21,6 +21,8 @@ import { putPicture, sheetOf, sizesOf } from './thumbnail.js'
 const KINDS = {
   orca: { how: 'bambu', name: 'OrcaSlicer', folder: 'OrcaSlicer', conf: 'OrcaSlicer.conf', flatpak: 'io.github.softfever.OrcaSlicer' },
   bambu: { how: 'bambu', name: 'Bambu Studio', folder: 'BambuStudio', conf: 'BambuStudio.conf', flatpak: 'com.bambulab.BambuStudio' },
+  // Its command line knows no --datadir and stops at one (−2); it writes nothing to its own settings either.
+  qidi: { how: 'bambu', name: 'QIDI Studio', folder: 'QIDIStudio', conf: 'QIDIStudio.conf', noData: true },
   prusa: { how: 'prusa', name: 'PrusaSlicer', folder: 'PrusaSlicer', flatpak: 'com.prusa3d.PrusaSlicer' },
 }
 export const SLICERS = Object.keys(KINDS)
@@ -42,7 +44,7 @@ export function slicerFolder(id, { platform = process.platform, env = process.en
       ? [env.APPDATA && p.join(env.APPDATA, k.folder)]
       : platform === 'darwin'
         ? [env.HOME && p.join(env.HOME, 'Library', 'Application Support', k.folder)]
-        : [env.XDG_CONFIG_HOME && p.join(env.XDG_CONFIG_HOME, k.folder), env.HOME && p.join(env.HOME, '.config', k.folder), env.HOME && p.join(env.HOME, '.var', 'app', k.flatpak, 'config', k.folder)]
+        : [env.XDG_CONFIG_HOME && p.join(env.XDG_CONFIG_HOME, k.folder), env.HOME && p.join(env.HOME, '.config', k.folder), env.HOME && k.flatpak && p.join(env.HOME, '.var', 'app', k.flatpak, 'config', k.folder)]
   return tries.filter(Boolean).find(isDir) ?? null
 }
 
@@ -396,7 +398,7 @@ export class Slicing {
         fs.mkdirSync(out)
         const r = await this.runner(
           s.exe,
-          ['--datadir', data, '--debug', '2', '--slice', '0', '--arrange', '1', '--orient', orient ? '1' : '0', '--curr-bed-type', plate, '--load-settings', `${f.machine};${f.process}`, '--load-filaments', f.filament, '--outputdir', out, '--export-3mf', 'sliced.gcode.3mf', ...from],
+          [...(KINDS[s.id].noData ? [] : ['--datadir', data]), '--debug', '2', '--slice', '0', '--arrange', '1', '--orient', orient ? '1' : '0', '--curr-bed-type', plate, '--load-settings', `${f.machine};${f.process}`, '--load-filaments', f.filament, '--outputdir', out, '--export-3mf', 'sliced.gcode.3mf', ...from],
           { ms: SLICE_MS, signal, cwd: work },
         )
         let said

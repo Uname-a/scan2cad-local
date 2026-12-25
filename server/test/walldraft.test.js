@@ -4,7 +4,7 @@
 // profile was cut at, wall by wall where they will not all lean together.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draftFeature, draftGroups, draftWalls, leaningWalls, neutralLevels, pickDrafted } from '../src/walldraft.js'
+import { draftFeature, draftGroups, draftSlabs, draftWalls, leaningWalls, neutralLevels, pickDrafted } from '../src/walldraft.js'
 
 // The bench housing's sides: an outer wall facing −Y leaning 1.5° along +Z, an inner one facing +Y leaning −1.5°, a rib upright.
 const wall = (index, normal, centroid, area = 900) => ({ index, kind: 'plane', normal, centroid, area, fingerprint: { kind: 'plane', centroid, n: index } })
@@ -111,4 +111,50 @@ test('the making kept, where the walls lean: the one whose draft fits better, th
   assert.deepEqual(await go([{ ...slabs, withinT: 95 }, { ...whole, withinT: 94 }], {}), { got: 'Y levels ∩ Z', asked: [] })
   assert.deepEqual(await go([slabs, far], {}), { got: 'Y levels ∩ Z', asked: [] })
   assert.equal((await go([], {})).got, undefined)
+})
+
+test('a part made in slabs: each slab drafted before the join about the level its outline was cut at; a wall that will not lean left upright', async () => {
+  // A back wall leaning 2.5° through both slabs, a side of the lower one alone; the lower slab's side will not build.
+  const lean = [
+    { draftDeg: 2.5, facing: [-1, 0, 0], box: { min: [-32, -20, 0], max: [-30, 20, 30] } },
+    { draftDeg: 2.4, facing: [1, 0, 0], box: { min: [30, -20, 0], max: [32, 20, 12] } },
+  ]
+  const by = (name, faces) => faces.map((f) => ({ ...f, madeBy: { name } }))
+  // The upper slab is two pieces, two bodies: the second beside the lower one's back wall.
+  const bodies = [
+    { id: 1, faceList: by('Body z level 1', [wall(0, [-1, 0, 0], [-31.7, 0, 6], 480), wall(1, [1, 0, 0], [31.7, 0, 6], 470), wall(2, [0, 0, 1], [0, 0, 12], 2000)]) },
+    { id: 2, faceList: by('Body z level 2', [wall(0, [-1, 0, 0], [-31, 0, 21], 700), wall(1, [1, 0, 0], [-4, 0, 21], 700)]) },
+    { id: 2.1, faceList: by('Body z level 2', [wall(0, [-1, 0, 0], [-30.9, 5, 21], 300)]) },
+    { id: 9, faceList: by('Hole 1', [wall(0, [-1, 0, 0], [-31, 0, 21], 700)]) },
+  ]
+  const slabs = [{ feature: 'Body z level 1', lo: 0, hi: 12, o: 6 }, { feature: 'Body z level 2', lo: 12, hi: 30, o: 21 }]
+  const run = async (fits, failed = []) => {
+    const calls = []
+    const tree = new Map()
+    const tryCall = async (tool, a) => {
+      calls.push([tool, a])
+      if (tool === 'scan_draft') return { json: { patches: lean } }
+      if (tool === 'history_checkpoint') return { json: { checkpoint: 7 } }
+      if (tool === 'reverse_body_describe') return { json: { bodies } }
+      if (tool === 'reverse_feature_rollback') return { json: { failed: a.to === null ? failed : [] } }
+      if (tool === 'reverse_feature_remove') return tree.delete(a.feature) && { json: {} }
+      if (tool === 'reverse_feature_add') {
+        const picked = [a.feature, ...(a.feature.groups ?? [])].flatMap((g) => g.faces.map((x) => x.n))
+        tree.set(a.feature.name, a.feature)
+        return { json: { status: a.feature.body === 1 && picked.includes(1) ? 'failed' : 'ok' } }
+      }
+      return { json: {} }
+    }
+    const logs = []
+    const d = await draftSlabs({ tryCall, i: 2, slabs, T: 0.1, withinT: 70, score: async () => fits, log: (m) => logs.push(m) })
+    return { d, calls, tree, logs }
+  }
+  const { d, calls, tree, logs } = await run(97)
+  assert.deepEqual(d, { axis: 'z', slabs: [{ level: 1, walls: 1, deg: [2.5] }, { level: 2, walls: 2, deg: [2.5] }], left: 1, withinT: 97, was: 70 })
+  assert.deepEqual([...tree.values()].map((f) => [f.name, f.body, f.neutral.point[2], f.faces.map((x) => x.n)]), [['Draft level 1', 1, 6, [0]], ['Draft level 2', 2, 21, [0]], ['Draft level 2 (2)', 2.1, 21, [0]]])
+  assert.deepEqual(calls.filter(([n]) => n === 'reverse_feature_rollback').map(([, a]) => a.after ?? a.to), ['Body z level 2', null], 'made before the join')
+  assert.match(logs[0], /^Drafted walls pulled along Z, each slab by itself .*: 3 walls of 2 slabs, 2\.5°; 1 left upright \(97%/)
+  assert.ok(!calls.some(([n]) => n === 'history_restore'))
+  // No better, or the slabs no longer join: as they were.
+  for (const r of [await run(70.2), await run(97, [{ id: 9 }])]) assert.deepEqual([r.d, r.calls.at(-1)[0]], [null, 'history_restore'])
 })

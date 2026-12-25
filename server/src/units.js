@@ -11,18 +11,20 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const UNITS = ['mm', 'cm', 'm', 'in']
-export const MM_PER = { mm: 1, cm: 10, m: 1000, in: 25.4 }
+export const UNITS = ['mm', 'cm', 'm', 'in', 'ft']
+export const MM_PER = { mm: 1, cm: 10, m: 1000, in: 25.4, ft: 304.8 }
+/** The units Banana Scan opens a file in. One in feet is opened as a copy in inches (pipeline.js), the foot being twelve of them. */
+export const ENGINE_UNITS = ['mm', 'cm', 'm', 'in']
 
 /** A unit named in a piece of text (a header, a comment), or null. */
 export function unitInText(text) {
   const t = String(text || '')
   // "units" and the unit it names first, so "units in mm" is millimetres (AUDIT-2026-11-30 V4): the word "in" after
   // "units" is the preposition, and stands for inches only after ":" or "=" ("units: in").
-  const named = t.match(/\bunits?\s*(?:[:=]|\s+in\b)?\s*(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|m|met(?:er|re)s?|inch(?:es)?)\b/i)
+  const named = t.match(/\bunits?\s*(?:[:=]|\s+in\b)?\s*(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|m|met(?:er|re)s?|inch(?:es)?|ft|foot|feet)\b/i)
   if (named) {
     const u = named[1].toLowerCase()
-    return u.startsWith('inch') ? 'in' : u === 'mm' || u.startsWith('milli') ? 'mm' : u === 'cm' || u.startsWith('centi') ? 'cm' : 'm'
+    return u.startsWith('inch') ? 'in' : u.startsWith('f') ? 'ft' : u === 'mm' || u.startsWith('milli') ? 'mm' : u === 'cm' || u.startsWith('centi') ? 'cm' : 'm'
   }
   if (/\bunits?\s*[:=]\s*in\b/i.test(t)) return 'in'
   if (/\b(millimet(er|re)s?)\b/i.test(t)) return 'mm'
@@ -34,7 +36,7 @@ export function unitInText(text) {
 /**
  * What a file's own text says of its units: a binary STL's 80-byte header or
  * an ASCII STL's first line, a PLY header's comments, an OBJ's leading
- * comments. Returns 'mm', 'cm', 'm', 'in' or null; a 3MF is left to Banana
+ * comments. Returns 'mm', 'cm', 'm', 'in', 'ft' or null; a 3MF is left to Banana
  * Scan, which reads its unit itself.
  */
 export function unitsFromHeader(file) {

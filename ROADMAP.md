@@ -85,9 +85,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the third, its pocket across the plane, fits worse as half and stays whole.
   A circle or an arc across the plane is cut to its arc on the kept side, and
   the mirror runs through a bore's axis (not a boss's) since 27 November: the
-  bench plate halves through its bore at 99.4 %, 8 of 8 sizes. Still open: a
-  spline across the plane leaves its sketch whole, as does an arc that crosses
-  it twice.
+  bench plate halves through its bore at 99.4 %, 8 of 8 sizes. **Splines, and
+  an arc that crosses twice, 24 December.** A spline across the plane is cut
+  there (splinecut.js): its own curve, worked out as the engine draws it, taken
+  on the kept side through as many points as hold it within 0.01 mm, its
+  direction at the cut kept. An arc that crosses twice, its middle past the
+  plane, leaves two, about one middle and of one size. Tried in the engine on
+  three drawn sketches, not on a scan: a cam of one closed spline halves to 50.00 % of its
+  volume; a lever with a spline over the plane comes to its whole again within
+  0.005 %, its two halves added up; a slot with such an arc, whose far side
+  alone was built, within 0.012 % with the near one worked out. No bench part
+  has either.
   **A broken part made whole by its mirror (26 November)** on the built-in route
   (mirror.js wholeByMirror): across a plane through a bore or boss, or the
   scan's symmetry plane, kept where it matches the scan of the broken side up
@@ -105,8 +113,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
   since the same day, and parts of several hollow boxes (mouldedboxes.js: the
   fridge bracket 84.7 %, its angles not yet better). A boss that leans is
   drafted since 27 November (a made cover's 1.5° bosses within 0.004 mm).
-  Still open: rounds of the inside's own; a slabbed part's split walls stay
-  upright. The CAD scripts lean
+  **The inside's own rounds and a slabbed part's walls, 24 December.** The
+  edges a hollow leaves sharp inside are read off the scan and rounded there
+  (moulded.js): on a made cap with a sharp outside, the gap across its inside
+  corners comes out 0.001 mm off where it was 1.03. A part made in slabs has
+  each slab drafted by itself before they are joined, about the level its
+  outline was cut at, each of its pieces apart (walldraft.js draftSlabs): a made
+  plate with two towers, its walls at 2.5°, goes from 64.8 to 100 % within
+  ±0.1 mm, all eight sizes. Both on made parts only, not on a real casting.
+  Still open: the made cap with outside rounds of R1 falls to the general
+  route, at 93.1 %, its outline fitted in 89 pieces that cross each other. The
+  CAD scripts lean
   and hollow the part since 25 November (exact in FreeCAD, within 0.013 % in
   Fusion; not yet run in SOLIDWORKS), and cut it to a fitted roof
   (heightgrid.js).
@@ -150,7 +167,14 @@ agent tools and the command line. Nothing is taken out of Engineer.
   that changes along the axis is left (windows and keyways right through are
   cut since 24 November: a made gear of four windows 98.5 → 100 %); internal
   and bevel gears, worms
-  and splines are not read; a gear in the CAD scripts is named, not drawn.
+  and splines are not read.
+  **Drawn in the CAD scripts, 24 December** (gearoutline.js, the engine's own
+  tooth). In FreeCAD every gear, helical ones too: three (spur with a bore and a
+  root fillet, helical and leaning, plain) run in FreeCAD 1.0 and 1.1 are valid
+  solids and the same as the engine's own, 0.001 mm³ apart. For Fusion and
+  SOLIDWORKS a spur gear is a sketch of its teeth and an extrude; a helical one
+  is still named there, not drawn. Those two scripts were not run in their
+  programs.
   **27 November:** the turned hub fitted again in finer pieces where that fits
   better (its grooves were one wide arc each, 0.66 mm off), and the teeth's
   root rounded: the engine's gear takes a root fillet (Banana Scan pull
@@ -638,7 +662,15 @@ agent tools and the command line. Nothing is taken out of Engineer.
   three; sending to a real QIDI X-Plus 4 (Klipper; whole, not started), the
   other kinds against pretend printers only. The job has the part's
   picture for the printer's screen (thumbnail.js), but a Bambu's. Not done: starting a Bambu
-  (its screen does), Cura and QIDI Studio (OrcaSlicer has QIDI's printers).
+  (its screen does), Cura.
+  **QIDI Studio, 24 December.** Found where it is installed (Windows) and run
+  like the two it is made from, but for one option its command line refuses
+  (`--datadir`); its settings were read, sliced with and left as they were. For
+  real: a bent bracket on an X-Plus 4, one and four of them; fifty are said not to
+  fit. Not tried:
+  sending such a job to a printer, QIDI Studio on a Mac or Linux. **Cura is
+  left out:** it is not on this computer, so nothing of its command line or its
+  settings' files could be tried.
   **Several on one plate, and the job's picture, 24 December.** The Print
   window asks how many (up to 50 parts on a plate) and lists the other parts of
   the same group, one of each; the slicer lays them out, and what does not fit

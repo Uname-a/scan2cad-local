@@ -11,6 +11,8 @@
 // part (a shaft's steps, a centred bore): cutting it there splits the round
 // faces for nothing — on the bench shaft the review's fit fell 0.8 points.
 
+import { cutSpline } from './splinecut.js'
+
 const AXES = ['x', 'y', 'z']
 const UNIT = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }
 
@@ -257,22 +259,43 @@ function namedEntities(c) {
 }
 
 /**
- * Whether a relation still holds on a sketch cut in half. dropped: the ids of the pieces gone; cut: id → { line, gone },
- * whether the piece cut is a line and which of its ends ('a', 'b') went. A cut piece lies where it lay, so its direction,
- * its radius, its centre and what meets the end it keeps all hold; its length, its middle, a point held between its ends
- * and what met the end cut off do not.
+ * A relation as it holds on a sketch cut in half, or null where it does not. dropped: the ids of the pieces gone; cut:
+ * id → { line, gone }, whether the piece cut is a line and which of its ends ('a', 'b') went; at, where its points are
+ * others' now: its old point's name → { entity, at }; curve: it is a spline. A cut piece lies where it lay, so its
+ * direction, its radius, its centre and what meets the end it keeps all hold; its length, its middle, a point held
+ * between its ends or on a spline, and what met the end cut off do not.
  */
-function holdsOnHalf(c, { cut, dropped }) {
+function onHalf(c, { cut, dropped }) {
   const ids = [...namedEntities(c)]
-  if (ids.some((id) => dropped.has(id))) return false
+  if (ids.some((id) => dropped.has(id))) return null
   const on = ids.filter((id) => cut.has(id))
-  if (!on.length) return true
-  if (c.kind === 'length' || c.bounded) return false
-  if (c.kind === 'equal' && on.some((id) => cut.get(id).line)) return false
-  return Object.values(c).every((p) => {
+  if (!on.length) return c
+  if (c.kind === 'length' || c.bounded) return null
+  if (c.kind === 'equal' && on.some((id) => cut.get(id).line)) return null
+  const out = { ...c }
+  for (const [k, p] of Object.entries(c)) {
     const piece = p && typeof p === 'object' && p.at !== undefined ? cut.get(p.entity) : null
-    if (!piece) return true
-    return p.at === 'center' ? !piece.line : (p.at === 'a' || p.at === 'b') && !piece.gone.has(p.at)
+    if (piece?.at) {
+      out[k] = piece.at.get(p.at)
+      if (!out[k]) return null
+    } else if (piece && !(p.at === 'center' ? !piece.line : (p.at === 'a' || p.at === 'b') && !piece.gone.has(p.at))) return null
+  }
+  return Number.isInteger(c.on?.curve) && cut.get(c.on.curve)?.curve ? null : out
+}
+
+/**
+ * The relations as they hold on the half. A spline is held tangent to a piece where an end of it meets that piece's: so
+ * is each part of a cut one, where that end was kept.
+ */
+function relationsOnHalf(constraints, { cut, dropped }) {
+  const held = constraints.flatMap((c) => onHalf(c, { cut, dropped }) ?? [])
+  const isCurve = (id) => Boolean(cut.get(id)?.curve)
+  return held.flatMap((c) => {
+    if (c.kind !== 'tangent' || !(isCurve(c.a) || isCurve(c.b))) return [c]
+    // Which piece of each stands at the joint: read off the joints still held between the two.
+    const parts = (id) => (cut.get(id)?.at ? [...new Set([...cut.get(id).at.values()].map((p) => p.entity))] : [id])
+    for (const a of parts(c.a)) for (const b of parts(c.b)) if (held.some((j) => j.kind === 'coincident' && ((j.p.entity === a && j.q.entity === b) || (j.p.entity === b && j.q.entity === a)))) return [{ ...c, a, b }]
+    return []
   })
 }
 
@@ -287,8 +310,8 @@ const TAU = 2 * Math.PI
 
 /**
  * The part of a circle or an arc { c, r[, start, sweep] } (radians, counter-clockwise) on the kept side, side(p) ≥ 0:
- * 'all', 'none', { start, sweep } where one arc of it is kept, or null where two pieces of an arc are (it crosses the
- * line twice, its middle past it).
+ * 'all', 'none', or the arcs of it kept, in order: [{ start, sweep }] — two where an arc crosses the line twice with its
+ * middle past it.
  */
 function keptArc(e, side) {
   // side() is affine: its value at the centre and its gradient give where the circle meets the line.
@@ -303,7 +326,7 @@ function keptArc(e, side) {
   if (cosHalf >= 1 - ON_LINE / e.r) return 'none'
   const mid = Math.atan2(g[1], g[0])
   const half = Math.acos(cosHalf)
-  if (e.kind === 'circle') return { start: mid - half, sweep: 2 * half }
+  if (e.kind === 'circle') return [{ start: mid - half, sweep: 2 * half }]
   // The kept span's start brought within one turn after the arc's, and the arc's span met with it and the turn before.
   const k0 = whole.start + ((((mid - half - whole.start) % TAU) + TAU) % TAU)
   const end = whole.start + whole.sweep
@@ -311,10 +334,8 @@ function keptArc(e, side) {
     .map((k) => [Math.max(k, whole.start), Math.min(k + 2 * half, end)])
     .filter(([a, b]) => b - a > ON_LINE / e.r)
   if (!pieces.length) return 'none'
-  if (pieces.length > 1) return null
-  const [a, b] = pieces[0]
-  if (a - whole.start <= ON_LINE / e.r && end - b <= ON_LINE / e.r) return 'all'
-  return { start: a, sweep: b - a }
+  if (pieces[0][0] - whole.start <= ON_LINE / e.r && end - pieces[0][1] <= ON_LINE / e.r) return 'all'
+  return pieces.map(([a, b]) => ({ start: a, sweep: b - a }))
 }
 
 /** The pieces a sketch's relations hold on one centre with piece id, itself among them. */
@@ -333,18 +354,21 @@ function roundCentre(constraints, id) {
 /**
  * A sketch (its entities and constraints) cut to one side of a line in its plane: side(p) = (n·p − c)·keep ≥ 0 is
  * kept. A line across it is cut where it crosses, one wholly past it dropped, a circle or an arc wholly past it
- * dropped, a circle across it the arc of it on the kept side, an arc across it cut so; the open ends left on the line
- * closed in pairs along it. The relations that still hold are kept (holdsOnHalf). The closing lines are joined to the
+ * dropped, a circle across it the arc of it on the kept side, an arc across it cut so — into two of one centre and one
+ * radius where its middle lies past it — and a spline too (splinecut.js); the open ends left on the line
+ * closed in pairs along it. The relations that still hold are kept (relationsOnHalf). The closing lines are joined to the
  * ends they close and held along a fixed centreline on the mirror line, a round piece cut through its middle with its
  * centre on it: a size changed then moves the half's far side, never its middle off the mirror plane, where the half and
- * its mirror would come apart. Returns { sketch, cut, dropped, closed } — or null where a curve crosses it, an arc crosses
- * it twice with its middle past it, or nothing changes.
+ * its mirror would come apart. Returns { sketch, cut, dropped, closed } — or null where a piece of a kind not
+ * known crosses it, or nothing changes.
  */
 export function halveSketch(sketch, { n, c, keep }) {
   const side = (p) => (dot2(n, p) - c) * keep
   const ents = []
   const cut = new Map()
   const dropped = new Set()
+  let next = Math.max(sketch.nextId ?? 0, ...[...(sketch.entities ?? []), ...(sketch.constraints ?? [])].map((x) => (x.id ?? 0) + 1))
+  const same = []
   for (const e of sketch.entities ?? []) {
     if (e.construction) {
       ents.push(e)
@@ -367,12 +391,40 @@ export function halveSketch(sketch, { n, c, keep }) {
       const k = keptArc(e, side)
       if (k === 'all') ents.push(e)
       else if (k === 'none') dropped.add(e.id)
+      else {
+        const [first, second] = k
+        const last = second ?? first
+        ents.push({ ...e, kind: 'arc', ...first })
+        const eps = ON_LINE / e.r
+        const gone = e.kind === 'circle' ? ['a', 'b'] : [...(first.start - e.start > eps ? ['a'] : []), ...(e.start + e.sweep - last.start - last.sweep > eps ? ['b'] : [])]
+        cut.set(e.id, { line: false, gone: new Set(gone) })
+        if (second) {
+          const id = next++
+          ents.push({ ...e, id, kind: 'arc', ...second })
+          const at = [['center', { entity: e.id, at: 'center' }], ['a', { entity: e.id, at: 'a' }], ['b', { entity: id, at: 'b' }]]
+          Object.assign(cut.get(e.id), { at: new Map(at.filter(([end]) => !gone.includes(end))) })
+          cut.set(id, { line: false, gone: new Set(['a', ...(gone.includes('b') ? ['b'] : [])]) })
+          same.push({ kind: 'concentric', a: e.id, b: id }, { kind: 'equal', a: e.id, b: id })
+        }
+      }
+      continue
+    }
+    if (e.kind === 'spline' && Array.isArray(e.pts)) {
+      const k = cutSpline(e, side, ON_LINE)
+      if (k === 'all') ents.push(e)
+      else if (k === 'none') dropped.add(e.id)
       else if (!k) return null
       else {
-        ents.push({ ...e, kind: 'arc', start: k.start, sweep: k.sweep })
-        const eps = ON_LINE / e.r
-        const gone = e.kind === 'circle' ? ['a', 'b'] : [...(k.start - e.start > eps ? ['a'] : []), ...(e.start + e.sweep - k.start - k.sweep > eps ? ['b'] : [])]
-        cut.set(e.id, { line: false, gone: new Set(gone) })
+        const { closed: _closed, startDir: _start, endDir: _end, points, ...rest } = e
+        const last = e.pts.length - 1
+        const at = new Map()
+        k.forEach(({ of, ...piece }, i) => {
+          const id = i ? next++ : e.id
+          // The scan's points it settles on: its own side's.
+          ents.push({ ...rest, id, ...piece, ...(points ? { points: points.filter((p) => side(p) >= 0) } : {}) })
+          for (const [was, now] of of) at.set(e.closed || (was > 0 && was < last) ? `p${was}` : was ? 'b' : 'a', { entity: id, at: now === 0 ? 'a' : now === piece.pts.length - 1 ? 'b' : `p${now}` })
+        })
+        cut.set(e.id, { line: false, curve: true, gone: new Set(), at })
       }
       continue
     }
@@ -385,7 +437,7 @@ export function halveSketch(sketch, { n, c, keep }) {
   }
   if (!cut.size && !dropped.size) return null
   // The ends left open on the line: a kept piece's end there that meets no other kept piece's.
-  const endsOf = (e) => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' && Array.isArray(e.c) ? arcPoints(e, 1) : [])
+  const endsOf = (e) => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' && Array.isArray(e.c) ? arcPoints(e, 1) : e.kind === 'spline' && !e.closed && Array.isArray(e.pts) ? [e.pts[0], e.pts.at(-1)] : [])
   const all = ents.filter((e) => !e.construction).flatMap((e) => endsOf(e).map((p, i) => ({ p, id: e.id, at: 'ab'[i] })))
   const ends = []
   for (const { p, id, at } of all) {
@@ -396,7 +448,6 @@ export function halveSketch(sketch, { n, c, keep }) {
   if (ends.length % 2) return null
   const along = [-n[1], n[0]]
   ends.sort((p, q) => dot2(p.p, along) - dot2(q.p, along))
-  let next = Math.max(sketch.nextId ?? 0, ...[...(sketch.entities ?? []), ...(sketch.constraints ?? [])].map((x) => (x.id ?? 0) + 1))
   const closing = []
   const joins = []
   for (let i = 0; i < ends.length; i += 2) {
@@ -406,7 +457,8 @@ export function halveSketch(sketch, { n, c, keep }) {
     closing.push({ id, kind: 'line', a: p.p, b: q.p })
     joins.push([p, { entity: id, at: 'a' }], [q, { entity: id, at: 'b' }])
   }
-  const constraints = (sketch.constraints ?? []).filter((x) => holdsOnHalf(x, { cut, dropped }))
+  const constraints = relationsOnHalf(sketch.constraints ?? [], { cut, dropped })
+  for (const c of same) constraints.push({ id: next++, ...c })
   const guide = []
   if (closing.length) {
     const past = (p, by) => [p[0] + by * along[0], p[1] + by * along[1]]
@@ -417,12 +469,12 @@ export function halveSketch(sketch, { n, c, keep }) {
     // One of the pieces round one centre is enough: a second held there too would say it twice.
     const held = new Set()
     for (const e of ents) {
-      if (cut.get(e.id)?.line !== false || Math.abs(side(e.c)) > CENTRED || held.has(e.id)) continue
+      if (cut.get(e.id)?.line !== false || cut.get(e.id).curve || Math.abs(side(e.c)) > CENTRED || held.has(e.id)) continue
       constraints.push({ id: next++, kind: 'pointOn', p: { entity: e.id, at: 'center' }, on: { line } })
       for (const id of roundCentre(constraints, e.id)) held.add(id)
     }
   }
-  return { sketch: { ...sketch, entities: [...ents, ...closing, ...guide], constraints, nextId: next }, cut: cut.size, dropped: dropped.size, closed: closing.length }
+  return { sketch: { ...sketch, entities: [...ents, ...closing, ...guide], constraints, nextId: next }, cut: (sketch.entities ?? []).filter((e) => cut.has(e.id)).length, dropped: dropped.size, closed: closing.length }
 }
 
 /** A region's point on the kept side: mirrored across the line if past it, then at least INTO_HALF in from it. */

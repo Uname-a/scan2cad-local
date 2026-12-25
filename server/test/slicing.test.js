@@ -93,7 +93,7 @@ test('a preset whole: all it inherits, its own last, nothing that reaches a prin
 
 const GCODE = '; HEADER\n; model printing time: 34m 22s; total estimated time: 1h 9m 30s\n; total layer number: 38\n; total filament weight [g] : 12.80,1.20\n; max_z_height: 6.12\nG1 X1\n'
 /** A pretend OrcaSlicer: keeps its arguments and the presets it was given, and makes a job. */
-function pretendOrca({ code = 0, result = { return_code: 0, error_string: 'Success.', sliced_plates: [{ warning_message: 'a floating region' }] }, text = '', plates = 1 } = {}) {
+function pretendOrca({ id = 'orca', name = 'OrcaSlicer', code = 0, result = { return_code: 0, error_string: 'Success.', sliced_plates: [{ warning_message: 'a floating region' }] }, text = '', plates = 1 } = {}) {
   const seen = []
   const runner = async (exe, args) => {
     const at = (k) => args[args.indexOf(k) + 1]
@@ -104,7 +104,7 @@ function pretendOrca({ code = 0, result = { return_code: 0, error_string: 'Succe
     if (result) fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result))
     return { code, text }
   }
-  return { seen, slicing: new Slicing({ slicers: [{ id: 'orca', name: 'OrcaSlicer', exe: 'orca.exe' }, { id: 'cura', name: 'Cura', exe: 'cura.exe' }], folderOf: () => ORCA, runner }) }
+  return { seen, slicing: new Slicing({ slicers: [{ id, name, exe: `${id}.exe` }, { id: 'cura', name: 'Cura', exe: 'cura.exe' }], folderOf: () => ORCA, runner }) }
 }
 const PART = path.join(tmp, 'part.3mf')
 fs.writeFileSync(PART, 'THE PART')
@@ -124,6 +124,15 @@ test('a part sliced: with the presets asked for, in a folder of its own, and wha
   const data = s.args[s.args.indexOf('--datadir') + 1]
   assert.notEqual(data, ORCA)
   assert.ok(!fs.existsSync(data))
+})
+
+test('QIDI Studio is run as they are, without the folder for its data, which its command line does not take', async () => {
+  fs.copyFileSync(path.join(ORCA, 'OrcaSlicer.conf'), path.join(ORCA, 'QIDIStudio.conf'))
+  const { seen, slicing } = pretendOrca({ id: 'qidi', name: 'QIDI Studio' })
+  const r = await slicing.slice({ ...what, slicer: 'qidi', dir: path.join(tmp, 'qidi') })
+  assert.equal(r.minutes, 69.5)
+  assert.equal(seen[0].args[0], '--debug')
+  assert.ok(!seen[0].args.includes('--datadir'))
 })
 
 test('a slice is of the slicer’s own printers, processes and filaments alone', async () => {

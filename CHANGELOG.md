@@ -7,6 +7,21 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Leaning walls on stepped parts, and round corners inside a cover.** A cast
+  part built in several levels now has its walls leaned as the scan shows them,
+  level by level. A hollow cover gets the rounds its inside has, also where its
+  outside is sharp.
+- **Gears in the CAD scripts.** The FreeCAD macro draws a gear's teeth now,
+  helical ones too. The Fusion script and add-in and the SOLIDWORKS macro draw a
+  spur gear; a helical one is still named there, to be made by hand.
+- **Threaded and hollow parts are done sooner.** Saying where each face comes
+  from took most of a threaded part's run and is done in seconds now, and
+  a part with many sketches is rebuilt once for its dimensions instead of once a
+  sketch. A bench bolt takes 4 minutes instead of 10, a hollow housing just over
+  3 instead of 5.
+- **Parts with free curves are drawn as half too.** A sketch whose curve runs
+  over the part's mirror plane, or whose arc crosses it twice, is cut there and
+  mirrored like the others, so its sizes are one side's.
 - **Modelled against a CAD part.** Studio's *On a CAD part or scan*, under
   *Scan*, takes a STEP file, or another scan, as a reference that is no part of
   what you build, and lays your scan on it: by best fit, by three or more pairs
@@ -104,6 +119,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   takes how many you want, and other parts of the same group, on one plate.
   Once sliced, the job is shown as it will be printed, supports in orange,
   before you send it.
+- **Printing with QIDI Studio.** The Print window slices with it too, with the
+  printers, processes and filaments you have set up in it (Windows).
+- **Scans in feet and metres.** Both are in the list of the file's units now, a
+  file that says it is in feet is read so, and a length can be typed as `5 ft` or
+  `0.2 m`.
 - **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
   shape or a key's socket, are listed under *Scan faces* as one hexagon with
   its size across flats, to make with a click.

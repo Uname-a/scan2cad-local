@@ -39,7 +39,7 @@ test('inches have four places where mm has two or three, and no fewer than two f
 
 test('a number typed is taken in the unit shown, or in the one written behind it', () => {
   for (const [typed, want] of [['0.25', 6.35], ['0,25', 6.35], ['1/4', 6.35], ['1/4"', 6.35], ['1 1/4', 31.75], ['1-1/4 in', 31.75], ['6.35 mm', 6.35], ['-0.1', -2.54], ['.5', 12.7], ['2 inches', 50.8]]) assert.equal(inch.read(typed), want, typed)
-  for (const [typed, want] of [['6.35', 6.35], ['0.25 in', 6.35], ['1/4"', 6.35], ['1 cm', 10]]) assert.equal(mm.read(typed), want, typed)
+  for (const [typed, want] of [['6.35', 6.35], ['0.25 in', 6.35], ['1/4"', 6.35], ['1 cm', 10], ['5 ft', 1524], ['0.5 feet', 152.4], ['0.02 m', 20]]) assert.equal(mm.read(typed), want, typed)
   for (const typed of ['', 'width / 2', '2 * 3', '5 px', '1/0', null]) assert.equal(inch.read(typed), null, String(typed))
 })
 

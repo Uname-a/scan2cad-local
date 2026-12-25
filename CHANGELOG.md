@@ -13,6 +13,44 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   is part of it. Before, a wall seen for a millimetre could be carried on for 25.
   The log says how much of the surface was made up.
 
+- **Aligned again, the part goes along.** Once something is modelled in Studio,
+  *Align the scan* and the other ways to align turn the part with the scan: it
+  fits as before, and one undo takes all of it back. Until now the scan moved and
+  the part stayed where it was. *By symmetry* no longer leaves the scan drawn in
+  black over the part. A reference the scan was laid on goes along too; one that
+  was not stays, and the box says which.
+
+- **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
+  of axes, at a hole or square to a face, and moves nothing. It stands under
+  Reference and in the view, goes along when the part is aligned again, and a
+  sketch can stand on it. *Write a STEP* and *Another STEP* write the part in it,
+  or in the scanner's own coordinates. The file is read back and held to where the
+  part should lie before you get it, and the CAD scripts say so where the STEP
+  beside them lies in the scanner's coordinates and not in the part's.
+
+- **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
+  a flat roof the dome fitted to the scan there, in one step that holds when
+  the walls below it change. *Split a face* parts a face along a sketch, a surface
+  or a plane, so that one half can be moved or leaned alone. Both stand beside a
+  face picked in the view too.
+
+- **A pattern of features is one step.** What Studio's *Pattern of features* makes
+  stands in the History as one feature now, not seven, and is made at once.
+  Double-click it to have its copies on the part again: click one to leave it out
+  or bring it back, change how many. The view shows the pattern as soon as it is
+  made, which it did not. In the CAD scripts it comes into FreeCAD and Fusion as
+  its body, copies left out of a pattern are no longer drawn, and a step made on a
+  body that is not in the script is named instead of written.
+
+- **The pieces of a cut shown before one is kept.** *Cut and sew* and *Cut, keep a
+  side* draw every piece the cut makes, those that stay in colour, and you click
+  any of them to keep it or drop it, several if you like. Surfaces are sewn over
+  gaps up to a length you type, and it says how many were joined, the widest gap
+  and what is still open. *Fill an opening* can draw its patch from the edges
+  alone where the scan shows nothing, and takes any number of edges then.
+  *Offset the body* takes a surface too. Cancel and Stop are heard in the middle of
+  the work, and take back what was made so far.
+
 - **A large mesh turns on a slow card.** On the cleanup page, where the graphics
   card cannot keep up, a mesh of millions of triangles is drawn coarser while
   you turn it, and whole as soon as you stop. Drawn by software alone, 4.4
@@ -470,8 +508,11 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
-- **The engine is Banana Scan `365280f`.** The above is in it, with slots and
-  the virtual caliper; its wall thickness and deviation share one search tree,
+- **The engine is Banana Scan `a37e1fa`.** The above is in it, with slots and
+  the virtual caliper, since `7d8cde7` curves, ribs, walls of a thickness each, a
+  reference beside the part, a STEP body moved onto its scan and shorter waits on
+  scans of millions of triangles, and since `365280f` what a surface, a face, a pattern and an
+  alignment can do by themselves; its wall thickness and deviation share one search tree,
   with the same readings. What a flatness, a profile and the deviation's fit
   read is now the very points the surface was fitted on, so these can shift a
   little.

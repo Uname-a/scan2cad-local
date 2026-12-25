@@ -2007,6 +2007,10 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   const pc = result.broken?.piece ? result.broken : null
   const show = async (body, visible) => pc && tryCall('reverse_body_set', { body, visible }, { quiet: true })
   await followRealignment({ dir, result, tryCall, log })
+  // The coordinate systems named beside the part's own: what its STEP can be written in (steproutes.js).
+  const { systems } = (await tryCall('session_state', {}, { quiet: true }))?.json?.scan ?? {}
+  if (systems?.length) result.systems = systems
+  else delete result.systems
   // ---- review
   stage('review', 88)
   const review = await tryCall('reverse_body_review', { tolerance: T, picture: true, inline: true, places: 8, ...(pc ? { bodies: [pc.whole] } : {}) })
@@ -2094,7 +2098,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
       const tree = await bringBodies({ tree: await readTree(call), call, dir, log, stopped: isGone })
       // Kept with the job: the scripts can be written again from it.
       writeFileAtomic(path.join(dir, 'cad-tree.json'), JSON.stringify(tree))
-      const s = cadScripts(cad, tree)
+      const s = cadScripts(cad, tree, { asScanned: result.exportFrame === 'scan' })
       if (s.steps) {
         fs.writeFileSync(path.join(outDir, `${cad}_freecad.FCMacro`), s.freecad)
         fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)

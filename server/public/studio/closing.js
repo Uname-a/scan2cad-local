@@ -1,32 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Surfaces cut by each other and sewn into a solid, step by step (PARITY.md
 // X24): each carried on past its edges until they cross, each cut by all the
-// others with the piece that was asked for kept, the pieces sewn, and where no
-// edge stays open a solid made of them. Every step is a feature of the engine's
-// own, to be changed later. What could not be done is told and the rest gone on
-// with: a surface that is not cut stays whole. No page needed: node tests it.
-//
-// The engine keeps a piece by a rule (on the scan, the largest, the smallest)
-// and not by a place. A piece clicked is found by trying the rules and asking
-// whether the place clicked still lies on what is left.
+// others with the pieces that were asked for kept, and the pieces sewn, a solid
+// where no edge stays open. Every step is a feature of the engine's own, to be
+// changed later. What could not be done is told and the rest gone on with: a
+// surface that is not cut stays whole. And an opening filled, with a patch laid
+// on the scan or from the edges round it alone. No page needed: node tests it.
 
 import { t, tn } from '../i18n.js'
 import { len, lenText, tu, unitWord, volumeNum } from '../lengths.js'
 import { plainly } from './plaintext.js'
 
-/** Which piece of a surface stays, as the engine names them; 'whole': it is not cut. */
+/** Which piece of a surface stays, as the engine names them. */
 export const KEEPS = ['scan', 'largest', 'smallest']
-/** The pieces of a cut are tried in this order for the place clicked: on the scan is what was there before, most often. */
-const TRIED = ['largest', 'smallest', 'scan']
-/** How much further than before the place clicked may lie off the piece kept, mm. */
-const STILL = 0.02
+/** And those that are not cut: 'whole' is sewn as it is, 'knife' cuts the others and is left where it stands. */
+const UNCUT = ['whole', 'knife']
+/** Whether a surface is one to cut. */
+export const isCut = ({ keep, pieces }) => (pieces ? pieces.at.length > 0 : !UNCUT.includes(keep))
 /** A surface carried on too far folds over itself: tried again by less, so many times. */
 const LESS = 3
-/** How near the scan a sewn piece has to lie, mm at most, and how much of it, to be taken into the solid. */
-const NEAR = 0.9
-const SHARE = 0.02
-/** The edges round an opening that one patch goes over. */
+/** The edges round an opening that one patch laid on the scan goes over; from the edges alone any number does. */
 const SIDES = [3, 6]
+/** A gap under this is none, mm. */
+const NO_GAP = 5e-4
+/** A piece dropped lies on what is left of its surface, mm. */
+const ON = 1e-3
 
 const failed = (r) => (r.ok ? (r.json?.result?.status === 'failed' ? r.json.result.message : null) : r.error)
 
@@ -38,95 +36,105 @@ export function carryFor(bounds) {
 }
 
 /**
- * io: call(tool, args) → { ok, json, error }; rims(body) → its open edges (rims.js openEdges); bodies() → the state's.
- * A feature that does not build is taken back at once.
+ * Adds a feature, one that does not build taken back at once: { id, result } or { why }. io: { call(tool, args) → { ok, json,
+ * error }, rims(body) → its open edges (rims.js openEdges), bodies() → the state's }.
  */
-const steps = (io) => {
-  const add = async (feature) => {
-    const r = await io.call('reverse_feature_add', { feature })
-    const why = failed(r)
-    if (why && r.ok) await io.call('history_undo', {})
-    return why ? { why } : { id: r.json.feature?.id ?? null }
-  }
-  return {
-    add,
-    far: async (body, at) => (await io.call('reverse_body_probe', { points: [at], bodies: [body] })).json?.points?.[0]?.distance ?? null,
-  }
+async function add(feature, io) {
+  const r = await io.call('reverse_feature_add', { feature })
+  const why = failed(r)
+  if (why && r.ok) await io.call('history_undo', {})
+  return why ? { why } : { id: r.json?.feature?.id ?? null, result: r.json?.result ?? {} }
+}
+
+/** Why a cut makes no pieces: 'apart' where the others do not go across it, or the engine's words. */
+export const cutWhy = (why) => (/do not cut .* into pieces/.test(why) ? 'apart' : why)
+
+/** A body or a surface cut by others; keep: one of KEEPS, or { at: a place on each piece that stays }. { id } or { why }. */
+export async function cutKeeping({ body, tools, keep = 'scan' }, io) {
+  const r = await add({ kind: 'split', body, tools, keep }, io)
+  return r.why ? { why: cutWhy(r.why) } : r
 }
 
 /**
- * A body or a surface cut by others, the piece at a place kept (at, on it or near), or by a rule (keep).
- * Answers { keep, feature } or { why }: 'apart' where they do not cut it, 'unreachable' where no rule keeps that piece, or the engine's words.
+ * What cutting a body, or a surface, by others would make of it: { list: [{ at, size, solid, positions, indices, ends }], on: the
+ * places in it of those that stay at first }, for pieces.js to draw, or { why } (cutWhy). Nothing is added. call: io's.
  */
-export async function cutKeeping({ body, tools, keep = 'scan', at = null, name = null }, io) {
-  const { add, far } = steps(io)
-  const feature = (rule) => ({ kind: 'split', ...(name ? { name } : {}), body, tools, keep: rule })
-  const before = at && (await far(body, at))
-  let why = null
-  for (const rule of at ? TRIED : [keep]) {
-    const r = await add(feature(rule))
-    if (r.why) {
-      if (/do not cut .* into pieces/.test(r.why)) return { why: 'apart' }
-      why ??= r.why
-      continue
-    }
-    if (!at) return { keep: rule, feature: r.id }
-    const now = await far(body, at)
-    if (now !== null && Math.abs(now) <= Math.abs(before ?? 0) + STILL) return { keep: rule, feature: r.id }
-    await io.call('history_undo', {})
-    why = 'unreachable'
+export async function piecesOf({ body, tools, keep = 'scan' }, call) {
+  const r = await call('reverse_feature_add', { feature: { kind: 'split', body, tools, keep }, preview: true })
+  if (!r.ok) return { why: cutWhy(r.error) }
+  const list = r.json.pieces.map((p) => ({
+    at: p.at, size: p.volume ?? p.area, solid: p.volume !== undefined,
+    positions: Float32Array.from(p.triangles.positions), indices: Uint32Array.from(p.triangles.indices),
+    ends: Float32Array.from(p.openEdges.flatMap((e) => e.line.slice(1).flatMap((q, i) => [...e.line[i], ...q]))),
+  }))
+  if (list.length < 2) return { why: 'apart' }
+  const kept = r.json.pieces.flatMap((p, i) => (p.kept ? [i] : []))
+  // Largest first: that one, where the rule keeps none or all.
+  return { list, on: new Set(kept.length && kept.length < list.length ? kept : [0]) }
+}
+
+/** Surfaces carried on past their edges, by less where they would fold over themselves: those not carried on as asked, [{ name, by }]. */
+export async function carryOn(list, carry, io) {
+  const short = []
+  if (!(carry > 0)) return short
+  for (const x of list) {
+    const rims = await io.rims(x.id)
+    if (!rims.length) continue
+    let by = carry
+    let edges = [{ open: true }]
+    const on = () => add({ kind: 'extend', body: x.id, edges, distance: by }, io)
+    let r = await on()
+    // By that query the engine takes a tube's seam for an edge of its rim: its rims by their numbers then.
+    if (/is not open/.test(r.why)) (edges = rims.map((e) => e.edge)), (r = await on())
+    for (let i = 0; r.why && i < LESS; i++) (by /= 2), (r = await on())
+    if (r.why || by < carry) short.push({ name: x.name, by: r.why ? 0 : by })
   }
-  return { why }
+  return short
 }
 
 /**
- * list: [{ id, name, keep: one of KEEPS or 'whole', at: a place clicked on the piece to keep, or null }]; carry: mm, 0 for
- * none; sew: whether they are joined. Answers { carried: [{ name, by }] of those by less than asked, cuts: { id: the rule
- * used }, left: [{ name, why }] of those not cut, sewn: the body they are one in, or null, apart: why not, open: the edges
- * left open, [{ body, length … }], solid: { id, volume } or null, why: why no solid came of it }.
+ * list: [{ id, name, keep: one of KEEPS, 'whole' or 'knife', pieces: { at: a place on each piece that stays, none: a knife, off: on
+ * each that goes }, in keep's place, or null }]; carry: mm, 0 for none; sew: whether they are joined, over gaps of gap mm (null: the engine's own).
+ * Answers { carried: as carryOn, left: [{ name, why }] of those not cut, more: the names of those a dropped piece is still on,
+ * sewn: sewUp's, or null, apart: why they were not sewn, open: { n, length } of the edges left open, solid: { id, volume } or null }.
  */
-export async function closeUp(list, { carry = 0, sew = true, T = 0.1 }, io) {
-  const { add } = steps(io)
-  const out = { carried: [], cuts: {}, left: [], sewn: null, apart: null, open: [], solid: null, why: null }
-  const cut = list.filter((x) => x.keep !== 'whole')
-  if (carry > 0)
-    for (const x of cut) {
-      const edges = (await io.rims(x.id)).map((r) => r.edge)
-      if (!edges.length) continue
-      let by = carry
-      let r = await add({ kind: 'extend', body: x.id, edges, distance: by })
-      for (let i = 0; r.why && i < LESS; i++) r = await add({ kind: 'extend', body: x.id, edges, distance: (by /= 2) })
-      if (r.why || by < carry) out.carried.push({ name: x.name, by: r.why ? 0 : by })
-    }
+export async function closeUp(list, { carry = 0, sew = true, gap = null }, io) {
+  const cut = list.filter(isCut)
+  const stay = list.filter((x) => isCut(x) || (!x.pieces && x.keep === 'whole'))
+  const out = { carried: await carryOn(list.filter((x) => x.keep !== 'whole' || x.pieces), carry, io), left: [], more: [], sewn: null, apart: null, open: { n: 0, length: 0 }, solid: null }
   for (const x of cut) {
-    const r = await cutKeeping({ body: x.id, tools: list.filter((o) => o !== x).map((o) => o.id), keep: x.keep, at: x.at }, io)
+    const r = await cutKeeping({ body: x.id, tools: list.filter((o) => o !== x).map((o) => o.id), keep: x.pieces ? { at: x.pieces.at } : x.keep }, io)
     if (r.why) out.left.push({ name: x.name, why: r.why })
-    else out.cuts[x.id] = r.keep
+    else if (x.pieces?.off.length) {
+      // The others are cut by now: where one is gone, it no longer parts the pieces there.
+      const there = (await io.call('reverse_body_probe', { points: x.pieces.off, bodies: [x.id] })).json?.points ?? []
+      if (there.some((p) => Math.abs(p.distance ?? Infinity) < ON)) out.more.push(x.name)
+    }
   }
-  if (sew && list.length > 1) await sewUp(list.map((x) => x.id), T, out, io)
-  else for (const x of list) out.open.push(...(await io.rims(x.id)))
+  if (sew && stay.length > 1) await sewUp(stay.map((x) => x.id), gap, out, io)
+  else await openOf(stay.map((x) => x.id), out, io)
   return out
 }
 
-/** Surfaces sewn into the first, and a solid made of it where no edge stays open: what came of it into out (closeUp). */
-async function sewUp([first, ...rest], T, out, io) {
-  const { add } = steps(io)
-  const joined = await add({ kind: 'boolean', op: 'join', body: first, tool: rest })
-  if (joined.why) out.apart = joined.why
-  else out.sewn = first
-  for (const id of out.sewn === null ? [first, ...rest] : [first]) out.open.push(...(await io.rims(id)))
-  if (out.sewn === null || out.open.length) return
-  const had = new Set(io.bodies().map((b) => b.id))
-  // All of it is wanted, a piece the scan hardly shows too; the box the engine closes it in stands 1 mm off the scan at least.
-  const r = await add({ kind: 'trim', tools: [{ kind: 'body', id: out.sewn }], tolerance: Math.min(5 * T, NEAR), overlap: SHARE })
-  const made = r.why ? null : io.bodies().find((b) => !had.has(b.id))
-  if (made?.solid) {
-    // The surface it was made of is put out of sight by the service (behind.js).
-    out.solid = { id: made.id, volume: made.volume }
-  } else {
-    if (made) await io.call('history_undo', {})
-    out.why = r.why ?? 'off'
+async function openOf(ids, out, io) {
+  for (const id of ids) for (const e of await io.rims(id)) (out.open.n++, (out.open.length += e.length ?? 0))
+}
+
+/** Surfaces sewn into the first, a solid where no edge stays open: what came of it into out (closeUp). */
+async function sewUp([first, ...rest], gap, out, io) {
+  const r = await add({ kind: 'boolean', op: 'join', body: first, tool: rest, solid: true, ...(gap ? { tolerance: gap } : {}) }, io)
+  if (r.why) {
+    out.apart = r.why
+    return openOf([first, ...rest], out, io)
   }
+  sewnInto(first, r.result.sewn, out, io)
+}
+/** The engine's own account of a sewing taken in: { joined, widestGap, closed, solid, openEdges, openLength }. */
+function sewnInto(body, sewn, out, io) {
+  out.sewn = { id: body, n: sewn?.joined?.length ?? 0, gap: sewn?.widestGap ?? 0, closed: Boolean(sewn?.closed) }
+  out.open = { n: sewn?.openEdges ?? 0, length: sewn?.openLength ?? 0 }
+  const made = sewn?.solid && io.bodies().find((b) => b.id === body)
+  if (made) out.solid = { id: body, volume: made.volume }
 }
 
 const key = (p) => p.map((v) => Math.round(v * 1e3)).join(',')
@@ -148,48 +156,68 @@ export function openingAt(edges, at) {
 
 /** What an opening's patch is asked for with (reverse_network_create): a curve along each edge, touching the face there or tangent to it. */
 export const patchOver = (body, round, meets) => ({
-  // The region by a place in its midst: told by the curves alone, the engine looks for paths along the scan, which edges beside it have none of.
+  // The region by a place in its midst: this one, whatever else the curves close.
   fill: [[0, 1, 2].map((k) => round.reduce((s, e) => s + e.mid[k], 0) / round.length)],
   curves: round.map((e) => ({ points: [e.ends[0], e.mid, e.ends[1]], along: { body, edge: e.edge }, side: { body, face: e.faces[0], mode: meets } })),
 })
 
-/** An opening of a surface filled with a patch laid on the scan there, and sewn to it. Answers as closeUp does, or { refused }: why there is no patch. */
-export async function fillUp({ body, at, meets = 'contact', T = 0.1 }, io) {
-  const out = { carried: [], cuts: {}, left: [], sewn: null, apart: null, open: [], solid: null, why: null }
+/**
+ * An opening of a surface filled and sewn to it. over: 'scan', the patch laid on the scan there, or 'edges', from the edges
+ * round it alone, as it is too where the scan's cannot be laid. Answers as closeUp does, with filled: { angle: how far off
+ * tangent, degrees, or null }, and fell: why it is not on the scan; or { refused }: why there is no patch.
+ */
+export async function fillUp({ body, at, meets = 'contact', over = 'scan' }, io) {
+  const out = { carried: [], left: [], more: [], sewn: null, apart: null, open: { n: 0, length: 0 }, solid: null, filled: null, fell: null }
   const round = openingAt(await io.rims(body), at)
   if (!round) return { refused: t('The open edges there do not come round to an opening.') }
-  if (round.length < SIDES[0] || round.length > SIDES[1]) return { refused: t('An opening of {n} edges cannot be filled in one: three to six go.', { n: round.length }) }
+  if (over === 'scan') {
+    out.fell = await onTheScan({ body, round, meets }, out, io)
+    if (!out.fell) return out
+  }
+  const r = await add({ kind: 'fill', body, edges: round.map((e) => e.edge), hold: meets }, io)
+  if (r.why) return { refused: plainly(r.why) }
+  out.filled = { angle: r.result.filled?.offTangentDeg ?? null }
+  sewnInto(body, r.result.sewn, out, io)
+  return out
+}
+
+/** The patch laid on the scan over an opening and sewn: null, or why there is none. */
+async function onTheScan({ body, round, meets }, out, io) {
+  if (round.length < SIDES[0] || round.length > SIDES[1]) return t('a patch on the scan takes three to six edges, here are {n}', { n: round.length })
   const had = new Set(io.bodies().map((b) => b.id))
   const r = await io.call('reverse_network_create', patchOver(body, round, meets))
-  const why = failed(r)
-  const made = why ? null : io.bodies().find((b) => !had.has(b.id))
+  const made = failed(r) ? null : io.bodies().find((b) => !had.has(b.id))
   if (!made) {
     if (r.ok) await io.call('history_undo', {})
-    return { refused: why ? plainly(why) : t('No patch came of it: the scan has to show the surface there.') }
+    return t('the scan does not show the surface there')
   }
-  await sewUp([body, made.id], T, out, io)
-  return out
+  await sewUp([body, made.id], null, out, io)
+  return null
 }
 
 // ---- what came of it, in words
 
 const names = (list) => list.map((x) => x.name).join(', ')
 /** Why a piece was not cut. */
-export const cutSaid = (why) => (why === 'apart' ? t('It is not cut right across: carry the surfaces on further.') : why === 'unreachable' ? t('That piece cannot be kept by a click yet: the cut leaves more than the largest, the smallest and those on the scan.') : plainly(why))
+export const cutSaid = (why) => (why === 'apart' ? t('It is not cut right across: carry the surfaces on further.') : plainly(why))
 
-/** What closeUp did, a sentence each; good: whether a solid came of it. */
+/** What closeUp or fillUp did, a sentence each; good: whether a solid came of it. */
 export function closedSaid(r, sew = true) {
   const said = []
   const short = r.carried.filter((x) => x.by > 0)
+  if (r.fell) said.push(t('Filled from its edges alone: {why}.', { why: r.fell }))
+  if (r.filled?.angle != null) said.push(t('It meets the faces round it to within {deg}°.', { deg: Number(r.filled.angle.toFixed(2)) }))
   if (short.length) said.push(t('Carried on by less, or it would fold over itself: {names}.', { names: short.map((x) => `${x.name} (${lenText(x.by, 1)})`).join(', ') }))
   if (r.carried.length > short.length) said.push(t('Not carried on: {names}.', { names: names(r.carried.filter((x) => !x.by)) }))
   for (const why of new Set(r.left.map((x) => x.why))) said.push(t('Left whole: {names}. {why}', { names: names(r.left.filter((x) => x.why === why)), why: cutSaid(why) }))
+  if (r.more.length) said.push(t('More stays than was chosen of {names}: the others are cut away where they would part it.', { names: r.more.join(', ') }))
   if (r.solid) said.unshift(t('Closed: a solid of {volume}.', { volume: `${volumeNum(r.solid.volume, 0)} ${unitWord('mm³')}` }))
   else {
     if (r.apart) said.push(t('They do not all meet edge to edge, so they were not sewn.'))
-    else if (r.sewn !== null) said.push(t('Sewn into one surface.'))
-    if (r.open.length) said.push(`${tn(r.open.length, '{n} edge is still open', '{n} edges are still open')}: ${tu('{mm} mm in all, in red in the view.', { mm: len(r.open.reduce((s, e) => s + (e.length ?? 0), 0), 1) })}`)
-    else if (r.why) said.push(t('No edge is open, but no solid came of it: a part of it lies off the scan.'))
+    else if (r.sewn) said.push(r.sewn.n > 1 ? tn(r.sewn.n, '{n} surface is sewn into one.', '{n} surfaces are sewn into one.') : t('Sewn into one surface.'))
+    if (r.open.n) said.push(`${tn(r.open.n, '{n} edge is still open', '{n} edges are still open')}: ${tu('{mm} mm in all, in red in the view.', { mm: len(r.open.length, 1) })}`)
+    else if (r.sewn?.closed) said.push(t('No edge is open, but no solid came of it.'))
   }
+  if (r.sewn?.gap > NO_GAP) said.push(t('The widest gap sewn over is {gap}.', { gap: lenText(r.sewn.gap, 3) }))
   return { good: Boolean(r.solid) || (!sew && !r.left.length), text: said.join(' ') }
 }

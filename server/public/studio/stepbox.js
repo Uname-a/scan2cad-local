@@ -13,7 +13,7 @@ import { make } from './shell-ui.js'
 /** The box's form (toolbox.js OWN). */
 export function stepBox(el, host) {
   const { taken, left } = writable(session.state)
-  const form = stepForm({ bodies: taken.map((b) => ({ key: b.id, name: b.name, colour: b.color, off: b.visible === false })), changed: () => host.sync() })
+  const form = stepForm({ bodies: taken.map((b) => ({ key: b.id, name: b.name, colour: b.color, off: b.visible === false })), systems: [...session.state.systems.map((s) => s.name), ...(session.state.scan?.pose ? ['scanner'] : [])], system: host.preset?.system ?? '', changed: () => host.sync() })
   api('/api/state').then((s) => form.setSchema(s.settings?.pipeline?.stepSchema)).catch(() => {})
   if (taken.length) el.append(form.root)
   else host.say(t('There is no solid to write yet.'), { bad: true })

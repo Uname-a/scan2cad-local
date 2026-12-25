@@ -36,7 +36,7 @@ export function hintsFor(entry, t) {
 
 /** The fields the form starts from: the entry's own and those given (what is picked) over them, but for the hidden ones. */
 export function startFor(entry, given = {}) {
-  const all = { ...entry?.preset, ...given }
+  const all = { ...entry?.preset, ...entry?.now?.(), ...given }
   return Object.fromEntries(Object.entries(all).filter(([k]) => !entry?.hide?.includes(k)))
 }
 
@@ -163,7 +163,7 @@ export const nothingRead = (json, held) => (held?.within && (json?.score?.read ?
 export const titleOf = (def, name) => def?.title ?? labelOf(name)
 
 /** The tools that change the scan, which the part is measured against. */
-export const changesScan = (def) => Boolean(def?.changes) && /^(mesh_|align_|scan_)/.test(def.name)
+export const changesScan = (def) => Boolean(def?.changes) && /^(mesh_|align_(?!system_)|scan_)/.test(def.name)
 
 /** Why what was made does not build, by the engine's answer, or null. */
 export const failureOf = (json) => (json?.result?.status === 'failed' || json?.feature?.status === 'failed' ? (json.result?.message ?? json.feature?.message ?? t('The engine could not build it.')) : null)

@@ -17,6 +17,7 @@ import { len, tu } from '../lengths.js'
 import { TAKES, POINTS, WAYS, datumArgs, meetingEdge, mirrorArgs, notesOf, straightEdge, waysLeft } from './alignmaths.js'
 import { showHandle } from './handle.js'
 import { mirrors } from './mirrorplane.js'
+import { referenceNow } from './reference.js'
 import { cutOnce, mirrorOf, nameOf, now as regions, pickRegions, regionOf } from './regions.js'
 import { hasTriangles, scanNow } from './scan.js'
 import { between, placed, pointed } from './rigid.js'
@@ -79,7 +80,10 @@ export function alignForm(el, host) {
   const tries = { auto: ['align_auto', t('Quick'), t('The largest flat faces square to the axes, the part standing on its base')], symmetry: ['align_symmetry', t('By symmetry'), hasTriangles() ? t('Set on the plane the part mirrors itself about') : t('Set on the plane the part mirrors itself about: this can take over a minute')], clear: ['align_clear', t('Undo the alignment'), t('The scan as the scanner gave it')] }
   const quick = Object.entries(tries).map(([how, [tool, text, title]]) => make('button', { class: 'small', 'data-how': how, text, title, click: () => only(how, tool) }))
   const halt = make('button', { class: 'small', text: t('Stop'), hidden: true, click: () => stop() })
-  const stays = session.state?.features?.length > 0
+  // What is modelled moves with the scan, the engine's own carry: left behind, it would not fit it any more.
+  const goes = session.state?.features?.length > 0
+  const along = goes ? { carry: true } : {}
+  const reference = referenceNow()
   el.append(
     make(
       'div',
@@ -88,7 +92,8 @@ export function alignForm(el, host) {
       ...['face', 'line', 'zero'].map(rowOf),
       said,
       notes,
-      stays ? make('p', { class: 'dim small cut-said', text: t('What is modelled stays where it is: only the scan, and what was fitted to it, moves.') }) : null,
+      goes ? make('p', { class: 'dim small cut-said', text: t('What is modelled goes along: the part fits the scan as before.') }) : null,
+      reference ? make('p', { class: 'dim small cut-said', text: reference.laid ? t('The reference goes along too: the scan was laid on it.') : t('The reference stays where it is: the scan was not laid on it.') }) : null,
     ),
   )
 
@@ -108,9 +113,9 @@ export function alignForm(el, host) {
       if (!rows[which].points) (parts[which].src.value = '', parts[which].again.hidden = true)
       return show()
     }
-    // As they lay before the box turned the scan; the part stays where it is.
+    // As they lay before the box turned the scan, and the part with it.
     const home = between(session.state?.scan?.pose ?? null, now.pose)
-    rows[which].points = got.map((p) => (p.on === 'scan' ? placed(home, p.point) : p.point))
+    rows[which].points = got.map((p) => placed(home, p.point))
     lay()
   }
 
@@ -141,7 +146,7 @@ export function alignForm(el, host) {
     const ends = piecesOf(p)
     const got = ends && straightEdge(ends, way)
     if (!got) throw new Error(t('That edge is not straight: pick another.'))
-    return got
+    return got.map((x) => placed(between(session.state?.scan?.pose ?? null, now.pose), x))
   }
   function edgeOfScan(p, way) {
     const r = regionOf(p.region)
@@ -243,14 +248,20 @@ export function alignForm(el, host) {
     busy(null)
   }
   async function one(next) {
+    const had = Boolean(now.laid)
     await back()
-    if (now.gone || !next) return void show()
+    if (now.gone || !next) return void (await shown(had))
     now.mark ??= (await quietly('history_checkpoint')).json?.checkpoint ?? null
-    const r = next.how === 'symmetry' && hasTriangles() ? await bySymmetry() : await quietly(next.tool, next.args)
+    const r = next.how === 'symmetry' && hasTriangles() ? await bySymmetry() : await quietly(next.tool, { ...next.args, ...along })
     if (now.gone) return
     if (r.ok) Object.assign(now, { laid: r, how: next.how })
     else host.say(plainly(r.error), { bad: true })
-    show()
+    await shown(had || r.ok)
+  }
+  /** The part where it lies now, where it moved: it goes with the scan. */
+  async function shown(moved) {
+    if (goes && moved && !want) await host.shape()
+    if (!now.gone) show()
   }
   /** The mirror plane found in the window's worker, the scan set on it beside the axes Quick finds: one step. */
   async function bySymmetry() {
@@ -263,7 +274,7 @@ export function alignForm(el, host) {
     if (now.gone) return { ok: false }
     const home = between(scanNow().pose, now.pose)
     const { axis, args } = mirrorArgs({ normal: pointed(home, p.normal), at: placed(home, p.at) }, quick.ok ? between(now.pose, there) : null)
-    const r = await quietly('align_datum', args)
+    const r = await quietly('align_datum', { ...args, ...along })
     if (r.ok) now.mirror = { axis, rms: p.rms, share: p.share }
     return r
   }
@@ -317,7 +328,10 @@ export function alignForm(el, host) {
     async undo() {
       want = null
       await laying
-      return back()
+      const had = Boolean(now.laid)
+      await back()
+      if (goes && had) await host.shape()
+      return true
     },
     focus: () => parts.face.src.focus(),
     handle: () => showHandle(null),

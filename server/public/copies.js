@@ -14,6 +14,8 @@ export const ASK = 1500
 export const MOST = 10000
 /** Faces a body is taken to have where the part does not say. */
 export const FACES = 50
+/** And a feature that is repeated on its body: a hole has one, a pocket five, its rounds as many again. */
+export const FEATURE_FACES = 5
 
 /** To a figure easily read: 465 → 460. */
 const roundDown = (v) => {
@@ -21,9 +23,10 @@ const roundDown = (v) => {
   return Math.max(2, Math.floor(v / ten) * ten)
 }
 
-/** Why so many copies of a body with so many faces are not to be made, or null. */
-export function tooMany(copies, faces) {
+/** Why so many copies of a body with so many faces, or of features of one, are not to be made, or null. */
+export function tooMany(copies, faces, { features = false } = {}) {
   if (!(copies * faces > MOST)) return null
   const most = roundDown(MOST / faces)
+  if (features) return tn(most, 'That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of these at most.', 'That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copies of these at most.', { copies: num(copies), n: num(most) })
   return tn(most, 'That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of this body at most.', 'That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copies of this body at most.', { copies: num(copies), n: num(most) })
 }

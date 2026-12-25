@@ -48,6 +48,16 @@ test('the finished part’s STEP again, with what was chosen in it; its own file
   assert.deepEqual(stepBodies(text), [{ n: 1, name: 'Ball', colour: null, surface: true }])
   assert.match(text, /AP242/)
   assert.equal(nameOf(await post(`/api/jobs/${id}/step`)), 'Flange.step')
+  // The coordinate systems its record names, and the scanner’s.
+  assert.deepEqual([has.systems, has.scanner], [[], false])
+  fs.writeFileSync(path.join(svc.jobs.dirOf(id), 'result.json'), JSON.stringify({ exportFrame: 'run', frame: { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 7] }, systems: [{ name: 'Jig/1', origin: [5, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }] }))
+  assert.deepEqual((await (await fetch(`${base}/api/jobs/${id}/step`)).json()).systems, ['Jig/1', 'scanner'])
+  const jig = await post(`/api/jobs/${id}/step`, { bodies: [1], system: 'Jig/1' })
+  assert.equal(nameOf(jig), 'Flange_chosen_Jig-1.step')
+  const { xmin, zmin } = k.getBoundingBox(k.importStep(await jig.text()))
+  assert.ok(Math.abs(xmin + 5) < 1e-3 && Math.abs(zmin) < 1e-3, `${xmin} ${zmin}`)
+  assert.equal((await post(`/api/jobs/${id}/step`, { system: 'Other' })).status, 400)
+  fs.rmSync(path.join(svc.jobs.dirOf(id), 'result.json'))
   const no = await post(`/api/jobs/${id}/step`, { bodies: [7] })
   assert.deepEqual([no.status, (await no.json()).error], [400, 'There is no body 7 in this STEP.'])
   assert.equal((await post(`/api/jobs/${id}/step`, { units: 'ft' })).status, 400)
@@ -69,7 +79,7 @@ test('the part as it stands in Studio: the engine asked for the bodies by its nu
   const r = await post(`/api/jobs/${id}/studio/step`, { bodies: [12, 13.01], colours: false })
   assert.equal(r.status, 200)
   assert.equal(nameOf(r), 'Lid_chosen.step')
-  assert.deepEqual(asked, [[id, { bodies: [12, 13.01], what: 'solids', schema: 'AP214', names: true, colours: false, units: 'mm', title: null }]])
+  assert.deepEqual(asked, [[id, { bodies: [12, 13.01], what: 'solids', schema: 'AP214', names: true, colours: false, units: 'mm', title: null, system: null }]])
   assert.deepEqual(fs.readdirSync(svc.jobs.dirOf(id)).filter((f) => f.startsWith('.step-')), [])
 })
 
@@ -77,6 +87,7 @@ test('the form asks for the bodies ticked, and for none by number where all are'
   const rest = { what: 'solids', schema: 'AP214', units: 'mm', names: true, colours: true }
   assert.equal(choiceOf([{ key: 1, on: true }, { key: 2, on: true }], rest).bodies, null)
   assert.deepEqual(choiceOf([{ key: 1, on: false }, { key: 2, on: true }], rest), { bodies: [2], ...rest })
+  assert.equal(choiceOf([], { ...rest, system: 'Jig' }).system, 'Jig')
 })
 
 test('Studio offers the bodies a STEP can hold, and names those it cannot', () => {

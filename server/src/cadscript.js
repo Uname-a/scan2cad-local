@@ -31,12 +31,16 @@ import { angleCorner, angleEnds, sketchTies, TIE_WORDS } from './cadties.js'
 import { gearSections, gearTooth } from './gearoutline.js'
 import { wholeAnswer } from './spilled.js'
 import { heightSurface, readHeights, surfaceAt } from './heightgrid.js'
+import { back, placed, pointed, rigidOf } from '../public/studio/rigid.js'
 
 /** The Fusion add-in (ROADMAP D2), whose runner the Fusion script carries too. */
 export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations', 'fusion', 'Scan2CAD')
 
 /** The feature kinds the scripts rebuild. */
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
+
+/** A kind no script builds, in words; one not here by its own name. */
+const KIND_WORDS = { replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', fill: 'an opening filled', sheet: 'a sheet' }
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
@@ -291,9 +295,12 @@ export function planeFrame(ref, { elements = [], sections = [] } = {}) {
   }
   const off = Number.isFinite(ref.offset) ? ref.offset : 0
   const along = (fr) => (fr && off ? { ...fr, origin: add(fr.origin, mul(fr.normal, off)) } : fr)
+  // Told on the axes it was made on, which the part has been turned from since.
+  const was = rigidOf(ref.pose)
+  const turned = (fr) => (fr && was ? { origin: placed(was, fr.origin), normal: pointed(was, fr.normal), basisU: pointed(was, fr.basisU), basisV: pointed(was, fr.basisV) } : fr)
   if (ref.kind === 'world') {
     const n = WORLD[ref.axis]
-    return n ? framed(mul(n, off), n) : null
+    return n ? turned(framed(mul(n, off), n)) : null
   }
   if (ref.kind === 'plane') {
     const fit = elements.find((e) => e.id === ref.id)?.fit
@@ -307,7 +314,9 @@ export function planeFrame(ref, { elements = [], sections = [] } = {}) {
     // u out along the radius, v up the axis, turned angleDeg about it; the sheet's zero the origin's foot on the axis (the engine's radialFrame).
     const a = ref.axis
     const fit = a?.kind === 'element' ? elements.find((e) => e.id === a.id)?.fit : null
-    const line = a?.kind === 'world' ? (WORLD[a.axis] ? { at: [0, 0, 0], dir: WORLD[a.axis] } : null) : fit?.kind === 'line' ? { at: fit.center, dir: fit.dir } : fit?.kind === 'cylinder' || fit?.kind === 'cone' ? { at: fit.center, dir: fit.axis } : fit?.kind === 'circle' ? { at: fit.center, dir: fit.normal } : null
+    const on = was && back(was)
+    const there = a?.kind === 'world' ? worldAxis(a) : fit?.kind === 'line' ? { at: fit.center, dir: fit.dir } : fit?.kind === 'cylinder' || fit?.kind === 'cone' ? { at: fit.center, dir: fit.axis } : fit?.kind === 'circle' ? { at: fit.center, dir: fit.normal } : null
+    const line = there && Array.isArray(there.dir) && Array.isArray(there.at) ? { at: placed(on, there.at), dir: pointed(on, there.dir) } : null
     let up = line && Array.isArray(line.dir) ? unit3(line.dir) : null
     if (!up || !Array.isArray(line.at) || !Number.isFinite(ref.angleDeg)) return null
     const k = [0, 1, 2].reduce((best, i) => (Math.abs(up[i]) > Math.abs(up[best]) ? i : best), 0)
@@ -316,9 +325,15 @@ export function planeFrame(ref, { elements = [], sections = [] } = {}) {
     const t = (ref.angleDeg * Math.PI) / 180
     const u = unit3(add(mul(zero, Math.cos(t)), mul(cross3(up, zero), Math.sin(t))))
     const origin = sub3(line.at, mul(up, dot3(line.at, up)))
-    return along({ origin, normal: cross3(u, up), basisU: u, basisV: up })
+    return turned(along({ origin, normal: cross3(u, up), basisU: u, basisV: up }))
   }
   return null
+}
+
+/** A coordinate axis of the part, or of the axes it had when it was named: { at, dir }. */
+function worldAxis({ axis, pose }) {
+  const was = rigidOf(pose)
+  return WORLD[axis] ? { at: placed(was, [0, 0, 0]), dir: pointed(was, WORLD[axis]) } : null
 }
 
 /**
@@ -342,7 +357,7 @@ const turnAbout = (p, at, dir, t) => {
 }
 
 /**
- * A pattern's copies as moves of a point (the original left out): linear, along
+ * A pattern's copies as moves of a point (the original and those skipped left out): linear, along
  * its axis by its step and along its second by step2; circular, turned about
  * its axis — a full turn shared out among its count, an open span among one
  * fewer. axis, axis2: { at, dir }. Returns [{ move(p), turn (radians) }].
@@ -352,17 +367,19 @@ export function patternMoves(f, axis, axis2) {
   const d = unit3(axis.dir)
   if (!d) return out
   const n = Math.max(1, Math.round(f.count))
+  // Left out by number: a row's 1, 2, …, the next row's from n on.
+  const gone = new Set(f.skip ?? [])
   if (f.mode === 'circular') {
     const full = Math.abs(Math.abs(f.step) - 360) < 1e-6
     const pitch = ((f.step / (full ? n : n - 1)) * Math.PI) / 180
-    for (let k = 1; k < n; k++) out.push({ move: (p) => turnAbout(p, axis.at, d, k * pitch), turn: k * pitch, about: d })
+    for (let k = 1; k < n; k++) if (!gone.has(k)) out.push({ move: (p) => turnAbout(p, axis.at, d, k * pitch), turn: k * pitch, about: d })
     return out
   }
   const d2 = axis2 ? unit3(axis2.dir) : null
   const n2 = d2 ? Math.max(1, Math.round(f.count2 ?? 1)) : 1
   for (let j = 0; j < n2; j++) {
     for (let i = 0; i < n; i++) {
-      if (!i && !j) continue
+      if ((!i && !j) || gone.has(j * n + i)) continue
       const by = add(mul(d, i * f.step), d2 ? mul(d2, j * (f.step2 ?? 0)) : [0, 0, 0])
       out.push({ move: (p) => add(p, by), turn: 0 })
     }
@@ -376,12 +393,14 @@ export function patternMoves(f, axis, axis2) {
  * not, or null once drawn.
  */
 function patternCopies(f, { features, steps, elements }) {
+  // Of features, not of the body: what each took and put on, which no copy of a sketch is.
+  if (f.features?.length) return `of ${f.features.map((id) => features.find((x) => x.id === id || x.name === id)?.name ?? id).join(', ')}, ${f.count * (f.axis2 ? (f.count2 ?? 1) : 1) - (f.skip?.length ?? 0)} in all`
   const src = features.find((x) => x.id === f.body || x.name === f.body)
   if (src?.kind !== 'extrude') return 'its body is not extruded from a sketch'
   const sk = sketchOf(features, src.sketchId)
   const step = steps.find((s) => s.kind === 'sketch' && s.name === sk?.name)
   if (!step) return 'its sketch is not drawn'
-  const axisOf = (a) => (a?.kind === 'element' ? elementAxis(elements, a) : a?.kind === 'world' ? { at: [0, 0, 0], dir: { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[a.axis] } : null)
+  const axisOf = (a) => (a?.kind === 'element' ? elementAxis(elements, a) : a?.kind === 'world' ? worldAxis(a) : null)
   const axis = axisOf(f.axis)
   const axis2 = f.axis2 ? axisOf(f.axis2) : null
   if (!axis || (f.axis2 && !axis2)) return 'its axis is not a measured line'
@@ -532,7 +551,7 @@ function sketchStand(f, bodyKey, lost) {
   const expr = exprsOf(f).offset
   const off = Number.isFinite(p?.offset) ? p.offset : 0
   if (p?.kind === 'bodyFace' && p.body !== undefined && !lost(p.body)) return { face: bodyKey(typeof p.body === 'number' ? Math.floor(p.body) : p.body), at: add(f.frame.origin, mul(n, -off)), normal: n, offset: off, ...(expr ? { expr } : {}) }
-  return p?.kind === 'world' && expr ? { offset: off, expr } : null
+  return p?.kind === 'world' && !p.pose && expr ? { offset: off, expr } : null
 }
 
 /** The kinds left out, with how many of each: "a thread, 2 drafts". */
@@ -574,6 +593,11 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
   const one = (f) => {
     if (['extrude', 'revolve', 'gear'].includes(f.kind) && metBodies(f).length > 1) {
       missed.push(`${f.name}: made on ${metBodies(f).length} bodies at once`)
+      return
+    }
+    // Made on a body no script makes (surfaces sewn into a solid, a sheet trimmed): there is nothing to make it on.
+    if (SCRIPTED.has(f.kind) && [f.body, f.op && f.op !== 'new' ? f.target : null].some((ref) => ref != null && unmade(features, ref, made))) {
+      missed.push(`${f.name}: ${f.kind === 'boolean' && f.solid ? 'surfaces sewn into a solid' : `the body it ${f.kind === 'cutPlane' ? 'cuts' : 'is made on'} is not here`}`)
       return
     }
     if (f.kind === 'sketch') {
@@ -736,10 +760,6 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         missed.push(`${f.name}: its plane is not given`)
         return
       }
-      if (unmade(features, f.body, made)) {
-        missed.push(`${f.name}: the body it cuts is not here`)
-        return
-      }
       const R = reach()
       const c = [[-R, -R], [R, -R], [R, R], [-R, R]]
       const sketch = `${f.name} side`
@@ -758,7 +778,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       if (gear) (steps.push(gear), made.add(f.id))
       else missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
     }
-    else missed.push(`${f.name}: a ${f.kind}`)
+    else missed.push(`${f.name}: ${KIND_WORDS[f.kind] ?? `a ${f.kind}`}`)
   }
   // Of no solid by themselves: said as missing only where nothing brought in after them holds them.
   let waiting = []
@@ -997,8 +1017,10 @@ def brought(name, label, packed):
     o.Shape = solids[0] if len(solids) == 1 else Part.makeCompound(solids)
     return o`
 
+/** Said at a script's top where the part's STEP is written in the axes of the scan file (pipeline.js exportFrame) and not in the part's own. */
+const LIES = "It lies where the scan file has the part; this script makes it in the part's own axes."
 /** The FreeCAD macro: Part workbench objects, each parametric, the parameters in a spreadsheet. */
-export function freecadMacro({ name, steps, missed: all, parameters }) {
+export function freecadMacro({ name, steps, missed: all, parameters, asScanned = false }) {
   const missed = [...all, ...freecadMissed(steps)]
   const names = fcAliases(parameters)
   const L = []
@@ -1007,6 +1029,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
   L.push('# Run it (Macro > Macros... > Execute): a new document is made with the sketches, extrusions, revolves,')
   L.push('# booleans, rounds, chamfers, holes, drafts, shells and mirrors as objects you can edit, and the parameters in the')
   L.push('# "Parameters" spreadsheet. The STEP beside this file holds the part whole.')
+  if (asScanned) L.push(`# ${LIES}`)
   L.push(...broughtLines(steps))
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import FreeCAD as App')
@@ -1224,7 +1247,7 @@ export function freecadMacro({ name, steps, missed: all, parameters }) {
 }
 
 /** The Fusion script: a parametric design, lengths in mm, the parameters as user parameters. */
-export function fusionScript({ name, steps: all, missed: left, parameters }) {
+export function fusionScript({ name, steps: all, missed: left, parameters, asScanned = false }) {
   const { steps, missed: gears } = gearsAsSketches(all)
   const missed = [...left, ...gears]
   const L = []
@@ -1232,6 +1255,7 @@ export function fusionScript({ name, steps: all, missed: left, parameters }) {
   L.push('# Run it from Utilities > Add-Ins > Scripts and Add-Ins (+, then this file\'s folder): a new design is made')
   L.push('# with the sketches, extrusions, revolves, booleans, rounds, chamfers, holes, drafts, shells and mirrors in its timeline, and the')
   L.push('# parameters as user parameters. The STEP beside this file holds the part whole.')
+  if (asScanned) L.push(`# ${LIES}`)
   L.push(...broughtLines(steps))
   if (missed.length) L.push(`# Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('import json')
@@ -1313,7 +1337,7 @@ const swExpr = (e, names) => {
 }
 
 /** The SolidWorks macro: main, a Sub per step, then the runner. */
-export function solidworksMacro({ name, steps: all, missed: left, parameters }) {
+export function solidworksMacro({ name, steps: all, missed: left, parameters, asScanned = false }) {
   const { steps, missed: gears } = gearsAsSketches(all)
   const missed = [...left, ...gears]
   const names = new Set(parameters.map((p) => p.name).filter((n) => IDENT.test(n)))
@@ -1325,6 +1349,7 @@ export function solidworksMacro({ name, steps: all, missed: left, parameters }) 
   L.push("' file, and run main (F5). A new part is made with the sketches, extrusions, cuts, revolves, combines, fillets, drafts, shells")
   L.push("' and chamfers in its FeatureManager tree, and the parameters as global variables. The STEP beside this file")
   L.push("' holds the part whole. Not yet run in SOLIDWORKS by Scan2CAD Local's own checks: what it refuses is listed when it ends.")
+  if (asScanned) L.push(`' ${LIES}`)
   if (missed.length) L.push(`' Not rebuilt here (the STEP has them): ${oneLine(missed.join('; '))}.`)
   L.push('Option Explicit', ...SW_DECLS, '')
   const subs = []
@@ -2131,12 +2156,12 @@ End Sub
  * The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps, brought }.
  * brought: what FreeCAD and Fusion have as a body, said where it is one of them alone, and solidworksMissed what the SOLIDWORKS macro leaves out with it.
  */
-export function cadScripts(name, tree) {
+export function cadScripts(name, tree, { asScanned = false } = {}) {
   const plan = scriptPlan(tree)
   const fc = wholePlan(tree, 'freecad')
   const fu = wholePlan(tree, 'fusion')
   const missed = [...new Set([...fc.missed, ...freecadMissed(fc.steps), ...fu.missed])]
   const [inFc, inFu] = [broughtWords(fc.steps), broughtWords(fu.steps)]
   const brought = [...inFc.map((w) => (inFu.includes(w) ? w : `${w} (FreeCAD alone)`)), ...inFu.filter((w) => !inFc.includes(w)).map((w) => `${w} (Fusion alone)`)]
-  return { freecad: freecadMacro({ name, ...fc }), fusion: fusionScript({ name, ...fu }), solidworks: solidworksMacro({ name, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
+  return { freecad: freecadMacro({ name, asScanned, ...fc }), fusion: fusionScript({ name, asScanned, ...fu }), solidworks: solidworksMacro({ name, asScanned, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
 }

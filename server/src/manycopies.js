@@ -8,13 +8,13 @@
 // agent (model.js planEdits, studio.js call). What an AI model does in a run
 // of its own does not come through here.
 
-import { FACES, tooMany } from '../public/copies.js'
+import { FACES, FEATURE_FACES, tooMany } from '../public/copies.js'
 import { valuesOf, worksOutTo } from '../public/formula.js'
 
 /** What a pattern copies and how often, as the engine gives the feature or takes it; null for any other feature. */
 export function patternOf(f) {
   if (f?.kind !== 'pattern') return null
-  return { body: f.body, count: f.count, ...(f.mode !== 'circular' && f.axis2 ? { count2: f.count2 ?? 1 } : {}), ...(f.exprs ? { exprs: f.exprs } : {}) }
+  return { body: f.body, ...(f.features?.length ? { features: f.features.length } : {}), count: f.count, ...(f.mode !== 'circular' && f.axis2 ? { count2: f.count2 ?? 1 } : {}), ...(f.exprs ? { exprs: f.exprs } : {}) }
 }
 
 /** A number a pattern is given: by its formula, or as it stands. NaN for none. */
@@ -37,6 +37,14 @@ const builtOf = (p) => copiesOf({ ...p, exprs: null }, () => NaN)
  */
 export function copiesRefused(before, after, parameters, bodies = []) {
   const now = valuesOf(parameters)
+  // Features repeated on their body multiply no body's faces: each pattern of them is counted by itself.
+  for (const p of after.filter((x) => x.features)) {
+    const was = before.find((b) => b.id === p.id)
+    const faces = p.features * FEATURE_FACES
+    const why = was && builtOf(was) >= copiesOf(p, now) ? null : tooMany(copiesOf(p, now), faces, { features: true })
+    if (why) return p.name ? `${p.name}: ${why}` : why
+  }
+  ;[before, after] = [before, after].map((list) => list.filter((p) => !p.features))
   const old = new Map(before.map((p) => [p.id, p]))
   const bodyOf = (p) => bodies.find((b) => b.id === p.body || b.name === p.body)
   const key = (p) => bodyOf(p)?.id ?? p.body
@@ -125,6 +133,8 @@ export function toolRefused(tool, args, state) {
 function changed(p, set) {
   const out = { ...p, exprs: { ...p.exprs } }
   if (set.body !== undefined) out.body = set.body
+  if (set.features === null) delete out.features
+  else if (set.features !== undefined) out.features = set.features.length
   if (set.axis2 === null || set.mode === 'circular') delete out.count2
   else if (set.axis2 !== undefined) out.count2 ??= 1
   for (const k of ['count', 'count2']) {

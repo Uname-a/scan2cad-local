@@ -23,7 +23,7 @@ import { $, keepFor, kept, make, picture, popMenu, shapeIcon, shapeWord } from '
 import { editFeature, openCommand, openTool } from './toolbox.js'
 import { offBy } from './trustwords.js'
 import { askTrust, trustOf, trustTitle } from './trust.js'
-import { elementToo, isShown, picked, setPicked, setShown } from './view.js'
+import { elementToo, isShown, picked, setPicked, setShown, systemKey } from './view.js'
 
 const busyWhy = () => (session.busy ? t('The part is still being rebuilt: wait for it, or press Stop.') : null)
 let box = null
@@ -42,6 +42,12 @@ function elementMenu(e, at) {
     ...lookItems('element', e, at),
     { label: t('Delete'), icon: 'delete', danger: true, run: () => removeElement(e), off },
   ], { label: e.name })
+}
+function systemMenu(s, at) {
+  popMenu(at, [
+    { label: t('Write a STEP in it…'), icon: 'save', run: () => openCommand('write-step', { system: s.name }) },
+    { label: t('Delete'), icon: 'delete', danger: true, run: () => run('align_system_remove', { name: s.name }), off: busyWhy() },
+  ], { label: s.name })
 }
 function sketchMenu(f, at) {
   const off = busyWhy()
@@ -140,6 +146,11 @@ function draw() {
       tick: (yes) => setShown({ part: true, body: { [b.id]: yes } }),
     }),
   )
+  // Shown and hidden as an element is, by a name no element has.
+  const systems = (s.systems ?? []).map((x) => {
+    const key = systemKey(x.name)
+    return row({ key, name: x.name, icon: 'axes', note: t('axes'), title: t('Zero at {at}', { at: x.origin.map((v) => len(v, 2)).join(', ') }), shown: see.elements && !see.hiddenElements.has(key), menu: (at) => systemMenu(x, at), tick: (yes) => setShown({ ...(yes ? { elements: true } : {}), element: { [key]: yes } }) })
+  })
   const seen = s.elements.filter((e) => !see.hiddenElements.has(e.id)).length
   const lit = drawn.filter((f) => see.sketches.has(f.id)).length
   const there = s.bodies.filter((b) => !see.hiddenBodies.has(b.id)).length
@@ -151,7 +162,7 @@ function draw() {
     row({ key: 'scan', name: t('Scan'), icon: 'scan', shown: see.scan, tick: (yes) => setShown({ scan: yes }), note: s.scan?.triangles ? t('{n} triangles', { n: num(s.scan.triangles) }) : '', title: s.scan?.fileName ?? '', menu: scanMenu }),
     ...(reference ? [reference] : []),
     ...(s.scan?.triangles ? group({ key: 'regions', name: t('Regions'), rows: own.rows, count: own.count, shown: regions.tab || regions.ticked, tick: (yes) => setTicked(yes), none: t(REGION_HINT) }) : []),
-    ...group({ key: 'reference', name: t('Reference'), rows: elements, shown: see.elements && seen > 0, some: see.elements && seen > 0 && seen < s.elements.length, tick: (yes) => setShown({ elements: yes, element: all(s.elements, yes) }), none: t('Fit a plane or a cylinder to the scan and it stands here.') }),
+    ...group({ key: 'reference', name: t('Reference'), rows: [...elements, ...systems], shown: see.elements && (seen > 0 || (!s.elements.length && systems.length > 0)), some: see.elements && seen > 0 && seen < s.elements.length, tick: (yes) => setShown({ elements: yes, element: all(s.elements, yes) }), none: t('Fit a plane or a cylinder to the scan and it stands here.') }),
     ...group({ key: 'sketches', name: t('Sketches'), rows: sketches, shown: lit > 0, some: lit > 0 && lit < drawn.length, tick: (yes) => setShown({ sketch: all(drawn, yes) }), none: t('No sketch yet.') }),
     ...group({ key: 'bodies', name: t('Bodies'), rows: bodies, shown: see.part && there > 0, some: see.part && there > 0 && there < s.bodies.length, tick: (yes) => setShown({ part: yes, body: all(s.bodies, yes) }), none: t('No body yet.') }),
     ...(readings ? group(readings) : []),

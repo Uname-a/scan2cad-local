@@ -4,7 +4,7 @@
 // round tried at several sizes. The engine's own
 // names, numbers and marks for its parts are in the copy alone.
 
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import { num } from '../format.js'
 import { lenAsIs, lenText, saySizes, tu } from '../lengths.js'
 import { plainly } from './plaintext.js'
@@ -51,6 +51,17 @@ export function referencesSaid(json) {
   })
   return [{ head: t('The scan lies on its reference points to {rms} (RMS).', { rms: mm(json.rms) }), rest: each.join(' ') }]
 }
+
+/** A face replaced: how far the new one lies off the old, out of the body or into it, and what was healed over first. */
+export function replacedSaid(json) {
+  const r = json?.result?.replaced
+  if (!r) return ''
+  const [least, most] = r.off.map((v) => lenText(v, 2))
+  return [r.off[0] === r.off[1] ? t('The new face lies {off} off the old one.', { off: most }) : t('The new face lies {least} to {most} off the old one.', { least, most }), r.healed ? tn(r.healed, '{n} face beside it was healed over first.', '{n} faces beside it were healed over first.') : ''].filter(Boolean).join(' ')
+}
+
+/** Faces split: how many pieces there are of them now. */
+export const partedSaid = (json) => (json?.result?.parted ? tn(json.result.parted.pieces.length, 'It is one face still.', 'It is {n} faces now.') : '')
 
 /** What the engine's sentence says beyond the sizes, which are said here with their unit: earlier rounds in the way, a crash. */
 const MORE = [/\bBuilds at (?:none tried|[\d., ]+)\. ?/, /\bFails at [\d., ]+\. ?/, /\bNot tried, out of time: [\d., ]+\. ?/, /\bNothing was kept; .*$/]

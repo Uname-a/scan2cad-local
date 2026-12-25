@@ -111,6 +111,62 @@ test('regions corrected by hand: split, merged, set, kept through another cut, u
   assert.equal(w.redo(), null)
 })
 
+/** The part seen along a direction of its own, as the page gives a camera: a square of so many mm round a place. */
+function seenAlong(look, up, at, half) {
+  const unit = (v) => v.map((x) => x / Math.hypot(...v))
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const z = unit(look).map((v) => -v)
+  const x = unit(cross(up, z))
+  const y = cross(z, x)
+  const dot = (a) => a[0] * at[0] + a[1] * at[1] + a[2] * at[2]
+  return { matrix: [x[0] / half, y[0] / half, -z[0] / 500, 0, x[1] / half, y[1] / half, -z[1] / 500, 0, x[2] / half, y[2] / half, -z[2] / 500, 0, -dot(x) / half, -dot(y) / half, dot(z) / 500, 1], viewport: [800, 800] }
+}
+
+test('the engine’s numbers of what is selected: found by the places themselves, in whatever order the engine has them', () => {
+  // A sheet of 6 × 6 squares, two triangles each.
+  const at = (i, j) => [i - 3, j - 3, 0.1 * i * j]
+  const mesh = pickMesh(Float32Array.from(Array.from({ length: 36 }, (_, n) => [n % 6, Math.floor(n / 6)]).flatMap(([i, j]) => [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]).flat()))
+  const work = new RegionWork(mesh)
+  const places = [...new Map(Array.from({ length: mesh.positions.length / 3 }, (_, i) => [...mesh.positions.subarray(3 * i, 3 * i + 3)].map((v) => v + 0)).map((p) => [p.join(), p])).values()].reverse()
+  // The engine may write a zero with its sign.
+  const cloud = Float32Array.from(places.flat(), (v) => (v === 0 ? -0 : v))
+  work.mask.fill(0)
+  work.mask[3] = work.mask[8] = 1
+  const got = work.vertices(null, cloud)
+  const of = (t) => [0, 1, 2].map((k) => [...mesh.positions.subarray(9 * t + 3 * k, 9 * t + 3 * k + 3)].map((v) => v + 0).join())
+  assert.deepEqual(got.map((v) => places[v].join()), [...new Set([...of(3), ...of(8)])])
+  work.mask.fill(1)
+  assert.equal(work.vertices(null, cloud, 10).length, 10)
+  assert.equal(new Set(work.vertices(null, cloud, 1e6)).size, places.length)
+  // A place the engine does not have is left out.
+  assert.equal(work.vertices(null, cloud.subarray(0, 30), 1e6).length, 10)
+})
+
+test('a region is split along a line drawn over it, only where the line goes', () => {
+  const w = fresh('shaft')
+  const list = w.segment({ fine: 0.5, T: 0.1 })
+  const step = list.regions.filter((r) => r.kind === 'round').sort((a, b) => b.area - a.area)[0]
+  const side = [0, 1, 2].map((k) => (step.axis[(k + 1) % 3] || 0) - (step.axis[(k + 2) % 3] || 0))
+  const across = seenAlong(side, step.axis, step.seed, 60)
+  // Across the shaft: the line reads the step's height, up the axis from the seed's.
+  const cut = w.edit({ do: 'split', id: step.id, line: { points: [[-1, 0.02], [1, 0.02]], ...across } })
+  const two = [cut.id, step.id].map((id) => cut.regions.find((r) => r.id === id))
+  assert.equal(cut.regions.length, list.regions.length + 1)
+  assert.ok(two.every((r) => r.own && r.kind === 'round' && Math.abs(r.r - step.r) < 0.05), JSON.stringify(two))
+  assert.ok(Math.abs(two[0].area + two[1].area - step.area) < 1e-6 && two[0].area <= two[1].area)
+  // Each on its own side of the height drawn, 1.2 mm up the axis from the seed.
+  const up = (t) => [0, 1, 2].reduce((s, k) => s + (w.sheet.at[3 * t + k] - step.seed[k]) * step.axis[k], 0)
+  const ways = [cut.id, step.id].map((id) => new Set([...w.label.keys()].filter((t) => w.label[t] === id).map((t) => up(t) > 1.2)))
+  assert.ok(ways[0].size === 1 && ways[1].size === 1 && [...ways[0]][0] !== [...ways[1]][0])
+  w.undo()
+  // One that stops short of its edge is carried on; one beside the region parts nothing.
+  const short = w.edit({ do: 'split', id: step.id, line: { points: [[-0.05, 0.02], [0.05, 0.02]], ...across } })
+  assert.equal(short.regions.find((r) => r.id === short.id).triangles, two[0].triangles)
+  w.undo()
+  assert.equal(w.edit({ do: 'split', id: step.id, line: { points: [[-1, 0.99], [1, 0.995]], ...across } }).why, 'beside')
+  assert.equal(w.list().regions.length, list.regions.length)
+})
+
 test('regions kept beside the part: a draft until it is updated, and taken up only by the mesh they are of', async () => {
   const w = fresh('bracket')
   w.segment({ fine: 0.5, T: 0.1 })
@@ -204,4 +260,20 @@ test('the regions in a window drawn over the view: seen in it, or all of them in
   const small = sel([[u - 0.02, v - 0.02], [u + 0.02, v + 0.02]])
   assert.deepEqual(w.within(small, true), [], 'a corner of a face is not the face')
   assert.ok(w.within(small, false).includes(top.id), 'but it is touched')
+})
+
+test('a large mesh is cut roughly at first: colours alone, and a cut overtaken by the next comes to nothing', async () => {
+  const work = fresh('housing')
+  assert.ok(work.large && !fresh('plate').large)
+  const list = work.segment({ fine: 0.5, T: 0.1 })
+  const label = work.label.slice()
+  assert.ok(work.glance({ fine: 0.8, T: 0.1 }, {}))
+  assert.deepEqual(work.label, label)
+  let turns = 0
+  assert.equal(await work.segmentUnless(() => ++turns > 2, { fine: 0.8, T: 0.1 }), null)
+  assert.deepEqual(work.label, label)
+  // In slices it comes to the same as at once.
+  const again = await work.segmentUnless(() => false, { fine: 0.5, T: 0.1 })
+  assert.deepEqual(work.label, label)
+  assert.equal(again.regions.length, list.regions.length)
 })

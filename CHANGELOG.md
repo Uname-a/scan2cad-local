@@ -7,6 +7,30 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Aligning by symmetry takes seconds.** In Studio's *Align the scan*, *By
+  symmetry* now finds the plane itself on a scan with triangles: 2 s on a
+  bracket where it was still looking after two and a half minutes. It says how
+  much of the scan finds its mirror image and how far off, and draws the plane.
+  *A line* takes an edge too: a straight one of the part, or one of the scan
+  where two flat regions meet.
+- **The region slider answers at once on a large scan.** The colours a cut will
+  give, about, show in under half a second on the two scans of 400,000
+  triangles tried; the exact regions follow in 2 to 5 s, and moving the slider
+  again gives up the cut under way.
+- **A region is split along a line.** Pick a region, press *Split* with nothing
+  selected, and drag a line across it.
+- **A box from one click, and rounds with every region.** *Simple solid* takes a
+  flat face: the box it belongs to, or, from a pocket's floor, the pocket.
+  *Every region* now ends with the rounds and chamfers along the part's edges,
+  one size a feature, and weighs a plain box with them as its first shape.
+- **A click on the scan takes its region again.** In Studio it stopped doing so
+  0.7 s after the regions had changed.
+- **Studio is quicker on a scan of millions of triangles.** On one of 4.36
+  million a feature is built and measured in 1 to 2 s, where it took 15 to 18,
+  and undone as fast. The first one after opening can still take 10 s. A scan
+  that takes long to save is saved in a pause, or after two minutes of changes.
+  The share of the scan within the tolerance is now read at the part's own
+  tolerance where that is not 0.1 mm.
 - **A copy to send.** *More files* has a line for one file with the part in 3D,
   its deviation colours, the verdict and its numbers. Whoever gets it opens it
   in a browser: no app and no internet needed. Nothing is uploaded; you send

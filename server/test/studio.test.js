@@ -340,6 +340,45 @@ test('the part’s shape: its files, faces, colours and fit; the latest two kept
   assert.deepEqual([fs.existsSync(path.join(dir, 'studio')), fs.existsSync(path.join(dir, AUTOSAVE_FILE))], [false, false])
 })
 
+test('a session slow to save is saved at a pause, not between one change and the next, and after two minutes all the same (PARITY.md X1)', async () => {
+  const put = []
+  const slow = 8000
+  const r = rig({ limits: { later: (fn, ms) => void put.push([fn, ms]) }, answer: (name) => void (name === 'project_save' && (r.clock.t += slow)) })
+  const { studio, saves, clock } = r
+  const change = async (name) => {
+    await studio.call('j1', 'reverse_feature_add', add(name))
+    await studio.shape('j1')
+    await studio.work
+  }
+  await studio.open('j1')
+  await change('A')
+  assert.deepEqual([saves.length, put.length], [1, 0], 'the first: it is not known yet to be slow')
+  await change('B')
+  await change('C')
+  assert.deepEqual([saves.length, put.map((p) => p[1])], [1, [2 * slow, 2 * slow]])
+  // The pause has come, but a step is under way: later again. Then nothing is.
+  const step = studio.call('j1', 'reverse_feature_list')
+  put.at(-1)[0]()
+  await step
+  assert.deepEqual([saves.length, put.length], [1, 3])
+  put.at(-1)[0]()
+  await studio.work
+  assert.equal(saves.length, 2)
+  // Saved as it stands: a late call saves nothing more.
+  put[0][0]()
+  await studio.work
+  assert.equal(saves.length, 2)
+  await change('D')
+  clock.t += 2 * 60 * 1000 + 1
+  await change('E')
+  assert.equal(saves.length, 3)
+  // Left with a change not saved yet: saved as it is left.
+  await change('F')
+  await studio.leave()
+  assert.equal(saves.length, 4)
+  assert.equal(studio.view('j1').autosave, true)
+})
+
 test('update the part: saved where a change by hand is taken from, queued as one, and the session over', async () => {
   const { studio, dir, edits, freed, told } = rig()
   await studio.open('j1')

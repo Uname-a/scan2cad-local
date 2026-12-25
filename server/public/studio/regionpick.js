@@ -124,6 +124,7 @@ function offers(open) {
       { label: t('Sketch on it'), icon: 'sketchNew', run: on((r) => open('sketch-from-cut', { region: r.id })) },
       { label: t('Extrude up to it'), icon: 'extrude', run: on(async (r) => open('extrude', { ...(lastSketch() === undefined ? {} : { sketchId: lastSketch() }), extent: { kind: 'toPlane', plane: { kind: 'plane', id: (await elementOf(r)).id } } })) },
       wizard('wizard-extrude', t('Extrude it'), 'wizardExtrude'),
+      wizard('wizard-primitive', t('Box'), 'wizardPrimitive'),
       { label: t('Stand the part on it'), icon: 'axes', run: on((r) => open('align', { region: r.id })) },
     ],
     round: [

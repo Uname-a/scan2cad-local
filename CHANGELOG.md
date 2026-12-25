@@ -7,6 +7,15 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A sketch shows what holds it, and is sized in one go.** In the sketch editor,
+  the main window's and Studio's, pieces that can still move, pieces only the
+  scan holds, pieces fully held and pieces held too much each have their own
+  colour, with the count in the bar. The relations they nearly have stand as
+  faint marks on the sheet to click. *Size it all* puts on every size that is
+  missing, round where the scan cannot tell it from that: those are marked ≈ and
+  listed in the report. Beside a dimension stand its measured, round and
+  standard numbers; Tab steps through them.
+
 - **Surfaces closed into a solid by hand.** Studio's *Surface* tab has *Cut and
   sew*: surfaces fitted to the scan are carried on until they cross, each cut by
   the others with the piece you choose kept, then sewn, a solid where no edge

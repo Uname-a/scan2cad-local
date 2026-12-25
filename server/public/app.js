@@ -96,6 +96,7 @@ initSketcher({
     else sketchEdits.delete(sketch)
   },
   stepped: keepEdits,
+  chosen: (sketch, chosen) => chosen.length && detail && api(`/api/jobs/${detail.job.id}/chosen`, { method: 'POST', body: JSON.stringify({ sketch, chosen }) }).catch(() => {}),
   closed: () => {
     noteEdits()
     trackChanges()

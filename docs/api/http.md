@@ -1403,6 +1403,15 @@ Its triangles as a binary STL; and its vertices as the engine numbers them
 (`{ vertex }` in its tools), float32 x, y, z. Only the last `n`, while the part
 is open; else `404`.
 
+#### `POST /api/jobs/{id}/chosen`
+
+`{ sketch, chosen: { id, kind, how, was, v?, label? }[] }`: the sizes a sketch was
+given that no scan said, from "Size it all" or the numbers beside a dimension
+(`chosen.js`). `sketch` is its id or name, `id` a relation's or dimension's;
+`how` is `round`, `standard`, `relation` (held level or square) or `zero` (on a
+plane of the part); `was` what the scan reads. The report and the result's
+`chosen` list those the part still has as they were given.
+
 #### `GET /api/jobs/{id}/studio/regions`
 
 The regions the scan was cut into (`studioregions.js`), as last changed:

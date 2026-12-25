@@ -43,6 +43,7 @@ import { checkRoom } from './disk.js'
 import { LiveTry } from './live.js'
 import { Studio, STUDIO_CONFLICTS, STUDIO_INPUT } from './studio.js'
 import { settledIn } from './steplimit.js'
+import { noteChosen } from './chosen.js'
 import { refusalsCsv, refusalsReport } from './studiorefusals.js'
 import { MOST_BYTES as MOST_REGION_BYTES } from './studioregions.js'
 import { StudioAsk } from './studioask.js'
@@ -2415,6 +2416,17 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       const size = await receiveUpload(req, res, target, path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`), maxUpload)
       if (size === null) return
       return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
+    }
+    // The sizes a sketch was given that no scan said, from either window's editor (chosen.js): { sketch, chosen }.
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/chosen$/)
+    if (mm && m === 'POST') {
+      if (!jobs.get(mm[1])) return send(res, 404, { error: 'No such job' })
+      try {
+        noteChosen(jobs.dirOf(mm[1]), await readJson(req))
+        return send(res, 200, { ok: true })
+      } catch (err) {
+        return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
+      }
     }
     // A change asked for in words there, and how it goes (studioask.js).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/ask$/)

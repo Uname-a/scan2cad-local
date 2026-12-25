@@ -43,13 +43,19 @@ const photoOf = (job, n) => {
   return p ? `/api/jobs/${job.id}/photos/${p.id}` : '#'
 }
 
+/** A size a sketch was given by hand that the scan did not say (server chosen.js), on one line. */
+const chosenSaid = (c) => {
+  const n = (v) => `${Math.round(v * 1000) / 1000}${c.kind === 'angle' ? '°' : ' mm'}`
+  return c.v === undefined ? t('{sketch}: held so where the scan cannot tell it from that ({kind}).', { sketch: c.sketch, kind: c.kind }) : t('{sketch}: {size} taken where the scan reads {was}{label}.', { sketch: c.sketch, size: n(c.v), was: n(c.was ?? c.v), label: c.label ? ` (${c.label})` : '' })
+}
+
 export function showAssumptions(job, result) {
   const f = result?.agent?.finish
   const inferred = f?.inferred ?? []
   const choices = f?.choices ?? []
-  const other = f?.assumptions ?? []
+  const other = [...(f?.assumptions ?? []), ...(result?.chosen ?? []).map(chosenSaid)]
   const box = $('#d-assume')
-  box.hidden = !f || (!inferred.length && !choices.length && !other.length)
+  box.hidden = (!inferred.length && !choices.length && !other.length)
   // Simple: said on one line under the request, the list itself a click below.
   const n = inferred.length + choices.length
   $('#d-assumed').hidden = !n

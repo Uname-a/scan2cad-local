@@ -2099,7 +2099,7 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
         fs.writeFileSync(path.join(outDir, `${cad}_fusion.py`), s.fusion)
         fs.writeFileSync(path.join(outDir, `${cad}_solidworks.bas`), s.solidworks)
         result.cadScripts = { freecad: `${cad}_freecad.FCMacro`, fusion: `${cad}_fusion.py`, solidworks: `${cad}_solidworks.bas`, steps: s.steps, missed: s.missed, brought: s.brought, solidworksMissed: s.solidworksMissed }
-        log(`Scripts for FreeCAD, Fusion and SOLIDWORKS: ${s.steps} steps of the feature tree${s.brought.length ? `; brought in as bodies in FreeCAD and Fusion: ${s.brought.slice(0, 6).join('; ')}${s.brought.length > 6 ? ' …' : ''}` : ''}${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
+        log(`Scripts for FreeCAD, Fusion and SOLIDWORKS: ${s.steps} steps of the feature tree${s.brought.length ? `; brought in as bodies in FreeCAD and Fusion, or the one named: ${s.brought.slice(0, 6).join('; ')}${s.brought.length > 6 ? ' …' : ''}` : ''}${s.missed.length ? `; not in them (the STEP has it): ${s.missed.slice(0, 6).join('; ')}${s.missed.length > 6 ? ' …' : ''}` : ''}`)
       }
     } catch (err) {
       if (isGone(err)) throw err

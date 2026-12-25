@@ -13,6 +13,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   built on that; the script says which they are. Get the Fusion add-in again from Help › Guide:
   the one you have refuses such a part. Not yet run in Fusion itself.
 
+- **A cut with no body named is cut in the CAD scripts too.** Left empty in Studio,
+  such a cut or join was made on what it met, but stood as a loose body in the
+  FreeCAD, Fusion and SOLIDWORKS scripts.
+
 - **A STEP with what you choose in it.** *Another STEP* under More files
   (Engineer) and *Write a STEP* on Studio's Inspect tab: which bodies, solids or
   their surfaces alone, AP214 or AP242, with or without names and colours, in

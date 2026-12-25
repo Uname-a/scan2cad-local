@@ -101,13 +101,27 @@ test('a spur gear goes over as a gear; a helical one, and one on a leaning axis,
   }
   const helical = await bring({ ...GEAR, helixDeg: 15 })
   const s = cadScripts('g', helical.tree)
-  assert.deepEqual([s.brought, s.missed, s.solidworksMissed.length], [['Gear: a helical gear'], [], 2], 'SOLIDWORKS has neither it nor its join')
+  assert.deepEqual([s.brought, s.missed, s.solidworksMissed.length], [['Gear: a helical gear (Fusion alone)'], [], 2], 'SOLIDWORKS has neither it nor its join')
   assert.doesNotMatch(s.freecad, /def brought/)
   // No body of it to bring in (a part kept before): named, as it was.
   assert.match(cadScripts('g', { features: [SKETCH, BASE, { ...GEAR, helixDeg: 15 }] }).missed[0], /^Gear: an involute gear, 20 teeth/)
   // A thread beside a spur gear: the thread alone is a body.
   const both = await bring(GEAR, [THREAD])
   assert.deepEqual(kinds(both.tree, 'fusion'), ['sketch', 'extrude', 'sketch', 'extrude', 'boolean', 'body'])
+})
+
+test('a cut with no body named is made on the one the engine met; on several at once, they come in as they are after it', async () => {
+  const other = { ...BASE, id: 3, name: 'Other', result: ok([3]) }
+  const cut = (bodies) => ({ ...BASE, id: 4, name: 'Bore', op: 'cut', result: ok(bodies) })
+  assert.equal(scriptPlan({ features: [SKETCH, BASE, other, cut([2])] }).steps.at(-1).target, 'b2')
+  assert.equal(scriptPlan({ features: [SKETCH, BASE, other, cut([3.0009765625])] }).steps.at(-1).target, 'b3')
+  // Joined to nothing it met: a body of its own.
+  assert.equal(scriptPlan({ features: [SKETCH, BASE, { ...cut([4]), op: 'join' }] }).steps.at(-1).target, null)
+  const features = [SKETCH, BASE, other, cut([2, 3]), ROUND]
+  assert.deepEqual(scriptPlan({ features }).missed, ['Bore: made on 2 bodies at once'])
+  const tree = await bringBodies({ tree: { features, parameters: [] }, call: engine(features, { 4: [solid(2), solid(3)] }).call, dir })
+  const plan = wholePlan(tree, 'freecad')
+  assert.deepEqual([plan.steps.map((s) => s.kind), plan.steps[3].bodies.map((b) => b.key), plan.missed], [['sketch', 'extrude', 'extrude', 'body', 'fillet'], ['b2', 'b3'], []])
 })
 
 test('a gear no script draws comes in as a body of its own and is joined natively; one the engine cannot write is named, the rest built', async () => {
@@ -132,7 +146,7 @@ test('what one program alone cannot build comes in for that one', async () => {
   const tree = await bringBodies({ tree: { features, parameters: [] }, call: engine(features, { 4: [solid(2)] }).call, dir })
   assert.deepEqual(wholePlan(tree, 'freecad').steps.map((s) => s.kind), ['sketch', 'extrude', 'sketch', 'extrude'])
   assert.deepEqual(wholePlan(tree, 'fusion').steps.map((s) => s.kind), ['sketch', 'extrude', 'body'])
-  assert.deepEqual(cadScripts('x', tree).brought, ['Boss: its sketch leans to the axes'])
+  assert.deepEqual(cadScripts('x', tree).brought, ['Boss: its sketch leans to the axes (Fusion alone)'])
 })
 
 test('a sketch with a piece no script draws: what is made of it is its body', async () => {

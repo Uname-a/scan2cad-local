@@ -200,9 +200,17 @@ export function bodyKeys(features) {
   return key
 }
 
+/** The bodies a cut, join or intersection with no target worked on, by the features they are numbered by: the engine took every one it met. */
+function metBodies(f) {
+  if (!f.op || f.op === 'new' || f.target != null || !Array.isArray(f.result?.bodies)) return []
+  return [...new Set(f.result.bodies.map(Math.floor))].filter((n) => n !== f.id)
+}
+
 /** An extrude's or revolve's target body: the key, or null for a new body. */
 function targetKey(f, bodyKey) {
-  return f.op && f.op !== 'new' && f.target != null ? bodyKey(f.target) : null
+  if (!f.op || f.op === 'new') return null
+  const met = f.target ?? metBodies(f)[0]
+  return met != null ? bodyKey(met) : null
 }
 
 /**
@@ -564,6 +572,10 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
   // Sketches with a piece no script draws, by number: what is made of one is another part.
   const short = new Map()
   const one = (f) => {
+    if (['extrude', 'revolve', 'gear'].includes(f.kind) && metBodies(f).length > 1) {
+      missed.push(`${f.name}: made on ${metBodies(f).length} bodies at once`)
+      return
+    }
     if (f.kind === 'sketch') {
       if (!f.frame?.basisU) {
         missed.push(`${f.name}: its plane is not given`)
@@ -2117,13 +2129,14 @@ End Sub
 
 /**
  * The scripts for a part, from its tree as read off the engine: { freecad, fusion, solidworks, missed, steps, brought }.
- * brought: what FreeCAD and Fusion have as a body, and solidworksMissed what the SOLIDWORKS macro leaves out with it.
+ * brought: what FreeCAD and Fusion have as a body, said where it is one of them alone, and solidworksMissed what the SOLIDWORKS macro leaves out with it.
  */
 export function cadScripts(name, tree) {
   const plan = scriptPlan(tree)
   const fc = wholePlan(tree, 'freecad')
   const fu = wholePlan(tree, 'fusion')
   const missed = [...new Set([...fc.missed, ...freecadMissed(fc.steps), ...fu.missed])]
-  const brought = [...new Set([...broughtWords(fc.steps), ...broughtWords(fu.steps)])]
+  const [inFc, inFu] = [broughtWords(fc.steps), broughtWords(fu.steps)]
+  const brought = [...inFc.map((w) => (inFu.includes(w) ? w : `${w} (FreeCAD alone)`)), ...inFu.filter((w) => !inFc.includes(w)).map((w) => `${w} (Fusion alone)`)]
   return { freecad: freecadMacro({ name, ...fc }), fusion: fusionScript({ name, ...fu }), solidworks: solidworksMacro({ name, ...plan }), missed, steps: fc.steps.filter((s) => s.kind !== 'body').length, brought, solidworksMissed: [...plan.missed, ...gearsAsSketches(plan.steps).missed] }
 }

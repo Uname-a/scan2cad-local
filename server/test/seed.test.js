@@ -993,6 +993,21 @@ test("the fin check: with the mid-run angle check and on the finished part, the 
     const hairs = engine()
     assert.deepEqual(await partFins({ stl: path.join(dir, 'fins-mend.stl'), T: 0.1, wanted: new Set(['Part']), tryCall: (tool, args) => hairs.call(tool, args).catch(() => null), hairs: true }), { T: 0.1, limitMm: 0.05, list: [] })
     assert.deepEqual(hairs.calls, ['reverse_export_stl'])
+    // A foil 0.03 mm thick, one extrude: the part's own, by its tree. The same left by a cut: a skin.
+    const foil = (feature, op) => engine({
+      reverse_export_stl: (args) => {
+        const corners = box([0, 0, 0], [20, 0.03, 10])
+        const b = Buffer.alloc(84 + (50 * corners.length) / 3)
+        b.writeUInt32LE(corners.length / 3, 80)
+        corners.forEach((p, i) => p.forEach((x, k) => b.writeFloatLE(x, 84 + 50 * Math.floor(i / 3) + 12 + 4 * (3 * (i % 3) + k))))
+        fs.writeFileSync(args.path, b)
+        return answer({ triangles: 12 })
+      },
+      reverse_body_probe: (args) => answer({ rays: args.rays.map(() => ({ hits: [{ t: 0.05, way: 'enter', body: part, face: blank }, { t: 0.08, way: 'leave', body: part, face: { ...slot, madeBy: { name: feature } } }] })) }),
+      reverse_feature_list: () => answer({ features: [{ name: 'Blank', kind: 'extrude', op: 'new' }, { name: 'Slot', kind: 'extrude', op }] }),
+    })
+    const own = async (e) => (await partFins({ stl: path.join(dir, 'fins-mend.stl'), T: 0.1, wanted: new Set(['Part']), tryCall: (tool, args) => e.call(tool, args).catch(() => null), hairs: true })).list.length
+    assert.deepEqual([await own(foil('Blank', 'cut')), await own(foil('Slot', 'cut'))], [0, 1])
     // A part with none: said so. No closed solid, or no mesh: nothing said.
     const clean = engine({ reverse_export_stl: (args) => (fs.writeFileSync(args.path, (() => { const b = Buffer.alloc(84 + 50 * 12); b.writeUInt32LE(12, 80); box([0, 0, 0], [20, 10, 3]).forEach((p, i) => p.forEach((x, k) => b.writeFloatLE(x, 84 + 50 * Math.floor(i / 3) + 12 + 4 * (3 * (i % 3) + k)))); return b })()), answer({ triangles: 12 })) })
     const none = []

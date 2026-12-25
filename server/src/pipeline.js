@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { classifyInputs, ext } from './meshprep.js'
 import { skinsOf } from '../public/places.js'
-import { mendSkins } from './finmend.js'
+import { leftByCut, mendSkins } from './finmend.js'
 import { ENGINE_UNREAD, meshAsPly } from './cloud/meshread.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { SNAP_DEG, closeOpenChains, compareScore, levelParameterPlan, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
@@ -20,6 +20,7 @@ import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
 import { drillScanHoles } from './scanholes.js'
+import { drilledAfter } from './holeregions.js'
 import { exportClosed } from './meshout.js'
 import { LOOSER_FACTOR, looserCap, looserTolerance } from './looser.js'
 import { ownRegions, partBetter, partScore, regionsShort } from './ownregions.js'
@@ -39,7 +40,7 @@ import { bringBodies } from './bringbodies.js'
 import { cadScripts, readTree } from './cadscript.js'
 import { LATE_MOST, fitLimitOf, fitOutline, isLate, limited } from './outlinefit.js'
 import { angleCheckApart, bandSharesApart, shareOutsideApart, finsApart, localScatterApart, markPointsApart, openScanApart, openSurenessApart, stepFacesApart, strayPiecesApart } from './scanwork.js'
-import { FIN_HAIR_MM, FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords } from './fins.js'
+import { FIN_HAIR_MM, FIN_MM, finCause, finCauseWords, finProbed, finSame, finWords, ownWall } from './fins.js'
 import { surenessWarnings, unsureLimit } from './sureness.js'
 import { removeStrays } from './strays.js'
 import { ANGLE_LIMIT_DEG, arcsForRows, curveRows, elementWords, elementsOf, lineOfFace, otherWords, rowOfWall, rowsOfSketch, turnOfLine } from './angles.js'
@@ -1475,7 +1476,14 @@ ${resumeNote(resume)}` : opening}`
   if (route !== 'hand' && hasBody() && !signal?.aborted && !stallsIn(froze, COMPARE)) {
     const wanted = new Set(partBodies(check, result.leftovers, hidden).filter((b) => b.closed && b.solids >= 1).map((b) => b.name))
     const read = () => partFins({ stl: path.join(job.dir, 'fins-mend.stl'), T: tol.T, wanted, tryCall, hairs: true })
-    const ms = wanted.size ? await mendSkins({ tryCall, read, log }) : null
+    // Its own failure is no run's: the part is as it was, and what is thin is told of by the check of the finished part.
+    const ms = wanted.size
+      ? await mendSkins({ tryCall, read, log }).catch((err) => {
+          if (isGone(err) || signal?.aborted) throw err
+          log(`Skins: not looked for (${err.message})`)
+          return null
+        })
+      : null
     if (ms) result.skinsMended = ms
     if (ms?.mended.length) check = (await tryCall('reverse_body_check', {}, { quiet: true }))?.json ?? check
   }
@@ -2509,7 +2517,7 @@ const PROBE_RAYS = 200
  * through it (reverse_body_probe) — its thickness, and the two faces it
  * stands between with the features that made them — and one the engine does
  * not find thin is the mesh's doing and dropped. hairs: only those too thin
- * to be any wall (fins.js FIN_HAIR_MM). Returns { T, limitMm,
+ * to be any wall (fins.js FIN_HAIR_MM) and no part's own (ownWall). Returns { T, limitMm,
  * list: [fin, with cause { cut, short } where the later feature of the two
  * is known] }, or null where the part could not be meshed or read.
  */
@@ -2534,6 +2542,7 @@ export async function partFins({ stl, file, T, wanted, tryCall, known = [], hair
     }
     const list = []
     let features = null
+    let tree = null
     for (const [i, whole] of found.entries()) {
       if (knownAs[i]) {
         list.push(knownAs[i])
@@ -2544,6 +2553,11 @@ export async function partFins({ stl, file, T, wanted, tryCall, known = [], hair
       const f = finProbed(fin, answer)
       // The engine read the rays and found no thin wall on any: the mesh's own doing.
       if (answer?.length && !f.probed) continue
+      // A part as thin itself, a foil: its own wall, asked of the tree only where it may be.
+      if (ownWall(f, { cut: false })) {
+        tree ??= wholeAnswer((await tryCall('reverse_feature_list', { detail: 'full' }, { quiet: true }))?.json)?.features ?? []
+        if (ownWall(f, { cut: leftByCut(tree, f.faces) })) continue
+      }
       if (f.faces?.length === 2) {
         features ??= ((await tryCall('reverse_feature_list', { detail: 'brief' }, { quiet: true }))?.json?.features ?? []).map((x) => x.name)
         const cause = finCause(f, features)
@@ -3793,6 +3807,11 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     }
   }
   const splineFits = () => Boolean(gearsMade) && tried.some((t) => t.axis === 'turned' && t.withinT >= SPLINE_FITS)
+  // The scan's round holes, read once: their walls are no level, and a slab is cut clear of them where it can be; those
+  // no outline can make — leaning, or shut inside the slab — are left solid in it (holeregions.js). They are drilled
+  // after (scanholes.js).
+  let holesRead = null
+  const scanHolesOnce = async () => (holesRead ??= await scan.scanHoles())
   // One profile: the part's section halfway from lo to hi across an axis, extruded between them, under a key of its own.
   const buildSingle = async (a, lo, hi, key = a.axis) => {
     const mid = (lo + hi) / 2
@@ -3809,6 +3828,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (!listed) return
     // The solid regions only: a hole's own region left unpicked stays a hole.
     const solid = solidRegions(listed?.regions)
+    solid.push(...drilledAfter({ regions: listed.regions, solid, frame: listed.frame, i: a.i, lo, hi, holes: scan.read ? await scanHolesOnce() : null }))
     const holes = (listed?.regions ?? []).length - solid.length
     const ex = await tryCall('reverse_feature_add', {
       feature: { kind: 'extrude', name: `Body ${key}`, sketchId: `Sketch ${key}`, regions: solid.length ? solid : 'all', extent: { kind: 'symmetric', total: span }, op: 'new' },
@@ -3883,10 +3903,6 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
   // axis (profile.js axisLevels), each slab's outline fitted at its middle
   // and extruded between its levels, the slabs joined (AUDIT Q5).
   // stand: pieces left out of every slab, made freeform after (freeform.js).
-  // The scan's round holes, read once: their walls are no level, and a slab is cut clear of them where it can be; they
-  // are drilled after (scanholes.js).
-  let holesRead = null
-  const scanHolesOnce = async () => (holesRead ??= await scan.scanHoles())
   const buildLevels = async (a, lo, hi, key = `${a.axis} levels`, stand = null) => {
     const holes = await scanHolesOnce()
     const { levels, slabs } = await scan.axisLevels(a.i, lo, hi, { holes, tol: cadExport ? T : null }, stand)
@@ -3929,6 +3945,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const extrudeSlab = async () => {
         const of = listed.frame
         const solid = solidRegions(inside && of ? (listed.regions ?? []).filter((r) => !inside([0, 1, 2].map((k) => (k === a.i ? slab.mid : of.origin[k] + r.inside[0] * of.basisU[k] + r.inside[1] * of.basisV[k])))) : listed.regions, { minArea: 2, minShare: 0 })
+        solid.push(...drilledAfter({ regions: listed.regions, solid, frame: of, i: a.i, lo: slab.lo, hi: slab.hi, holes }))
         if (inside && !solid.length) {
           await takeOff([sketch])
           return { left: true }
@@ -4439,7 +4456,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
       const m = await wholeByMirror({ tryCall, body: bodyName, scan: bounds, T, withinT: was, score, log })
       if (m) result.profile.whole = { axis: m.axis, keep: m.keep, at: m.at, gain: m.gain, matched: m.matched, withinT: m.withinT, was }
     } else {
-      const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, log })
+      const m = await mirrorPart({ tryCall, body: bodyName, ends, T, withinT: was, score, holes: scan.read ? await scanHolesOnce() : [], log })
       if (m) {
         result.profile.mirror = { axis: m.axis, keep: m.keep, at: m.at, withinT: m.withinT, was }
         // The half from the start: the sketches the mirror plane stands square to drawn as halves, closed along it.

@@ -45,6 +45,15 @@ export function cuttersOf(features, name) {
 }
 
 /**
+ * Whether a cut left a wall: one of its two faces (fins.js finProbed) was made by one, or it is not known what made them.
+ * features: the tree in full. A foil extruded, or a shell's own thin wall, has neither.
+ */
+export function leftByCut(features, faces) {
+  const by = (faces ?? []).map((x) => features.find((f) => f.name === x.feature))
+  return by.length < 2 || by.some((f) => !f || f.op === 'cut' || f.kind === 'hole' || f.kind === 'cutPlane' || cuttersOf(features, f.name).length > 0)
+}
+
+/**
  * The end of a cut that lies at a skin: skin { at, dir (its normal), thickMm }, f the feature, frame its sketch's
  * (an extrude's). Returns 'from', 'to' or, for a hole, 'depth'; null where the skin is not at its end.
  */
@@ -95,6 +104,12 @@ export async function mendSkins({ tryCall, read, log = () => {}, clock = Date.no
     return { solids: JSON.stringify(bodies.map((b) => [b.name, b.solids, b.closed, b.valid !== false])), voids: sum('voids'), volume: sum('volume') }
   }
   const features = async () => wholeAnswer((await tryCall('reverse_feature_list', { detail: 'full' }, quiet))?.json)?.features ?? []
+  /** How far off the nearest thing stands from the skins, either way square to them, mm: a second wall there is not to be dug into. */
+  const clear = async (list) => {
+    const rays = list.slice(0, 40).flatMap((s) => [1, -1].map((way) => ({ from: s.at.map((v, k) => v + way * (s.thickMm[1] + 0.01) * s.dir[k]), dir: s.dir.map((v) => way * v) })))
+    const read = wholeAnswer((await tryCall('reverse_body_probe', { rays }, quiet))?.json)?.rays ?? []
+    return Math.min(Infinity, ...read.map((r) => (r?.startsInside ? 0 : (r?.hits?.[0]?.t ?? Infinity))))
+  }
   const mended = []
   const tried = new Set()
   const done = () => ({ found, left: skins.length, mended, seconds: Math.round((clock() - t0) / 100) / 10 })
@@ -124,8 +139,8 @@ export async function mendSkins({ tryCall, read, log = () => {}, clock = Date.no
     const thick = Math.max(...cut.at.map((s) => s.thickMm[1]))
     const theirs = cut.at.reduce((v, s) => v + s.areaMm2 * s.thickMm[1], 0)
     let kept = null
-    // With room to spare; and where that digs into what stands beside or behind the hole, as far as the skin is thick.
-    for (const room of [ROOM, PAST_END]) {
+    // With room to spare, half way at most to what stands behind; and where that digs into the part, as far as the skin is thick.
+    for (const room of new Set([Math.max(PAST_END, Math.min(ROOM, (await clear(cut.at)) / 2)), PAST_END])) {
       const mark = (await tryCall('history_checkpoint', {}, quiet))?.json?.checkpoint
       if (mark === undefined) return done()
       const by = thick + room
@@ -139,7 +154,11 @@ export async function mendSkins({ tryCall, read, log = () => {}, clock = Date.no
         ;[skins, was] = [after, now]
         break
       }
-      await tryCall('history_restore', { checkpoint: mark }, quiet)
+      // Not put back, it is not known what the part is now: no more is tried on it, and the finished part's check has the word.
+      if (!(await tryCall('history_restore', { checkpoint: mark }, quiet))) {
+        log(`Skins: ${cut.f.name} carried on, and the engine would not put it back`)
+        return done()
+      }
     }
     if (!kept) continue
     mended.push(kept)

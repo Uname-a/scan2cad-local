@@ -19,8 +19,8 @@ const unit = (v) => {
 }
 /** A bore's wall stops short of its mouth by its edge's scatter, mm: cut on past the part's outside where it is this near it. */
 const MOUTH = 1
-/** And this far on past a face of the part inside its outside, or half of it where the part goes on there, mm. */
-const ON = 1
+/** And this far on past a face of the part inside its outside, mm: read at each of these past the wall's end, and no nearer what stands behind than the one before. */
+const ON = [0.3, 0.5, 0.75, 1]
 
 /** A face as the page sends it, checked: { kind, … } or a reason. */
 export function checkFace(f) {
@@ -115,12 +115,17 @@ const sub = (a, b) => a.map((v, k) => v - b[k])
 
 /**
  * The ends of a cut along a face's axis, each on past the face it opens on where that is lower than the part's outside — a
- * flange's, under its boss: the part itself says, nothing of it a little way on. One that ends in the part is as it was; null: not asked.
+ * flange's, under its boss: the part itself says, nothing of it a little way on. One that ends in the part, its floor thicker than the first of ON, is as it was; null: not asked.
  */
 async function pastFaces(f, lo, hi, inside) {
   const asked = [[lo, -1], [hi, 1]].filter(([t]) => t !== null)
-  const at = asked.length ? await inside(asked.flatMap(([t, way]) => [t + (way * ON) / 2, t + way * ON].map((h) => along(f.centre, f.axis, h)))) : null
-  const on = new Map(asked.map(([t, way], k) => [way, t + way * (at?.[2 * k] !== false ? 0 : at[2 * k + 1] === false ? ON : ON / 2)]))
+  const at = asked.length ? await inside(asked.flatMap(([t, way]) => ON.map((h) => along(f.centre, f.axis, t + way * h)))) : null
+  const clear = (k) => {
+    const read = ON.map((_, j) => at?.[k * ON.length + j] === false)
+    const n = read.indexOf(false)
+    return n < 0 ? ON.at(-1) : n > 0 ? ON[n - 1] : 0
+  }
+  const on = new Map(asked.map(([t, way], k) => [way, t + way * clear(k)]))
   return [on.get(-1) ?? null, on.get(1) ?? null]
 }
 

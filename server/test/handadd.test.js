@@ -110,6 +110,15 @@ test('a bore that opens on a face lower than the part’s outside is cut on past
   made.length = 0
   await applyEdits(call(0), add({ ...bore, box: { min: [7, 2, 3], max: [13, 8, 5.8] } }))
   assert.deepEqual([made[1].extent.total, made[0].plane.point[2]], [3.8, 4.9])
+  // A floor 0.4 mm thick is one: not cut through. And over a shelf 0.6 mm behind, no further than is clear.
+  made.length = 0
+  const thin = { ...bore, box: { min: [7, 2, 1.4], max: [13, 8, 5.8] } }
+  await applyEdits(call(1), add(thin))
+  assert.deepEqual([made[1].extent.total, made[0].plane.point[2]], [5.4, 4.1])
+  made.length = 0
+  const shelf = async (name, args) => (name === 'reverse_body_probe' ? { json: { points: args.points.map(([, , z]) => ({ side: (z > 1.4 && z < 6) || z < 0.8 ? 'inside' : 'outside' })) } } : call(0)(name, args))
+  await applyEdits(shelf, add(thin))
+  assert.deepEqual([made[1].extent.total, made[0].plane.point[2]], [5.9, 3.85])
 })
 
 const cone = { kind: 'cone', side: 'bore', axis: [0, 0, -1], centre: [20, 10, 5], radius: 2, halfAngle: 45, box: { min: [17, 7, 4], max: [23, 13, 5.9] } }

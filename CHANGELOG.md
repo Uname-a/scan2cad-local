@@ -389,11 +389,18 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   scan shows, where a single drilled hole used to go 0.6 mm deeper. The same
   for holes and cones cut from a face you pick, on a flange under its boss
   too, for pockets with leaning walls, and for a wide turned head on its neck.
+- **A blind hole is not cut through, also over a thin floor.** Where the part's
+  outline was read below a leaning hole's mouth, that hole went right through
+  the base, and one over a floor of 0.4 mm did too. Such a hole is drilled as
+  deep as the scan shows, along its own axis: leaning holes side by side, a
+  counterbore, and two blind holes back to back are each read by themselves. A
+  part with a hole on one side alone is not made as half and its mirror.
 - **A wall too thin to be made is found, mended and shown.** At the end of
   every run, with an AI model or without, the part is looked over for walls
   under 0.05 mm. Where a cut stopped short, it is carried on past the face.
   What is left is in the report, keeps the part from being called a good match,
   and *Show me where* goes to it first. In Studio's parts it is shown, not mended.
+  A foil made as thin as that is the part, and is not called one.
 - **A part made from a cleanup is not fitted to what the cleanup made up.** The
   sides and wide holes its mesh drew across, amber in the view, are left open
   in the copy the part is modelled from, and the report says how much. The

@@ -314,17 +314,38 @@ agent tools and the command line. Nothing is taken out of Engineer.
   alone. The 13
   bench parts by the built-in route, before and after: the sizes and the fit as
   they were, no skin, and the same holes through. The bench now counts those
-  (`server/bench/README.md`): three parts are not as they should be, none for
-  a skin. `linklug` and `hexplate` lack a shape the route does not make. In
-  `hexes` the base's outline, read at half its height, crosses the floor of the
-  leaning socket, and that piece is cut right through: not mended. The page was looked at in a browser with two skins
+  (`server/bench/README.md`). `linklug` and `hexplate` lack a shape the route does not make. In
+  `hexes` the base's outline, read at half its height, crossed the floor of the
+  leaning socket, and that piece was cut right through (below). The page was looked at in a browser with two skins
   written into a flange's result. Of the closed STLs saved, six bench exports
   had holes closed so, four flanges of 24 December and two plates of
-  29 November. Not tried: an AI model's own run, a skin mended within a whole
-  run (no bench part leaves one now), a scan of a part with
-  a round blind hole, and one saved STEP that has no STL beside it. Not looked
+  29 November. Not looked
   for: a gap of a hair between a boss and its base, or a step of one between
   two faces that should be one.
+  Reviewed the same day on eleven made parts. An outline
+  read at one height says nothing of a floor below it: a circle of the base's
+  outline is left solid where the scan's own blind or leaning hole stands
+  there, and that hole is drilled along its axis, as deep as its floor
+  (`holeregions.js`). `hexes` has no hole now, and a blind hole over a 0.4 mm
+  floor, which went right through, has it. Each hole's axis is read from its
+  own wall: two holes leaning 20° and 25° side by side were read at their mean,
+  and a counterbore 10° off upright, so that its hole was lost. Two blind holes
+  back to back are two. A rib or a second wall 0.3, 0.6 and 2 mm behind a hole,
+  one ear of a clevis, a hole beside a wall and a pattern with something behind
+  one place alone were cut as made; a pattern whose places do not end alike is
+  left as holes of their own. Half and its mirror no longer stand in for a part
+  with a hole on one side alone, and a sketch the engine was given whole does
+  not end the run. The end's mend was run on the engine with a part modelled by
+  an agent's calls, its cuts 1 to 40 µm short: five skins opened, the parameter
+  still moves the cut that follows it, the STEP read back has five holes; also
+  stopped and picked up, and paused. The same part in Studio is told, not
+  changed. A sheet of 0.03 mm made as such is not called a skin: a wall a cut
+  did not leave, a tenth of the part's surface or more, is the part's own.
+  Not run after these last changes: the 13 bench parts but `hexes`, the made
+  parts with a slot and with a rib behind a hole, the one in inches, and on the
+  engine the rule for a hole on one side of the mirror.
+  Not mended: a slope is stepped by the built-in route; an outline that grazes
+  a floor can keep the engine busy for minutes.
   *Done when:* two bench parts
   scanned on one table give two parts, each with its own sizes in
   tolerance, and one STEP of both in place.

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { carriedOn, cuttersOf, endAt, mendSkins } from '../src/finmend.js'
+import { carriedOn, cuttersOf, endAt, leftByCut, mendSkins } from '../src/finmend.js'
 import { PAST_END, ROOM } from '../src/through.js'
 
 const up = { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }
@@ -67,6 +67,49 @@ test('where room to spare would dig into the part, the cut goes on as far as the
   // None: nothing asked of the engine.
   assert.equal(await mendSkins({ tryCall: async () => assert.fail('asked'), read: async () => ({ list: [] }) }), null)
   assert.equal(await mendSkins({ tryCall: async () => assert.fail('asked'), read: async () => null }), null)
+})
+
+test('carried on no further than half way to a second wall behind the face; and where the engine will not put a step back, no more is tried', async () => {
+  const skins = (t) => (to(t, 'Hole pattern tool') < 8.05 ? [flat(8.0495, ['Body z', 'Hole pattern cut'])] : [])
+  // A shelf 0.3 mm over the skin, nothing under it but the hole.
+  const e = engine(flange(), { skins, volume: () => 10000 })
+  const seen = []
+  const tryCall = async (tool, args) => (tool === 'reverse_body_probe' ? (seen.push(args.rays), { json: { rays: args.rays.map((r) => ({ hits: r.dir[2] > 0 ? [{ t: 0.3, way: 'enter' }, { t: 3, way: 'leave' }] : [] })) } }) : e.tryCall(tool, args))
+  const r = await mendSkins({ tryCall, read: e.read })
+  assert.deepEqual([r.left, r.mended], [0, [{ cut: 'Hole pattern tool', by: 0.151, skins: 1 }]])
+  assert.deepEqual(seen[0].map((x) => [Number(x.from[2].toFixed(4)), x.dir[2]]), [[8.0605, 1], [8.0385, -1]])
+  // It seals a hollow, and the step cannot be taken back: one try, said, and the end.
+  const s = engine(flange(), { skins, volume: () => 10000, voids: (t) => (to(t, 'Hole pattern tool') > 8.05 ? 1 : 0) })
+  const lines = []
+  const stuck = await mendSkins({ tryCall: async (tool, args) => (tool === 'history_restore' ? null : s.tryCall(tool, args)), read: s.read, log: (l) => lines.push(l) })
+  assert.deepEqual([stuck.left, stuck.mended], [1, []])
+  assert.equal(s.calls.filter(([t]) => t === 'reverse_feature_update').length, 1)
+  assert.deepEqual(lines, ['Skins: Hole pattern tool carried on, and the engine would not put it back'])
+})
+
+test('a stop, or the engine’s page gone, in the middle of a mend is the run’s own; a refusal puts the cut back as it was', async () => {
+  const skins = (t) => (to(t, 'Hole pattern tool') < 8.05 ? [flat(8.0495, ['Body z', 'Hole pattern cut'])] : [])
+  for (const code of ['cancelled', 'page_lost']) {
+    for (const at of ['reverse_feature_update', 'reverse_body_check', 'history_checkpoint']) {
+      const e = engine(flange(), { skins, volume: () => 10000 })
+      const tryCall = async (tool, args) => (tool === at ? Promise.reject(Object.assign(new Error(code), { code })) : e.tryCall(tool, args))
+      await assert.rejects(mendSkins({ tryCall, read: e.read }), { code })
+    }
+  }
+  // Refused, or built in error: the tree as it was, and the skin still there to be told of.
+  for (const no of [null, { json: { status: 'error', error: 'the kernel gave up' } }]) {
+    const e = engine(flange(), { skins, volume: () => 10000 })
+    const r = await mendSkins({ tryCall: async (tool, args) => (tool === 'reverse_feature_update' ? (await e.tryCall(tool, args), no) : e.tryCall(tool, args)), read: e.read })
+    assert.deepEqual([r.left, r.mended, to(e.tree(), 'Hole pattern tool')], [1, [], 8.0489])
+  }
+})
+
+test('whether a cut left a wall, by what made its two faces', () => {
+  const t = flange()
+  const by = (...f) => leftByCut(t, f.map((feature) => ({ feature })))
+  assert.deepEqual([by('Body z', 'Hole pattern cut'), by('Body z', 'Body z'), by('Body z'), by('Body z', null), by('Body z', 'gone')], [true, false, true, true, true])
+  assert.equal(leftByCut([...t, { id: 9, kind: 'shell', name: 'Shell' }], [{ feature: 'Body z' }, { feature: 'Shell' }]), false)
+  assert.equal(leftByCut(t, undefined), true)
 })
 
 test('the cut behind a face by its name, the end of it at the skin, and what carries it on where a parameter drives it', () => {

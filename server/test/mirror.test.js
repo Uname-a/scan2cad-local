@@ -61,6 +61,23 @@ test('not symmetric: no side fits as well, the part left whole', async () => {
   assert.match(logs[0], /^Not mirrored: .*90% at best, about X, against 95%/)
 })
 
+test('a hole on one side of a plane only: that plane is not tried, though the part fits as well with it mirrored', async () => {
+  // A 24 mm block, a hole right through at x = -10 with its like at +10, and one 10 mm deep from the top.
+  const both = [-10, 10].map((x) => ({ start: [x, 0, 0.2], end: [x, 0, 23.8], radius: 2.5 }))
+  const blind = { start: [0, 10, 14.2], end: [0, 10, 23.8], radius: 2 }
+  const solid = ([x, y]) => (y > 5 ? [[0, 14]] : Math.abs(Math.abs(x) - 10) < 3 ? [] : [[0, 24]])
+  const run = async (holes) => {
+    const e = engine({ '01': 96, '0-1': 96, '21': 97, '2-1': 97 })
+    const tryCall = async (name, args) => (name !== 'reverse_body_probe' ? e.tryCall(name, args) : { json: { rays: args.rays.map((r) => ({ hits: solid(r.from).flatMap(([a, b]) => (r.dir[2] > 0 ? [a - r.from[2], b - r.from[2]] : [r.from[2] - b, r.from[2] - a]).map((t, k) => ({ t, way: k ? 'leave' : 'enter' }))) })) } })
+    const logs = []
+    return { m: await mirrorPart({ tryCall, body: 'B', ends: [seen(-30, 30), null, seen(0, 24)], T: 0.1, withinT: 96, score: e.score, holes, log: (s) => logs.push(s) }), logs }
+  }
+  assert.equal((await run(both)).m.axis, 'z')
+  const { m, logs } = await run([...both, blind])
+  assert.equal(m.axis, 'x')
+  assert.deepEqual(logs.slice(0, 1), ['Not mirrored about the Z middle plane: a hole is on one side of it only'])
+})
+
 test('a plane through a boss’s axis is not tried: a shaft’s steps; through a centred bore it is', async () => {
   const x = { kind: 'oriented', point: [0, 0, 0], normal: [1, 0, 0] }
   const shaft = [{ kind: 'cylinder', axis: [0, 0, 2], center: [0.03, 5, 10], radius: 6 }]
@@ -411,6 +428,13 @@ test('a plate with a centred bore drawn as half: its region picked by key taken 
   // The region by the point inside it, mirrored onto +X.
   assert.deepEqual(regions, { feature: 65, set: { regions: [{ at: [25, 0.003] }] } })
   assert.match(logs[0], /^Drawn as half: Sketch z \(3 cut at the mirror plane, 1 past it left out\)/)
+  // An extrude the engine was given all of its sketch for, or the largest of it, in a word: no list, and no run ended by it.
+  for (const [given, sent] of [['all', 1], ['largest', 2]]) {
+    updates.length = 0
+    const inWords = async (tool, args) => (tool === 'reverse_feature_list' && args.feature === 65 ? { json: { id: 65, sketchId: 64, regions: ['1.2.3.4@0.00,0.00'], regionPick: { given } } } : tryCall(tool, args))
+    assert.deepEqual((await halveSketches({ tryCall: inWords, body: 'Body z', sketches: ['Sketch z'], plane: { point: [0, 0, 0], normal: [1, 0, 0] }, keep: 1, withinT: 99.4, score: async () => 99.4 })).sketches, ['Sketch z'])
+    assert.equal(updates.length, sent, given)
+  }
 })
 
 test('a region picked past the plane mirrored onto the kept side, one on the plane moved half a millimetre in', () => {

@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FINS_MOST, FIN_HAIR_MM, FIN_MM, FIN_SAME_MM, RAY_START, finCause, finCauseWords, finProbed, finSame, finWords, finsOf, thinSpots } from '../src/fins.js'
+import { FINS_MOST, FIN_HAIR_MM, FIN_MM, FIN_SAME_MM, RAY_START, finCause, finCauseWords, finProbed, finSame, finWords, finsOf, ownWall, thinSpots } from '../src/fins.js'
 
 /** A box's twelve triangles, each wound to look out of it; without: a side left open (0 its −z, 1 its +z, …). */
 function box(lo, hi, without = -1) {
@@ -136,6 +136,21 @@ test('a skin too thin to be any wall is one though the scan lies on both its sid
   const [a, b, c, d, e, f] = [[0, 0, 0], [w, 0, 0], [w, h, 0], [0, 0, 6], [w, 0, 6], [w, h, 6]]
   const blade = [a, c, b, d, e, f, a, b, e, a, e, d, b, c, f, b, f, e, a, d, f, a, f, c].flat()
   assert.deepEqual(finsOf(Float32Array.from(blade), null, { limit: FIN_HAIR_MM }).filter((x) => x.hair), [])
+})
+
+test('a part as thin itself — a foil, a film’s shell — is no skin where no cut left it and the scan is on it', () => {
+  // A 60 × 40 sheet 0.03 mm thick; and a skin over a Ø6 hole of a plate that size.
+  const foil = finsOf(mesh(box([0, 0, 0], [60, 0.03, 40])), plateReadings({ x: [0, 60], z: [0, 40], ys: [0, 0.03], step: 0.5, value: () => 0.004 }), { T: 0.1 })
+  assert.deepEqual([foil.length, foil[0].hair, foil[0].share], [1, true, 1])
+  assert.deepEqual([ownWall(foil[0], { cut: false }), ownWall(foil[0], { cut: true })], [true, false])
+  const skin = { hair: true, share: 0.01, scan: { read: 1, within: 1, none: 0 } }
+  assert.equal(ownWall(skin, { cut: false }), false, 'a spot of the part')
+  // The scan elsewhere, or none in reach: not its own. The scan not read, as in the mend: by the part alone.
+  assert.equal(ownWall({ ...foil[0], scan: { read: 1, within: 0.1, none: 0 } }, { cut: false }), false)
+  assert.equal(ownWall({ ...foil[0], scan: { read: 1, within: undefined, none: 1 } }, { cut: false }), false)
+  assert.equal(ownWall({ ...foil[0], scan: undefined }, { cut: false }), true)
+  // A wall of 0.06 to 0.3 mm the scan has is no fin at all, whoever made it.
+  for (const t of [0.08, 0.15, 0.28]) assert.deepEqual(finsOf(mesh(box([0, 0, 0], [60, t, 40])), plateReadings({ x: [0, 60], z: [0, 40], ys: [0, t], step: 0.5, value: () => 0.004 }), { T: 0.1 }), [])
 })
 
 test("the engine's rays through a fin give its exact thickness and the two faces it stands between; the later feature is the cut that stops short", () => {

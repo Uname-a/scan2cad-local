@@ -3,7 +3,7 @@
 // edges, threads on round faces, and holes that repeat in a pattern.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart, threadSure, worthFinishing } from '../src/details.js'
+import { BEVEL_GAIN, chamferEdges, chamferSize, cutThreads, drilledPatternItems, holePatternFeatures, holePatternPlan, holePatterns, patternLayout, patternWords, pattern2d, sketchPatternItems, sketchPatterns, sketchPatternWords, exactPatterns, readBevels, roundsOrBevels, threadPart, threadSure, worthFinishing } from '../src/details.js'
 
 const hole = (x, y, r = 3) => ({ dir: [0, 0, 1], start: [x, y, 0], end: [x, y, 10], radius: r })
 
@@ -615,5 +615,41 @@ test('a through hole’s tool runs past both faces, and a pattern that seals hol
   const open = await body({ ...item, follows: 'Body z' })
   assert.deepEqual(open.extent, { kind: 'distance', from: -3.5214, to: 3.5214 })
   assert.deepEqual(open.out.made[0].depth, { tool: 'Hole pattern tool', feature: 'Body z', flip: true, past: [0.5, 0.5] })
-  assert.deepEqual((await body({ ...item, span: [-2, 3.0203075], blind: [true, false] })).extent, { kind: 'distance', from: -3.5214, to: 2.001 })
+  // Holes off the scan, their floors at 2 below the middle, each its own.
+  const ends = (floor) => item.pattern.ideal.map(([x, y], k) => ({ at: [x, y, 0], from: -1.9, to: 2.9, floors: [floor(k), null] }))
+  assert.deepEqual((await body({ ...item, ends: ends(() => -2), guess: 0.6 })).extent, { kind: 'distance', from: -3.5214, to: 2.001 })
+  // One of them through and the rest blind, or one 0.5 mm deeper: no one tool for them, and they stay holes of their own.
+  for (const floor of [(k) => (k ? -2 : null), (k) => (k ? -2 : -1.5)]) {
+    const calls = []
+    const lines = []
+    const tryCall = async (name, args) => {
+      calls.push(name)
+      if (name === 'history_checkpoint') return { json: { checkpoint: 'c1' } }
+      if (name === 'element_construct') return { json: { element: { id: calls.length } } }
+      if (name === 'reverse_plane_describe') return { json: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] } }
+      if (name === 'reverse_body_probe') return { json: { rays: args.rays.map((r) => ({ hits: [{ t: -3 - r.from[2], way: 'enter' }, { t: 3 - r.from[2], way: 'leave' }] })) } }
+      return { json: {} }
+    }
+    // The one that goes through: its wall seen down to the part's underside.
+    const own = ends(floor).map((h, k) => (floor(k) === null ? { ...h, from: -2.9 } : h))
+    const out = await holePatternFeatures({ tryCall, body: 'Body z', items: [{ ...item, from: 'the holes drilled', ends: own, guess: 0.6 }], T: 0.1, withinT: 99.4, score: async () => 99.4, log: (l) => lines.push(l) })
+    assert.deepEqual([out.made, calls.includes('reverse_feature_add'), calls.at(-1)], [[], false, 'history_restore'])
+    assert.match(lines[0], /left as holes of their own — its holes do not all end alike/)
+  }
+})
+
+test('circles the extrude is solid in — holes left to be drilled, or pegs — are no pattern of holes of its', async () => {
+  const at = [[8, 8], [72, 8], [8, 42], [72, 42]]
+  const run = async (picks) => {
+    const tryCall = async (name) => {
+      if (name !== 'reverse_feature_list') return { json: {} }
+      return { json: { features: [
+        { id: 1, kind: 'sketch', name: 'Sketch z', frame: { origin: [0, 0, 0], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }, regions: [{ key: 'plate', inside: [40, 25] }, ...at.map((p, k) => ({ key: `c${k}`, inside: p }))] },
+        { id: 2, kind: 'extrude', name: 'Body z', sketchId: 1, op: 'new', extent: { kind: 'distance', from: 0, to: 6 }, regions: picks },
+      ] } }
+    }
+    const exact = [{ sketch: 'Sketch z', words: '4 × Ø6.6', ids: [1, 2, 3, 4], r: 3.3, ideal: at, kind: 'grid', count: 4, cols: 2, rows: 2, pitch: 64, pitch2: 34, dirs: [[1, 0], [0, 1]] }]
+    return (await sketchPatternItems({ tryCall, exact })).items.length
+  }
+  assert.deepEqual([await run(['plate']), await run([{ at: [40, 25] }]), await run(['plate', 'c0']), await run([{ at: [40, 25] }, { at: [8, 8] }])], [1, 1, 0, 0])
 })

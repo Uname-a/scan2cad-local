@@ -735,6 +735,9 @@ function offSlope(lean, first, [from, to]) {
   return (best + 0.5) / n
 }
 
+/** How far off the part's end a face looking away from it is a floor of its own, mm (axisLevels). */
+const THIN_FLOOR = 0.3
+
 /**
  * The levels of a part along an axis: the heights of its flat faces square
  * to the axis (a step, a boss's top, the floor of a pocket), read from the
@@ -754,7 +757,9 @@ function offSlope(lean, first, [from, to]) {
  * off by more than T) — a tab's underside 0.24 mm below a step, a
  * counterbore's floor 0.14 mm below a face beside it. On a scan, nearby
  * levels are as often one face's scatter, a thread's flanks or a gear's
- * teeth: there they stay one. The ends' margin stays minSlab either way.
+ * teeth: there they stay one. The ends' margin stays minSlab either way,
+ * but for a face the other way round from the end it is near: no scatter of that end's, but the floor of a pocket 0.4 mm
+ * above the part's underside, which is cut right through where it is no level (THIN_FLOOR from the end at least).
  * cloud: { positions, normals, count } in the run's axes. Returns
  * { levels: [lo, …, hi], slabs: [{ lo, hi, mid }] }.
  */
@@ -765,6 +770,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   const minGap = tol > 0 ? Math.min(minSlab, Math.max(tol, 2 * bin)) : minSlab
   if (tol > 0) join = Math.min(join, Math.max(tol, bin))
   const heights = []
+  const ups = []
   const across = holesAcross(holes, axis)
   if (cloud?.count && span > 0) {
     const P = cloud.positions
@@ -773,6 +779,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
       if (Math.abs(N[3 * k + axis]) < facing) continue
       if (across.some((h) => onHoleWall(h, [P[3 * k], P[3 * k + 1], P[3 * k + 2]], [N[3 * k], N[3 * k + 1], N[3 * k + 2]]))) continue
       heights.push(P[3 * k + axis])
+      if (N[3 * k + axis] > 0) ups.push(P[3 * k + axis])
     }
   }
   heights.sort((a, b) => a - b)
@@ -781,7 +788,7 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   const faces = []
   let run = []
   const flush = () => {
-    if (run.length) faces.push({ at: median(run), n: run.length })
+    if (run.length) faces.push({ at: median(run), n: run.length, from: run[0], to: run[run.length - 1] })
     run = []
   }
   for (const h of heights) {
@@ -792,7 +799,14 @@ export function axisLevels(cloud, axis, lo, hi, { facing = 0.95, bin = 0.05, joi
   // Facing points counted over the whole part, the ends' too, for the share.
   let total = 0
   if (cloud?.count) for (let k = 0; k < cloud.count; k++) if (Math.abs(cloud.normals[3 * k + axis]) >= facing) total++
-  let kept = faces.filter((f) => f.at > lo + minSlab && f.at < hi - minSlab && f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
+  // Looking up near the low end, or down near the high one: a thin floor, not the end's own face.
+  const thin = (f) => {
+    const [low, high] = [f.at - lo, hi - f.at]
+    if (Math.min(low, high) < Math.max(THIN_FLOOR, join)) return false
+    const up = ups.reduce((n, h) => n + (h >= f.from && h <= f.to ? 1 : 0), 0)
+    return (low <= minSlab && up > 0.9 * f.n) || (high <= minSlab && up < 0.1 * f.n)
+  }
+  let kept = faces.filter((f) => ((f.at > lo + minSlab && f.at < hi - minSlab) || thin(f)) && f.n >= minPoints && f.n >= minShare * total).sort((a, b) => b.n - a.n)
   const levels = []
   for (const f of kept) if (levels.every((l) => Math.abs(l.at - f.at) >= minGap)) levels.push(f)
   kept = levels.slice(0, Math.max(0, maxSlabs - 1)).sort((a, b) => a.at - b.at)

@@ -63,6 +63,7 @@ export const STUDIO_TOOLS = [
   ['extrude', 'Extrude', 'Solid'],
   ['revolve', 'Revolve', 'Solid'],
   ['thin-wall', 'Thin wall', 'Solid'],
+  ['rib', 'Rib', 'Solid'],
   ['sweep', 'Sweep', 'Solid'],
   ['loft', 'Loft', 'Solid'],
   ['hole', 'Hole', 'Solid'],

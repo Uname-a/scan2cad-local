@@ -87,6 +87,8 @@ export const THEIRS = [
   [D, ['Loft Wizard'], 'wizard-loft'],
   [Q, ['Blend'], 'loft', 'X17'],
   [B, ['Fillet'], 'round'],
+  [D, ['Full round', 'Face round'], 'round'],
+  [Q, ['Three-face round'], 'round'],
   [B, ['Variable Fillet', 'Face Fillet', 'Full Round', 'Hold line', 'Conic fillet', 'Three-face round'], { item: 'X18' }],
   [D, ['Estimate radius', 'Radius from mesh'], 'rounds-read'],
   [B, ['Draft', 'Draft a face'], 'draft'],

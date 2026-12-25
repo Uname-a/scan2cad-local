@@ -40,7 +40,14 @@ export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations'
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
 
 /** A kind no script builds, in words; one not here by its own name. */
-const KIND_WORDS = { replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', fill: 'an opening filled', sheet: 'a sheet' }
+const KIND_WORDS = { replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', fill: 'an opening filled', sheet: 'a sheet', rib: 'a rib filled in from one line' }
+
+/** What is of a kind the scripts build, but made in a way they have no step for (PARITY.md X18, X19, X22), in words; null where it is not. */
+const WHOLE = {
+  extrude: (f) => (f.thin ? 'a thin wall along the lines of its sketch' : null),
+  fillet: (f) => (f.full?.length ? 'a whole face rounded from side to side' : f.between?.length ? 'a round between two sets of faces' : null),
+  shell: (f) => (f.walls?.length ? 'a shell with walls of their own thickness' : null),
+}
 
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
@@ -620,7 +627,8 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       const held = sketchTies({ entities: f.sketch?.entities, constraints: f.sketch?.constraints, drawn, frame: f.frame })
       const on = sketchStand(f, bodyKey, (ref) => unmade(features, ref, made))
       steps.push({ kind: 'sketch', name: f.name, id: f.id, frame: f.frame, pieces, ties: held.ties, helpers: held.helpers.map((e) => ({ ...drawnPiece(e, f.frame), con: true })), loose: held.loose, ...(on ? { stand: on } : {}) })
-    } else if (f.kind === 'extrude') {
+    } else if (WHOLE[f.kind]?.(f)) missed.push(`${f.name}: ${WHOLE[f.kind](f)}`)
+    else if (f.kind === 'extrude') {
       const sk = sketchOf(features, f.sketchId)
       const x = f.extent ?? {}
       const e = exprsOf(f)

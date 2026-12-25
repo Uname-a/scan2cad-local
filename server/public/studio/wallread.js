@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Under Shell's and Thicken's thickness (PARITY.md X22): the wall the scan
 // itself has, read where both skins were scanned (wallmaths.js), how much it
-// spreads, and the round value nearest to it, each a press.
+// spreads, and the round value nearest to it, each a press. Of a wall of its
+// own, at the faces picked for it alone.
 
 import { num } from '../format.js'
 import { mark, t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { hasTriangles, moved, scanWhole } from './scan.js'
-import { back, placed } from './rigid.js'
+import { back, placed, pointed } from './rigid.js'
 import { call, session } from './session.js'
 import { make } from './shell-ui.js'
 import { wallOffers } from './wallmaths.js'
@@ -34,34 +35,43 @@ async function placesOn(id) {
 }
 /**
  * The walls of the scan, { walls: [{ mm, spread, share }], range: how thick it is where none is agreed on }: of a body to be hollowed those less than half as thick as it is
- * small, of a surface to be thickened (at: its places) those beside it, not from one side of the scan to the other.
+ * small, of a surface to be thickened or a face those beside it, not from one side of the scan to the other. at: its places, { P, N (the ways the
+ * part looks there, where only the skin that looks so counts), within (as wallmaths.js takes them) }, or null for the whole scan.
  */
 async function wallsRead(at) {
   const w = await scanWhole()
   if (!w) return { walls: [], range: null }
   const box = session.state?.scan?.bounds
   const size = box ? box.max.map((x, k) => x - box.min[k]).sort((a, b) => a - b)[at ? 1 : 0] : Infinity
-  const key = JSON.stringify([w.n, session.state.scan.pose, at?.length, at?.slice(0, 6), size])
+  const key = JSON.stringify([w.n, session.state.scan.pose, at?.P.length, at?.P.slice(0, 6), at?.P.slice(-6), size])
   if (last?.key === key) return last.got
   const m = moved()
   const home = at && m ? back(m) : null
-  const P = at && (home ? Array.from({ length: at.length / 3 }, (_, i) => placed(home, at.slice(3 * i, 3 * i + 3))).flat() : at)
-  const got = await w.mesh.ask('walls', { near: P ? { P, within: 1.5 } : null, under: size / 2 })
+  const carried = (list, by) => (home && list ? Array.from({ length: list.length / 3 }, (_, i) => by(home, list.slice(3 * i, 3 * i + 3))).flat() : list)
+  const near = at && { P: carried(at.P, placed), ...(at.N ? { N: carried(at.N, pointed) } : {}), within: at.within }
+  const got = await w.mesh.ask('walls', { near, under: size / 2 })
   last = { key, got }
   return got
 }
 
-/** What stands under the thickness: the form asks for it each time the field is drawn, the same one. held(): what the form holds; put(v): a value into the field. */
-export function wallLine({ sheet, held, put }) {
+/**
+ * What stands under the thickness: the form asks for it each time the field is drawn, the same one. put(v): a value into the field.
+ * Of the whole scan; or sheet(): the surface it is read beside; or places(): the places it is read at, as wallsRead takes them, and missing: what to do where there are none.
+ */
+export function wallLine({ sheet, places, missing, put }) {
   if (!hasTriangles()) return () => null
   const el = make('div', { class: 'sf-note wl', role: 'status' })
   const start = () => el.replaceChildren(make('button', { class: 'small', type: 'button', text: t(READ), title: t('Looks through the scan where both skins of the wall were scanned'), click: read }))
   async function read() {
     let at = null
-    if (sheet) {
+    if (sheet || places) {
       el.replaceChildren(make('p', { text: t('Reading the scan…') }))
-      at = await placesOn(held().sheet).catch(() => null)
-      if (!at?.length) return el.replaceChildren(make('p', { text: t('Choose the surface first: the wall is read beside it.') }), ...again())
+      if (places) at = places()
+      else {
+        const P = await placesOn(sheet()).catch(() => null)
+        at = P?.length ? { P, within: 1.5 } : null
+      }
+      if (!at) return el.replaceChildren(make('p', { text: missing ?? t('Choose the surface first: the wall is read beside it.') }), ...again())
     }
     el.replaceChildren(make('p', { text: t('Reading the scan…') }))
     try {

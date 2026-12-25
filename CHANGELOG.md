@@ -5,7 +5,15 @@ What changed in Scan2CAD Local, newest first. The version is in
 `desktop/package.json` and `server/package.json`, and in the installers'
 names. The engine is Banana Scan at the commit `engine.json` pins.
 
-## Unreleased
+## 0.13.0 — 2026-12-25
+
+**In short.** Holes of a pattern go right through a part made without an AI
+model (some were closed by a skin a thousandth of a millimetre thick). The scan
+can be mended in Studio's Mesh tab, a CAD file or a second scan laid beside the
+part and compared, and surfaces laid over a shape by themselves or by hand.
+Moulded parts keep their slanted walls. Captures of any maker's scanner clean
+up better, in a workspace of its own. The app can update itself from here on.
+A part changed with the new tools does not open in 0.12.0.
 
 - **Moulded parts with small rounds.** Without an AI model, a solid moulded or
   cast part whose walls lean is now built as it was drawn: its outline is taken
@@ -675,7 +683,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
-- **The engine is Banana Scan `a37e1fa`.** The above is in it, with slots and
+- **The engine is Banana Scan 0.16.0 (`dd93f98`).** It lays whole parts and
+  mirrored ones on a reference the right way, and turns an STL of a real part
+  to CAD in its own window.
+- **The engine was Banana Scan `a37e1fa` before that.** The above is in it, with slots and
   the virtual caliper, since `7d8cde7` curves, ribs, walls of a thickness each, a
   reference beside the part, a STEP body moved onto its scan and shorter waits on
   scans of millions of triangles, and since `365280f` what a surface, a face, a pattern and an

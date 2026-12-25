@@ -506,9 +506,18 @@ F7 to F10 (`AUDIT-2026-11-30.md`); W75, W76, W80, and W86 but a scanner's own P3
 file, which waits for one; K91 to K94; the 3MF's colours (K48, K53, K63).
 K80 is in, switched off: its "Done
 when" is not met. K90's is met but for the thinnest places: 2.0 % of the moulded
-cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `0d14595` since 25 December (surfaces), `a37e1fa`, `7d8cde7`, `365280f` and `7300ac9` before it: Y45, Y46, Y47 and the virtual caliper in
+cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `dd93f98` since 25 December (surfaces, alignment, and what the app asked for),
+`0d14595`, `a37e1fa`, `7d8cde7`, `365280f` and `7300ac9` before it: Y45, Y46, Y47 and the virtual caliper in
 Studio; in a check they are left (`CAPTURE.md`). W90 and W91, the gears and
 splines (`ec7bc08`).
+
+**Landed on 25 December:** Studio's Mesh tab (X34, decided yes) and a CAD file or
+a scan beside the part (X9); the automatic surface, held edges, open surfaces and
+rounds by numbers (X25, X23, X24, X11); moulded parts drawn with their draft (A3);
+the capture `f3759c9c`, lost to a frozen engine page, back at 83.4 %; the holes
+closed by a skin a thousandth thick, opened (A9). Not done, on a branch of its own
+(`claude/sound-solids`): the built-in route can still make faces under 0.01 mm
+without a word, on the bench's flange, milled part, block, half and wedge, and a bolt.
 
 **1. Land what is built.** Nothing waits (24 December, afternoon): every
 branch is in `dev`, in both repositories, and the finished ones are deleted.
@@ -541,8 +550,7 @@ order given, two or three workers at once.
 - *A release:* 0.12.0 is tagged and has none, so that one or the next
   version: REL-1, K56, W82 (P1); W71.
 - *To decide:* in
-  `PARITY.md`: 6, the seven parts of X44 (P1); 1, SOLIDWORKS for X36 (P1); 3,
-  the mesh tools in Studio (X34; proposed: yes); 7, the two programs' mouse
+  `PARITY.md`: 6, the seven parts of X44 (P1); 1, SOLIDWORKS for X36 (P1); 7, the two programs' mouse
   (X42); 2, the free-form cage (X27; proposed: after X44). In `CAPTURE.md`: 9,
   10 and 14; 5 only if a phone is wanted. In `PLAN.md`: 3, the inbox on or off
   at first (it is on). In `STUDIO.md`: a part number given to a finished part
@@ -686,5 +694,13 @@ to X7, X10 (the app's half), X12 and X16; what each left is in that plan's
 | 12 | **Surface bodies in a STEP** (`PARITY.md` X39) | QuickSurface, Design X | Open. `reverse_export_step` writes the solids and the patch networks; a fitted, trimmed or imported surface that is no network is left out, and named in `bodies` it is refused. Wanted: `reverse_export_step { bodies: [ids], sheets: true }`, each surface body written as a SHELL_BASED_SURFACE_MODEL with its name and colour. Until then Studio's *Write a STEP* says by name which bodies are not in the file. |
 | 13 | **Curves in 3D** (`PARITY.md` X15) | Design X | Built at `1aa1b48` and used: the kind `curve` with its seven sources. Still short: (a) a tube's middle (`source: { by: "tube" }`) ends before the tube does, 0.7 and 1.5 mm of 57.71 in two traces of the bench plate's bar, and it stops where the tube changes its size: wanted, a trace carried on to the tube's end face, and one allowed to change its size. (b) `by: "offset"` past the edge of the scan's surface can lie 0.17 mm off its true place while `fit` says 0.07: the error told there should count what lies past the edge. The box says both. (c) A spiral, and a curve blended between two others. (d) `by: "rim"` with `near` on a body takes the nearest rim there is: with the hole it was read on suppressed, a 9.42 mm rim became the plate's 380 mm one with status ok. Wanted: a failure, or a note, where the rim it was made on is gone. (e) A loft whose sections go back on themselves, and a sweep's guide that does not touch its section, are built without a word: a note of the engine's would reach an agent too. |
 | 14 | **A body refitted, what is left** (`PARITY.md` X21) | Design X | Built at `1aa1b48` and used. Still asked for: (a) the warning names the faces of "another shape" by their middle distance alone, two on the plain STEP of the m12-charger where 13 of 54 lie 0.4 to 2.3 mm off over a sixth of themselves or more; the app measures that itself. (b) `{ kind: "refitBody", hold: "loose" }` on that body is refused, "an edge stays open at (8.34, 37.00, 4.25)", with a corner told at (-4494.4, -148.1, -572.3) that is passed by 0.00 mm, and with the advice to hold a face loosely that is held so: the app leaves both out. Tight or loose, "nothing is left of a face" refuses the bench's flange and block at slivers of 0.0 to 0.1 mm², and the fulcrum's STL-to-CAD body; the face named, left where it is, breaks as before, and only with the faces it meets left too does it go. The app offers that; the engine could take such slivers out, or leave them by itself. (c) tori and freeform faces are never moved, nor what runs on smoothly from them (a bent pin). (d) which row of the history is under way is told, not how far a refit is: the app counts the seconds. |
+
+**Built since the rows above were written,** in the engine at `dd93f98` (25 December),
+the app not yet using them: 7 (i) and (j); 8 (a), as `turnAbout`, and (b), as `back` and
+`back2`; 11 (a), as `thin.toPart`, (b) and (e); 12, as `sheets: true`; 13 (a), as `toEnd`
+and `throughSizes`, (b), (d) and (e); 14 (b), a sliver taken off or left and told in
+`refit.slivers`. The bench's flange and block and the fulcrum's body were not tried on
+14 (b). Of 9 (b), whole parts and mirrored ones are laid right or told; a third of a part
+can still land wrong unsaid. A project using the new fields is refused by an older engine.
 
 The comparison with Revo Design behind the Revo items is the "Scan2CAD vs Revo Design" page: Revo Design's 51 published features matched against Banana Scan, 33 have, 12 partial, 6 missing.

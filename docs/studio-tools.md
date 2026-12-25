@@ -1,14 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Studio's tools, each seen to work
 
-Engine: Banana Scan 0d14595 (ScanRuler 0.15.11). Run of 2026-12-25: every answer
-as on `a37e1fa`, to the last digit shown. The table joins runs made on two branches that
-day; it has not been run whole since they were joined.
+Engine: Banana Scan 0.16.0 (`dd93f98`). Run whole on 2026-12-25, on the build it was made
+from: all 88 tried here answered. The table's figures are of runs made on `0d14595` that day.
 
-Eighty-four of the ribbon's tools were each run once to an OK on a made-up part,
+Eighty-eight of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. The other 30 are not
-tried here: aligning in one box, measuring, writing a STEP, selecting, the
+stand here with the reason; in this run there is none. The other 57 are not
+tried here: the Mesh tab, aligning in one box, measuring, writing a STEP, selecting, the
 regions, and what is made from them. They work in the page, or put several of the engine's tools together.
 
 Run it again after the engine moves, or after a change to the ribbon or to a

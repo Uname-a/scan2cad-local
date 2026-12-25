@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Surfaces closed into a solid by hand.** Studio's *Surface* tab has *Cut and
+  sew*: surfaces fitted to the scan are carried on until they cross, each cut by
+  the others with the piece you choose kept, then sewn, a solid where no edge
+  stays open; else it says how many are, and shows them in red. *Fill an
+  opening* closes one with a patch, and *Cut, keep a side* cuts a body with a
+  surface, you clicking the side to keep.
 - **How well what you fitted is known.** In Studio a cylinder or a ball fitted
   to the scan has its own ± beside its diameter, and a dimension between fitted
   elements has one in its answer: from the scatter of the points, how much was

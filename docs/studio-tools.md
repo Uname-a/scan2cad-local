@@ -140,6 +140,12 @@ point, a plane there, a line parallel through a point) were tried in the window
 on the plate, by the menus of *Plane by…*, *Line by…* and *Point by…* and from
 elements picked together, not through the Construct box.
 
+"Cut and sew", "Fill an opening" and "Cut, keep a side" (X24) were tried in the
+window on a made-up part of four planes, a cylinder and a domed top: six fitted
+surfaces closed into a solid in one press, its STEP read back closed; the same
+undone, done again and tried with nothing carried on; its top filled with a
+patch; the solid cut by a surface, each side clicked in turn.
+
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six
 patches clicked, changed and undone.

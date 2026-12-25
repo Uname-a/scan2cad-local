@@ -198,6 +198,7 @@ body.sketching :is(#st-tabs, #st-tools, #st-side, .st-undo, #st-search, #st-rese
 .cut-rows[hidden] { display: none; }
 .cut-tick { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: 400; }
 .cut-tick input { flex: none; width: auto; margin: 0; }
+.cl-form .cut-line .cut-tick { flex: 0 0 104px; overflow-wrap: anywhere; }
 /* Align the scan (align.js): three rows, each a source and a way. */
 .al-form { gap: var(--s3); }
 .al-row { display: grid; gap: var(--s1); }

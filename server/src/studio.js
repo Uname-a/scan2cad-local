@@ -50,6 +50,7 @@ import { readMakers } from './makers.js'
 import { toolRefused } from './manycopies.js'
 import { summarizeModel } from './model.js'
 import { BY_HAND, handProject } from './byhand.js'
+import { closedFrom, putBehind } from './behind.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
@@ -738,6 +739,7 @@ export class Studio {
       const brief = (await call('reverse_feature_list', { detail: 'brief' }))?.json ?? {}
       const full = (await call('reverse_feature_list', { detail: 'full' }))?.json ?? {}
       const parameters = (await call('reverse_parameter_list'))?.json ?? {}
+      s.closedFrom = closedFrom(full.features)
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.state = {
         job: s.id,
@@ -991,6 +993,8 @@ export class Studio {
       if (s.shape?.of === s.seq && s.shape.answer.faces && s.shape.answer.colours) return s.shape.answer
       let check = null
       try {
+        // A surface a solid was closed from is not written a second time beside it.
+        await putBehind({ from: s.closedFrom ?? new Set(), bodies: s.state.bodies, put: (s.behind ??= new Set()), set: (body, visible) => tryCall('reverse_body_set', { body, visible }) })
         check = await this.steps.waitForBodies(call, { log: () => {}, signal, solidMs: SOLID_MS, pauseMs: 250 })
       } catch (err) {
         if (err.code !== 'no_solid') throw err

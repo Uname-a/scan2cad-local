@@ -356,7 +356,7 @@ all four:
 | | Design X | QuickSurface Pro | Now | Missing |
 |---|---|---|---|---|
 | One fitted surface | Mesh Fit | Fit Surface | Yes, its net seen on the scan | Its flow turned, its edges held (X23, the engine's) |
-| Trim, extend, fill, sew by hand | A full set | Trim by picking pieces | Automatic closing only | X24 |
+| Trim, extend, fill, sew by hand | A full set | Trim by picking pieces | Cut, filled and sewn by hand; the pieces are not shown apart yet | X24 |
 | Automatic, always closed | Auto Surface | Automatic surface | Closes some parts | X25 |
 | Drawn patch by patch | Exact Surfacing | Free Form | Yes, in Studio's view | A body's edge as a boundary (X26); X27 |
 | Free and prismatic in one part | Hybrid modelling, with the same kernel | Its usual way | Freeform pieces on a base of profiles (`ROADMAP.md` A6) | X28 |
@@ -897,6 +897,33 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   cylinder and one fitted surface is closed into a valid solid by hand, in
   the order a QuickSurface tutorial does it, and its STEP reads back
   closed.
+  *Its first part built 24 December*, all with what the engine does today
+  (`365280f`), three boxes on Studio's *Surface* tab
+  (`studio/closeform.js`, `closing.js`):
+  **Cut and sew**: the open surfaces, each ticked, with the piece of it that
+  stays (on the scan, the largest, the smallest, uncut, or clicked); carried on
+  past their edges first by a length to type, each cut by all the others at
+  once, then sewn; a solid where no edge stays open, else how many edges are,
+  how long, in red in the view. What it does stands on the part and can be done
+  again with other choices; OK keeps it as one step of undo.
+  **Fill an opening**: an open edge clicked, its round of three to six edges
+  closed with a patch, touching the faces there or tangent, and sewn.
+  **Cut, keep a side**: a body or a surface cut by another, the side clicked.
+  The surface a solid was closed from is put out of sight by the service while
+  the solid stands (`src/behind.js`), or the STEP would hold the part twice.
+  *Tried* in the window on a made-up part of four planes, a cylinder and a
+  domed fitted surface: the six surfaces closed in one press into a valid solid
+  of 6 faces, all of the scan within 0.1 mm (rms 0.016 mm), its STEP read back
+  closed; with nothing carried on, 15 edges left open and said; the top filled
+  as a patch instead, touching: a solid too, its STEP read back closed (tangent
+  left two edges open, 60 mm, and said so); the solid cut by a surface, either
+  side clicked. The surfaces were fitted by the engine's own calls, not by
+  clicks, on a made scan: a real scan and a tutorial followed by hand are left.
+  *Left, for the engine* (the calls are in `FEATURES.md`, engine table, row
+  6): the pieces shown apart before one is kept; a piece that is neither the
+  largest, the smallest nor on the scan; a surface itself drawn, not only its
+  edges; sewing with a tolerance; an offset of a surface; a fill where the scan
+  shows nothing; a solid of faces the scan does not show.
 - **X25 · engine · L · P1 · An automatic surface that always closes.**
   `reverse_network_auto` lays patches along the scan's creases and leaves
   out what it cannot lay out (the bracket: 72 %). From Studio it covered a
@@ -1218,7 +1245,8 @@ step 1 waits for you but for X2, which is built; steps 2 and 3 are built;
 of step 4 X23 and X26 are but for what the engine lacks, and X24 and X25
 are left; of step 5 X36; then 6 to 8. Two changes: X21's Extend came
 before X24, which needs it (built 24 December), and X30 before X27, whose
-proof uses its zebra.
+proof uses its zebra. X24's three boxes are built since, but for what the
+engine lacks.
 X44 orders the P2s alone, so the P1s do not wait for it.
 
 1. **First:** X44 run once as the baseline (yours: your parts, your hand,

@@ -5,7 +5,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { checkBefore, faceToldBy, readBefore } from '../src/beforefeature.js'
 import { scriptPlan } from '../src/cadscript.js'
+import { looseEnds } from '../src/looseends.js'
 import { likeFace, placesOver, skinOf } from '../public/studio/faceskin.js'
 import { fieldRaw, fieldsOf } from '../public/studio/formmodel.js'
 import { handleOf } from '../public/studio/handlemath.js'
@@ -97,4 +99,41 @@ test('the CAD scripts say of a rib, a thin wall, a shell with its own walls and 
   ]) assert.deepEqual(plan(f).missed, [words])
   // Without them, a step as ever.
   assert.deepEqual(plan({ kind: 'shell', name: 'Hollow', faces: [{ centroid: [0, 0, 0] }], thickness: 2, walls: [] }).missed, [])
+})
+
+test('a thin wall whose carried-on ends no longer reach the part is found, one drawn to end in the air is not', async () => {
+  const frame = { origin: [0, 0, 5], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }
+  const entities = [{ kind: 'line', id: 1, a: [0, 0], b: [10, 0] }, { kind: 'line', id: 2, a: [10, 0], b: [14, 0] }]
+  const wall = { id: 9, kind: 'extrude', op: 'join', sketchId: 8, thin: { thickness: 2, side: 'both' }, extent: { kind: 'distance', from: 0, to: 6 }, result: { status: 'ok' } }
+  const sketch = (constraints) => ({ id: 8, kind: 'sketch', frame, sketch: { entities, constraints } })
+  const asked = []
+  const call = (t) => async (tool, { rays }) => (asked.push(rays.length), { json: { rays: rays.map(() => ({ hits: [{ t, way: 'leave' }] })) } })
+  const held = [{ kind: 'parallel', a: 2, b: 1 }]
+  assert.deepEqual(await looseEnds(call(0.3), [sketch(held), wall]), { 9: 1 })
+  // Its other end was never carried on: it is not asked about.
+  assert.deepEqual(asked, [6])
+  assert.deepEqual(await looseEnds(call(2), [sketch(held), wall]), {})
+  for (const list of [[sketch([]), wall], [sketch(held), { ...wall, op: 'cut' }], [sketch(held), { ...wall, suppressed: true }], [sketch(held), { ...wall, thin: undefined }]]) assert.deepEqual(await looseEnds(call(0.3), list), {})
+  assert.equal(asked.length, 2)
+})
+test('a round between faces is read on the part as it stood before it: its faces found again, their edges read', async () => {
+  const list = [
+    { index: 0, kind: 'plane', centroid: [0, 0, 0], normal: [0, 0, -1] },
+    { index: 3, kind: 'plane', centroid: [0, -20, 15], normal: [0, -1, 0] },
+    { index: 4, kind: 'plane', centroid: [0, -18, 15], normal: [0, 1, 0] },
+    { index: 7, kind: 'plane', centroid: [-30, 0, 15], normal: [-1, 0, 0] },
+  ]
+  assert.equal(faceToldBy(list, { kind: 'plane', centroid: [0, -18.5, 15], dir: [0, -1, 0] }), 3)
+  assert.equal(faceToldBy(list, 7), 7)
+  assert.equal(faceToldBy(list, 5), null)
+  assert.equal(faceToldBy(list, { kind: 'cylinder', centroid: [0, 0, 0] }), null)
+  const calls = []
+  const call = async (tool, args) => (calls.push([tool, args]), { json: tool === 'reverse_body_describe' ? { bodies: [{ faceList: list }] } : { edges: [] } })
+  const round = { body: 2, between: [[{ kind: 'plane', centroid: [0, -20, 15], dir: [0, -1, 0] }], [{ kind: 'plane', centroid: [-30, 0, 15], dir: [-1, 0, 0] }]] }
+  assert.deepEqual(await readBefore(call, checkBefore({ round })), { read: { edges: [] } })
+  assert.deepEqual(calls.at(-1), ['reverse_body_fillet_read', { body: 2, edges: [{ faces: [3, 7], optional: true }] }])
+  assert.deepEqual(await readBefore(call, { round: { ...round, between: [[{ kind: 'cone', centroid: [0, 0, 0] }], round.between[1]] } }), { read: null })
+  assert.match(checkBefore({ round: { body: 2, between: [[1], []] } }), /both sets/)
+  assert.match(checkBefore({ rays: [{ from: [0, 0], dir: [1, 0, 0] }] }), /what to read/)
+  assert.match(checkBefore({}), /what to read/)
 })

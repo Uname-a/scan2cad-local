@@ -10,7 +10,7 @@ import { skinOf } from './faceskin.js'
 import { plainly } from './plaintext.js'
 import { roundRead } from './roundread.js'
 import { hasTriangles } from './scan.js'
-import { call } from './session.js'
+import { call, readBefore } from './session.js'
 import { make } from './shell-ui.js'
 import { viewer } from './view.js'
 
@@ -33,7 +33,7 @@ export function roundAids(host) {
   /** A round opened again: its edges are gone from the part. The engine still knows picked ones, and fits the radius to them itself. */
   const standing = () =>
     held().between
-      ? say(t('This round is on the part already, and the edges between its faces are gone: they are read while a round is new.'))
+      ? say(t('A preview of the round took the edge away meanwhile: press it again.'))
       : el.replaceChildren(make('p', { text: t('This round is on the part already: its radius is read off the scan by fitting it again.') }), button(t('Fit it to the scan'), () => host.form().set('radius', 'fit'), t('Its radius as the scan has it, when you press Preview or OK')))
   /** The edges read: those picked, or where a face of one set meets one of the other. */
   function edgesNow() {
@@ -46,6 +46,8 @@ export function roundAids(host) {
     const { body, between } = held()
     const reading = () => el.replaceChildren(make('p', { text: t('Reading the scan…') }))
     if (host.stands()) {
+      // Between faces the edge is gone, and with it what is read: the part is asked as it was before the round.
+      if (host.editing && between) return readAgain(body, between)
       reading()
       if (!(await host.back())) return standing()
     }
@@ -56,8 +58,23 @@ export function roundAids(host) {
     // A preview made meanwhile took the edges away.
     if (host.stands()) return standing()
     if (!r.ok) return say(plainly(r.error))
-    const got = roundRead(r.json)
-    if (!got) return say([t('The scan shows no round there.'), whyNone(r.json)].filter(Boolean).join(' '))
+    tell(r.json)
+  }
+  async function readAgain(body, between) {
+    if (between.length !== 2 || between.some((x) => !x?.length)) return say(t('Pick faces in both sets first: the scan is read where they meet.'))
+    el.replaceChildren(make('p', { text: t('Reading the scan…') }))
+    try {
+      const r = await readBefore({ feature: host.editing, round: { body, between } })
+      if (r.error) say(plainly(r.error))
+      else if (!r.read) say(t('Its faces were not found on the part as it was before the round: pick them again.'))
+      else tell(r.read)
+    } catch (err) {
+      say(err.message)
+    }
+  }
+  function tell(json) {
+    const got = roundRead(json)
+    if (!got) return say([t('The scan shows no round there.'), whyNone(json)].filter(Boolean).join(' '))
     const put = (v, text, title) => button(text, () => host.form().set('radius', v), title)
     el.replaceChildren(
       make('div', { class: 'wl-row' },

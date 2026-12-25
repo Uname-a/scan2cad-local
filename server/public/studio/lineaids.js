@@ -2,17 +2,18 @@
 // Beside the forms of Thin wall and Rib (PARITY.md X19): the band the wall takes
 // up along its line drawn in the view, and under its thickness what the scan
 // has there, read across the line (acrossmaths.js): how thick, how much each
-// side leans, and whether the line lies in its middle.
+// side leans, and whether the line lies in its middle. A thin wall opened again
+// says whether its ends are in the part still, and carries them on anew.
 
 import { num } from '../format.js'
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import { len, tu } from '../lengths.js'
 import { draftOffer } from './acrossmaths.js'
 import { back, placed, pointed } from './rigid.js'
 import { hasTriangles, moved, scanWhole } from './scan.js'
-import { featureFull, session } from './session.js'
+import { call, featureFull, session } from './session.js'
 import { make } from './shell-ui.js'
-import { movedBy, runsOf, sidesOf } from './thinmaths.js'
+import { endRays, freeEnds, movedBy, runsOf, sidesOf } from './thinmaths.js'
 import { viewer } from './view.js'
 import { wallOffers } from './wallmaths.js'
 
@@ -98,12 +99,32 @@ export function lineAids(host) {
   }
   start()
 
+  // ---- its ends, once it stands
+
+  const ends = make('div', { class: 'sf-note wl', role: 'status' })
+  async function lookAtEnds() {
+    ends.replaceChildren()
+    const { op, thin, sketchId } = held()
+    const row = session.state?.features.find((f) => f.id === host.editing)
+    if (rib || !host.editing || op !== 'join' || !thin || sketchId === undefined || row?.status !== 'ok' || session.busy) return
+    const f = await sketchNow()
+    if (!f?.frame) return
+    const { rays, ends: n } = endRays(held(), { frame: f.frame, entities: f.sketch.entities })
+    if (!n) return
+    const r = await call('reverse_body_probe', { rays }, { quiet: true })
+    const free = r.ok ? freeEnds(r.json.rays.map((x) => x.hits ?? []), n) : 0
+    if (gone || !free) return
+    ends.replaceChildren(make('p', { text: tn(free, '{n} end of the wall stands free of the part, or reaches it only in part.', '{n} ends of the wall stand free of the part, or reach it only in part.') }), button(t('Carry them on anew'), host.anew, t('Draws the wall’s ends again as far as the part is now, longer or shorter')))
+  }
+
   let line = null
   return {
-    below: { [at.thick]: hasTriangles() ? () => el : () => null },
+    below: { [at.thick]: hasTriangles() ? () => el : () => null, ...(rib ? {} : { 'thin.side': () => ends }) },
+    stood: lookAtEnds,
     changed() {
       const now = JSON.stringify(held().sketchId)
-      if (line !== null && line !== now) start()
+      if (line === null) lookAtEnds()
+      else if (line !== now) start()
       line = now
       draw()
     },

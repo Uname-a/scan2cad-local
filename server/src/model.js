@@ -10,6 +10,8 @@
 import { isGone, orElse } from './afresh.js'
 import { checkFaceEdit, faceEditWord, makeFaceEdit } from './faceedits.js'
 import { checkFace, faceFeatures, faceWord } from './facefeature.js'
+import { moreNumbers, moreRefused, moreSet } from './featurenumbers.js'
+import { looseEnds } from './looseends.js'
 import { madeFrom } from './makers.js'
 import { parametersRefused, patternOf } from './manycopies.js'
 import { addNewSketch, checkNewSketch, freeName, MAX_NEW } from './newsketch.js'
@@ -31,9 +33,11 @@ export function keyField(f) {
     case 'shell':
     case 'thicken':
     case 'extract':
+    case 'rib':
       return 'thickness'
     case 'fillet':
-      return 'radius'
+      // A whole face's round has its radius from the face's own width.
+      return f.full?.length ? null : 'radius'
     case 'chamfer':
     case 'offsetBody':
     case 'extend':
@@ -59,6 +63,7 @@ export function keyLabel(f) {
     case 'shell':
     case 'thicken':
     case 'extract':
+    case 'rib':
       return 'thickness'
     case 'fillet':
       return 'radius'
@@ -77,7 +82,7 @@ export function keyLabel(f) {
 }
 
 /** Kinds whose key number must be above zero. */
-const POSITIVE = new Set(['extrude', 'revolve', 'shell', 'thicken', 'extract', 'fillet', 'chamfer', 'hole', 'extend'])
+const POSITIVE = new Set(['extrude', 'revolve', 'shell', 'thicken', 'extract', 'fillet', 'chamfer', 'hole', 'extend', 'rib'])
 
 /**
  * The `set` that gives a feature (as reverse.feature.list gives it whole) a
@@ -104,8 +109,10 @@ export function keySet(f, value) {
     case 'shell':
     case 'thicken':
     case 'extract':
+    case 'rib':
       return { thickness: v }
     case 'fillet':
+      if (f.full?.length) break
       return { radius: v }
     case 'chamfer':
     case 'offsetBody':
@@ -146,7 +153,8 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)
 /**
  * The tree for the page, from reverse.feature.list (brief and full) and
  * reverse.parameter.list: each feature with its status, its key number and
- * whether it can be edited here, each sketch with its dimensions, what
+ * whether it can be edited here, each sketch with its dimensions and each
+ * feature with the numbers it has beside its key one (featurenumbers.js), what
  * each is made from (from: ids of sketches, of surfaces it cuts with), and
  * how many copies a pattern makes of what (pattern: manycopies.js).
  */
@@ -165,15 +173,17 @@ export function summarizeModel(brief, full, parameters) {
       ...(madeFrom(f).length ? { from: madeFrom(f) } : {}),
       ...(patternOf(f) ? { pattern: patternOf(f) } : {}),
     }
-    if (b.value !== undefined && field) {
-      Object.assign(row, { value: round(b.value), unit: b.unit, label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
+    // A rib's is not among those the engine gives in brief.
+    const value = b.value ?? (f.kind === 'rib' ? f.thickness : undefined)
+    if (value !== undefined && field) {
+      Object.assign(row, { value: round(value), unit: b.unit ?? 'mm', label: keyLabel(f), ...(expr ? { expr } : {}), editable: !expr && b.status !== 'rolled back' })
     }
     if (f.kind === 'sketch' && f.sketch) {
       const entities = f.sketch.entities ?? []
       row.dimensions = (f.sketch.constraints ?? [])
         .filter((c) => DIMENSION_KINDS[c.kind])
         .map((c) => ({ id: c.id, kind: c.kind, label: dimensionLabel(c, entities), value: round(c.value), unit: DIMENSION_KINDS[c.kind], relation: c, ...(c.expr ? { expr: c.expr } : {}), editable: !c.expr }))
-    }
+    } else if (moreNumbers(f).length) row.dimensions = moreNumbers(f).map((x) => ({ ...x, value: round(x.value), editable: !x.expr && b.status !== 'rolled back' }))
     return row
   })
   return {
@@ -200,6 +210,8 @@ export async function readModel(call) {
   const full = wholeAnswer((await call('reverse_feature_list', { detail: 'full' })).json)
   const parameters = (await call('reverse_parameter_list', {})).json
   const tree = summarizeModel(brief, full, parameters)
+  const loose = await looseEnds(call, full?.features).catch(orElse({}))
+  for (const f of tree.features) if (loose[f.id]) f.loose = loose[f.id]
   // How many copies a pattern may make goes by the faces of what it copies.
   if (tree.features.some((f) => f.pattern)) tree.bodies = ((await call('session_state', {})).json?.plugins?.reverse?.bodies ?? []).map(({ id, name, faces }) => ({ id, name, faces }))
   return tree
@@ -262,6 +274,7 @@ export function planEdits(tree, edits) {
   const params = []
   const features = []
   const sketches = new Map()
+  const more = new Map()
   const sheets = []
   const adds = []
   const states = planStates(tree, edits, problems)
@@ -280,12 +293,17 @@ export function planEdits(tree, edits) {
       else if (!Number.isFinite(value)) problems.push(`${f.name}: not a number.`)
       else features.push({ id: f.id, name: f.name, value })
     } else if (e?.type === 'dimension') {
-      const f = tree.features.find((x) => x.id === e.sketch && x.kind === 'sketch')
+      const f = tree.features.find((x) => x.id === e.sketch)
       const d = f?.dimensions?.find((x) => x.id === e.id)
       const value = Number(e.value)
+      const wrong = d && f.kind !== 'sketch' ? moreRefused(f.kind, d, value) : null
       if (!d) problems.push(`No dimension ${e.id} in sketch ${e.sketch}.`)
       else if (!d.editable) problems.push(`${f.name}, ${d.label}: it follows the expression ${d.expr} — change that instead.`)
-      else if (!Number.isFinite(value) || value <= 0 || (d.unit === '°' && value >= 180)) problems.push(`${f.name}, ${d.label}: ${d.unit === '°' ? 'an angle between 0 and 180°' : 'a length above 0'}.`)
+      else if (wrong) problems.push(`${f.name}, ${d.label}: ${wrong}.`)
+      else if (f.kind !== 'sketch') {
+        if (!more.has(f.id)) more.set(f.id, { id: f.id, name: f.name, numbers: [] })
+        more.get(f.id).numbers.push({ id: d.id, label: d.label, value, unit: d.unit })
+      } else if (!Number.isFinite(value) || value <= 0 || (d.unit === '°' && value >= 180)) problems.push(`${f.name}, ${d.label}: ${d.unit === '°' ? 'an angle between 0 and 180°' : 'a length above 0'}.`)
       else {
         if (!sketches.has(f.id)) sketches.set(f.id, { id: f.id, name: f.name, dimensions: [] })
         sketches.get(f.id).dimensions.push({ id: d.id, label: d.label, value })
@@ -344,7 +362,7 @@ export function planEdits(tree, edits) {
   if (many) problems.push(many)
   for (const s of sheets) if (sketches.has(s.id)) problems.push(`${s.name}: change its dimensions in the sketch or in the list, not in both.`)
   if (problems.length) throw new Error(problems.join(' '))
-  return { params, features, sketches: [...sketches.values()], sheets, states, adds }
+  return { params, features, ...(more.size ? { more: [...more.values()] } : {}), sketches: [...sketches.values()], sheets, states, adds }
 }
 
 /**
@@ -363,6 +381,11 @@ export async function applyEdits(call, plan) {
     const f = (await call('reverse_feature_list', { feature: e.id, detail: 'full' })).json
     await call('reverse_feature_update', { feature: e.id, set: keySet(f, e.value) })
     done.push(`${f.name}: ${keyLabel(f)} ${said(e.value, /angle/.test(keyLabel(f)) ? '°' : 'mm')}`)
+  }
+  for (const e of plan.more ?? []) {
+    const f = (await call('reverse_feature_list', { feature: e.id, detail: 'full' })).json
+    await call('reverse_feature_update', { feature: e.id, set: moreSet(f, e.numbers) })
+    for (const n of e.numbers) done.push(`${f.name}: ${n.label} ${said(n.value, n.unit)}`)
   }
   for (const s of plan.sketches) {
     const f = (await call('reverse_feature_list', { feature: s.id, detail: 'full' })).json

@@ -21,6 +21,7 @@
 //   POST /api/jobs/:id/studio/call { tool, args }
 //                                           { ok, json, text, images, error, stopped?, lost?, trust?, state? }
 //   POST /api/jobs/:id/studio/trust { element } | { dimension }
+//   POST /api/jobs/:id/studio/before { feature, round | rays }: read on the part as it stood before that feature (beforefeature.js)
 //                                           { trust }: the ± of what was fitted or measured (trust.js)
 //   POST /api/jobs/:id/studio/shape         { seq, solid, faces, colours, fit, before, failed }
 //   GET  /api/jobs/:id/studio/shape/:seq/(stl|faces|scan|reference)
@@ -52,9 +53,11 @@ import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
 import { readMakers } from './makers.js'
 import { toolRefused } from './manycopies.js'
+import { looseEnds } from './looseends.js'
 import { summarizeModel } from './model.js'
 import { BY_HAND, handProject } from './byhand.js'
 import { closedFrom, putBehind } from './behind.js'
+import { checkBefore, readBefore } from './beforefeature.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
@@ -791,6 +794,7 @@ export class Studio {
       const full = (await call('reverse_feature_list', { detail: 'full' }))?.json ?? {}
       const parameters = (await call('reverse_parameter_list'))?.json ?? {}
       s.closedFrom = closedFrom(full.features)
+      s.full = full.features ?? []
       const label = (x) => (x ? String(x).replace(/^Agent: /, '') : null)
       s.vertices = session.scan?.vertices ?? null
       const lay = JSON.stringify(s.state?.scan?.pose)
@@ -1006,6 +1010,38 @@ export class Studio {
     })
   }
 
+  /**
+   * Read on the part as it stood before one of its features (beforefeature.js), and the part put back as it was, though the
+   * reading failed or was stopped: no step of the history. { feature: its id, and what checkBefore takes }.
+   */
+  async before(id, { feature, ...what } = {}) {
+    const s = this.#of(id)
+    const asked = checkBefore(what)
+    if (typeof asked === 'string') throw new StudioError('bad', asked)
+    return this.#then(s, 'before', async ({ call }) => {
+      const to = s.state.features.findIndex((f) => f.id === feature)
+      if (to < 0) throw new StudioError('bad', 'The part has no such feature any more.')
+      // Not with the step's own signal: a Stop must not leave the part rolled back.
+      const own = this.#calls(s.abort.signal)
+      const checkpoint = (await call('history_checkpoint'))?.json?.checkpoint
+      let r
+      try {
+        await call('reverse_feature_rollback', { to, detail: 'none' })
+        r = await readBefore(call, asked)
+      } catch (err) {
+        if (err.code === 'cancelled' || err.code === 'page_lost') throw err
+        r = { error: plain(err) }
+      } finally {
+        const back = await own.tryCall('history_restore', { checkpoint })
+        // What was undone before cannot be done again: the engine's history went another way.
+        s.undone = []
+        s.putBack = true
+        await this.#refresh(s, back ? { how: 'restore', n: 0 } : { line: 'Rolled back for a reading, which could not be taken back', changes: true })
+      }
+      return { ...r, state: s.state }
+    })
+  }
+
   /** What failed, kept once: a feature that does not build is said by the step that made it, and by every shape after it. */
   #refused(s, list, about) {
     const said = (x) => `${x.name} ${x.words}`
@@ -1172,7 +1208,7 @@ export class Studio {
       // Read while the engine still built them (an alignment that carries the part answers before it has), they are read anew.
       const anew = s.state.building
       if (anew) s.state = { ...s.state, features: featuresOf(brief), bodies: bodiesOf((await call('session_state'))?.json) }
-      const answer = { seq, ...(anew ? { bodies: s.state.bodies } : {}), solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed, unbuilt: now.filter((f) => f.status === 'not built').map((f) => f.id) }
+      const answer = { seq, ...(anew ? { bodies: s.state.bodies } : {}), solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed, unbuilt: now.filter((f) => f.status === 'not built').map((f) => f.id), loose: await looseEnds(tryCall, s.full).catch(() => ({})) }
       if (answer.solid) {
         const dir = this.#dirFor(s, seq)
         const stl = path.join(dir, 'part.stl')

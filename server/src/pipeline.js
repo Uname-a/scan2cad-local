@@ -1694,7 +1694,7 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
   const r = result.review ?? {}
   const finish = result.agent?.finish
   const features = (tree?.features ?? [])
-    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}`).join(', ')}` : ''}`)
+    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}${d.expr ? ` = ${d.expr}` : ''}`).join(', ')}` : ''}`)
     .join('\n')
   const params = (tree?.parameters ?? []).map((p) => `- ${p.name} = ${p.expression} (${p.value} ${p.unit ?? ''})`).join('\n')
   return [

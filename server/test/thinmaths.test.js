@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chainsOf, movedBy, reachOf, runsOf, sidesOf } from '../public/studio/thinmaths.js'
+import { chainsOf, endRays, freeEnds, movedBy, reachOf, runsOf, sidesOf, tailsOf } from '../public/studio/thinmaths.js'
 
 const line = (a, b, more = {}) => ({ kind: 'line', a, b, ...more })
 const near = (a, b, off = 1e-6) => assert.ok(Math.abs(a - b) <= off, `${a}, not ${b}`)
@@ -38,4 +38,32 @@ test('how far an end goes on until it is in the part', () => {
   near(reachOf([hit([4, 'enter'], [6, 'leave'])], Infinity), 5)
   assert.equal(reachOf([hit([1, 'leave']), hit([1, 'leave'])]), 0)
   assert.equal(reachOf([hit([4, 'enter']), []]), null)
+})
+
+test('the pieces that carry a line on are told from what was drawn: straight on, and held to it', () => {
+  const held = (kind, a, b) => ({ kind, a, b })
+  const drawn = [line([0, 0], [10, 0], { id: 1 }), { kind: 'arc', id: 2, c: [10, 5], r: 5, start: -Math.PI / 2, sweep: Math.PI / 2 }]
+  const on = [line([0, 0], [-4, 0], { id: 3 }), line([15, 5], [15, 9], { id: 4 })]
+  const constraints = [held('parallel', 3, 1), held('tangent', 4, 2)]
+  assert.deepEqual(tailsOf({ entities: [...drawn, ...on], constraints }).sort(), [3, 4])
+  // Carried on twice: both go, the last one first.
+  assert.deepEqual(tailsOf({ entities: [...drawn, on[0], line([-4, 0], [-6, 0], { id: 5 })], constraints: [held('parallel', 3, 1), held('parallel', 5, 3)] }), [5, 3])
+  // Held by nothing, or round a corner, it is a line like others.
+  assert.deepEqual(tailsOf({ entities: [...drawn, ...on], constraints: [] }), [])
+  assert.deepEqual(tailsOf({ entities: [drawn[0], line([10, 0], [10, 6], { id: 6 })], constraints: [held('parallel', 6, 1)] }), [])
+  assert.deepEqual(tailsOf({ entities: [drawn[0]] }), [])
+})
+
+test('an end that stands free is told by what lies ahead from just inside it', () => {
+  const frame = { origin: [0, 0, 5], basisU: [1, 0, 0], basisV: [0, 1, 0], normal: [0, 0, 1] }
+  const { rays, ends } = endRays({ thin: { thickness: 2, side: 'both' }, extent: { kind: 'distance', from: 0, to: 8 }, draftDeg: 0 }, { frame, entities: [line([0, 0], [10, 0], { id: 1 })] })
+  assert.deepEqual([ends, rays.length], [2, 12])
+  rays[0].from.forEach((x, k) => near(x, [0.3, 0.98, 5.05][k]))
+  assert.deepEqual(rays[0].dir.map((x) => x + 0), [-1, 0, 0])
+  const [inPart, free] = [[{ t: 1.9, way: 'leave' }], [{ t: 0.3, way: 'leave' }]]
+  assert.equal(freeEnds([...Array(6).fill(inPart), ...Array(6).fill(free)], ends), 1)
+  // One corner of it out is an end that does not reach; one that begins in the air was cut off since, and is none.
+  assert.equal(freeEnds([...Array(5).fill(inPart), free, ...Array(6).fill([{ t: 2, way: 'enter' }])], ends), 1)
+  assert.equal(freeEnds(Array(12).fill(inPart), ends), 0)
+  assert.equal(endRays({ thin: { thickness: 2 }, extent: { kind: 'distance', from: 0, to: 8 } }, { frame, entities: [{ kind: 'circle', id: 1, c: [0, 0], r: 4 }] }).ends, 0)
 })

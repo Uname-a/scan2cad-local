@@ -105,6 +105,7 @@ li:hover > .st-more, li.on > .st-more, .st-more:focus-visible, .st-more:hover { 
 #st-params-head { padding-left: 27px; }
 
 #st-history li.failed .st-name, #st-history li.failed .st-state, #st-history li.failed .ico { color: var(--bad); }
+#st-history li.loose .st-state { color: var(--warn); }
 #st-history li.out .st-name { text-decoration: line-through; }
 #st-history li.out .st-row, #st-history li.rolled .st-row { color: var(--dim); }
 #st-history li.rolled .st-name { font-style: italic; }

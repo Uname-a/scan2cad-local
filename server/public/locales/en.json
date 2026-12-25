@@ -158,6 +158,7 @@
   "A point distance from 0.05 to 10 mm, to fuse the scan again.": "A point distance from 0.05 to 10 mm, to fuse the scan again.",
   "A polygon needs three corners: click one more place.": "A polygon needs three corners: click one more place.",
   "A preset holds no plane: set the cutting plane again on each scan.": "A preset holds no plane: set the cutting plane again on each scan.",
+  "A preview of the round took the edge away meanwhile: press it again.": "A preview of the round took the edge away meanwhile: press it again.",
   "A preview: OK keeps it, Cancel takes it back.": "A preview: OK keeps it, Cancel takes it back.",
   "A relation or a dimension holds it: it did not go all the way. Let go of that first.": "A relation or a dimension holds it: it did not go all the way. Let go of that first.",
   "A room mirrored in the part, as in polished metal": "A room mirrored in the part, as in polished metal",
@@ -644,6 +645,7 @@
   "Carry its ends on to the part": "Carry its ends on to the part",
   "Carry on by": "Carry on by",
   "Carry on with a second model when this one fails": "Carry on with a second model when this one fails",
+  "Carry them on anew": "Carry them on anew",
   "Cell size, mm": "Cell size, mm",
   "Centimetres": "Centimetres",
   "Chamfer": "Chamfer",
@@ -1221,6 +1223,7 @@
   "Drawn with fewer points than it has: the run uses them all.": "Drawn with fewer points than it has: the run uses them all.",
   "Drawn with fewer triangles than it has: the run uses them all.": "Drawn with fewer triangles than it has: the run uses them all.",
   "Draws it longer than what was measured.": "Draws it longer than what was measured.",
+  "Draws the wall’s ends again as far as the part is now, longer or shorter": "Draws the wall’s ends again as far as the part is now, longer or shorter",
   "Drills a hole into a flat face, down a bore or along an axis.": "Drills a hole into a flat face, down a bore or along an axis.",
   "Drop a piece: nothing is cut away yet.": "Drop a piece: nothing is cut away yet.",
   "Drop a point cloud or a mesh, raw or from Revo Scan. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step can be changed or undone, and nothing is modelled.": "Drop a point cloud or a mesh, raw or from Revo Scan. Tidy it up takes the table, loose bits, doubled layers, marker dots and stray points; Make the mesh meshes what is left and mends it. Every step can be changed or undone, and nothing is modelled.",
@@ -1890,6 +1893,7 @@
   "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app’s list too.": "Its cleaned scan, mesh and report, copied to a folder of its own there as it finishes. Each cleanup is in the app’s list too.",
   "Its depth, roughly": "Its depth, roughly",
   "Its edges alone": "Its edges alone",
+  "Its faces were not found on the part as it was before the round: pick them again.": "Its faces were not found on the part as it was before the round: pick them again.",
   "Its feature’s faces": "Its feature’s faces",
   "Its fit is not known.": "Its fit is not known.",
   "Its key was saved on another computer: give it again.": "Its key was saved on another computer: give it again.",
@@ -4414,7 +4418,6 @@
   "This piece stands apart from the part and was kept. It is {pct} % of the part’s size.": "This piece stands apart from the part and was kept. It is {pct} % of the part’s size.",
   "This piece stood apart from the part and was taken away. It is {pct} % of the part’s size.": "This piece stood apart from the part and was taken away. It is {pct} % of the part’s size.",
   "This region is in one piece.": "This region is in one piece.",
-  "This round is on the part already, and the edges between its faces are gone: they are read while a round is new.": "This round is on the part already, and the edges between its faces are gone: they are read while a round is new.",
   "This round is on the part already: its radius is read off the scan by fitting it again.": "This round is on the part already: its radius is read off the scan by fitting it again.",
   "This run": "This run",
   "This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.": "This run is <b>paused</b>. Its checkpoint is kept: resume it to carry on from there.",
@@ -5240,6 +5243,7 @@
   "encrypted by the system": "encrypted by the system",
   "encrypted by {vault}": "encrypted by {vault}",
   "end": "end",
+  "ends free": "ends free",
   "even triangles about {mm} mm, at most {max} mm off": "even triangles about {mm} mm, at most {max} mm off",
   "every face in": "every face in",
   "every face moved {mm} mm": "every face moved {mm} mm",
@@ -5829,6 +5833,7 @@
   "vertical distance": "vertical distance",
   "volume {mm3} mm³": "volume {mm3} mm³",
   "waits": "waits",
+  "wall thickness": "wall thickness",
   "walls the scale left too thin made at least {wall} mm, tops and bottoms {top} mm: their faces moved by up to {by} mm": "walls the scale left too thin made at least {wall} mm, tops and bottoms {top} mm: their faces moved by up to {by} mm",
   "walls {mm} mm thick (built as a moulded part, not sheet metal)": "walls {mm} mm thick (built as a moulded part, not sheet metal)",
   "watertight": "watertight",
@@ -6118,6 +6123,18 @@
   "{n} end meets nothing and stays where it is drawn.": {
     "one": "{n} end meets nothing and stays where it is drawn.",
     "other": "{n} ends meet nothing and stay where they are drawn."
+  },
+  "{n} end of the wall no longer reaches the part: open it to carry it on anew.": {
+    "one": "{n} end of the wall no longer reaches the part: open it to carry it on anew.",
+    "other": "{n} ends of the wall no longer reach the part: open it to carry them on anew."
+  },
+  "{n} end of the wall no longer reaches the part: open the part in Studio, and there the wall, to carry it on anew.": {
+    "one": "{n} end of the wall no longer reaches the part: open the part in Studio, and there the wall, to carry it on anew.",
+    "other": "{n} ends of the wall no longer reach the part: open the part in Studio, and there the wall, to carry them on anew."
+  },
+  "{n} end of the wall stands free of the part, or reaches it only in part.": {
+    "one": "{n} end of the wall stands free of the part, or reaches it only in part.",
+    "other": "{n} ends of the wall stand free of the part, or reach it only in part."
   },
   "{n} face": {
     "one": "{n} face",

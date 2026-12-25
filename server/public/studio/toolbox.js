@@ -174,7 +174,7 @@ export async function editFeature(id) {
   // An extrude along a line is Thin wall's; that is known once it is read whole.
   const thin = row.kind === 'extrude' && Boolean((await featureFull(id).catch(() => null))?.thin)
   const like = thin ? commandOf('thin-wall') : COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off }, kind: row.kind, editing: id })
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off, anew: like.prepare }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */
@@ -413,7 +413,7 @@ function drawForm(from) {
     const line = regionLine(now.over, (over) => box === now && openCommand(now.id, { ...held(), ...(over ? { over } : {}) }))
     if (line) now.el.form.append(line)
   }
-  now.aids = aidsFor(now.entry ?? now.like, { kind: now.kind, editing: now.editing, form: () => now.form, stands: () => Boolean(now.made || now.running), back: () => untouch(now), edge: (e) => (now.edge = e ?? (now.made ? now.edge : null)) })
+  now.aids = aidsFor(now.entry ?? now.like, { kind: now.kind, anew: () => box === now && !now.running && (now.anew = true, run('preview')), editing: now.editing, form: () => now.form, stands: () => Boolean(now.made || now.running), back: () => untouch(now), edge: (e) => (now.edge = e ?? (now.made ? now.edge : null)) })
   for (const x of now.seen ?? []) now.aids?.keep?.(x.type, x)?.(x.value)
   now.seen = null
   now.form = schemaForm(now.el.form, now.schema, {
@@ -702,6 +702,7 @@ async function run(how) {
   const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json), ...(now.note ? [now.note] : [])]
   // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
   if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
+  if (how === 'preview') now.aids?.stood?.()
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), now.entry?.told?.(r.json), ...warnings].filter(Boolean).join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
   if (how !== 'again' || !changes) now.done = true
@@ -806,12 +807,28 @@ async function build(now) {
     // So is one with something done before it (Thin wall's ends): that is done again too, by what the form holds now.
     if (now.made.added && (elsewhere || now.entry?.prepare || Object.values(set).includes(null))) {
       if (!(await takeBack(now, { quiet: true }))) return null
-    } else if (!Object.keys(set).length) return { ok: true, json: null }
+    } else if (!Object.keys(set).length && !now.anew) return { ok: true, json: null }
     else {
+      const asked = now.anew
+      now.anew = false
       await setMark(now)
       const first = now.made.first ?? now.made.sent
-      const seq = session.state.seq
+      const { seq } = session.state
+      // What was done on the part for it before (Thin wall's ends) is done anew by what it is now; refused, neither is left.
+      const back = now.like?.anew ? (await call('history_checkpoint', {})).json?.checkpoint : null
+      const got = now.like?.anew ? await now.like.anew(now.form.value(), { wall: now.made.id, asked }) : null
+      now.note = got?.said ?? ''
+      if (got?.error) return { ok: false, error: got.error }
+      if (!Object.keys(set).length) {
+        if (session.state.seq !== seq) now.made = { ...now.made, first, seq: session.state.seq, untouched: false, failed: failureOf({ result: session.state.features.find((f) => f.id === now.made.id) }) }
+        return { ok: true, json: null }
+      }
       const r = await call('reverse_feature_update', { feature: now.made.id, set })
+      if (!r.ok && got?.drawn) {
+        await call('history_restore', { checkpoint: back }, { quiet: true })
+        now.made = { ...now.made, seq: session.state.seq }
+        return r
+      }
       if (session.state.seq !== seq) now.made = { ...now.made, first, sent: r.ok ? held : now.made.sent, seq: session.state.seq, untouched: false, failed: r.ok ? failureOf(r.json) : now.made.failed }
       return r
     }

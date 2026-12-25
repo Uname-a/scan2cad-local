@@ -2,7 +2,8 @@
 // A wall along the line of a sketch (PARITY.md X19: a rib, a thin extrude),
 // which the engine makes: the lines and arcs of a sketch strung into chains,
 // the band a wall takes up beside each for the view, and how far a chain's ends
-// go on to the part. Plain functions in the sketch's own millimetres.
+// go on to the part, and whether they still are in it. Plain functions in the
+// sketch's own millimetres, for the window and the service (server looseends.js).
 
 import { curvePoints } from '../sketchmath.js'
 
@@ -48,6 +49,67 @@ export function chainsOf(entities) {
     chains.push({ pieces, closed: pieces.length > 1 && near(endOf(pieces[0], 0).at, endOf(pieces.at(-1), 1).at) })
   }
   return { chains, curves: drawn.filter((e) => e.kind === 'spline').length }
+}
+
+/** The two ends of each open chain: { at, dir (out of the line), left (the line's own way there), piece (the sketch's), end: 'a' | 'b' }. */
+export function endsOf(entities) {
+  const drawn = entities.filter((e) => !e.construction && (e.kind === 'line' || e.kind === 'arc'))
+  return chainsOf(entities).chains.filter((c) => !c.closed).flatMap((c) => [0, 1].map((last) => {
+    const { at, dir } = endOf(last ? c.pieces.at(-1) : c.pieces[0], last)
+    const piece = drawn.find((e) => near(endOf(e, 0).at, at) || near(endOf(e, 1).at, at))
+    return { at, dir: last ? dir : dir.map((x) => -x), left: dir, piece, end: near(endOf(piece, 0).at, at) ? 'a' : 'b' }
+  }))
+}
+
+/**
+ * The pieces that carry a sketch's lines on to the part (thinends.js), by their numbers: a line at an open end that goes straight
+ * on from the piece before it and is held to it there. Drawn so by hand it is no other: the wall is the same with it and without.
+ */
+export function tailsOf({ entities, constraints = [] }) {
+  const out = []
+  let left = entities
+  for (let more = true; more; ) {
+    more = false
+    for (const { piece, end } of endsOf(left)) {
+      if (piece.kind !== 'line') continue
+      const inner = endOf(piece, end === 'a' ? 1 : 0)
+      const before = left.find((e) => e !== piece && !e.construction && (e.kind === 'line' || e.kind === 'arc') && [0, 1].some((k) => near(endOf(e, k).at, inner.at)))
+      if (!before) continue
+      const at = near(endOf(before, 0).at, inner.at) ? 0 : 1
+      const [out1, out2] = [endOf(before, at).dir.map((x) => (at ? x : -x)), inner.dir.map((x) => (end === 'a' ? -x : x))]
+      const held = (c) => (c.kind === 'parallel' || c.kind === 'tangent') && [c.a, c.b].includes(piece.id) && [c.a, c.b].includes(before.id)
+      if (out1[0] * out2[0] + out1[1] * out2[1] < 0.99999 || !constraints.some(held)) continue
+      out.push(piece.id)
+      left = left.filter((e) => e !== piece)
+      more = true
+      break
+    }
+  }
+  return out
+}
+
+/** So far inside a wall's end the rays begin that look whether the part goes on there, mm, and no nearer to its sides than this. */
+const INSIDE = 0.3
+const EDGE = 0.02
+/** Rays out through the ends of a wall that stands, its foot and half way up, from just inside: { rays: [{ from, dir }], ends: how many ends }. frame: its sketch's; only: through the ends of these pieces alone. */
+export function endRays({ thin, extent, draftDeg = 0 }, { frame, entities }, only = null) {
+  const { origin, basisU, basisV, normal } = frame
+  const [from, to] = extent?.kind === 'distance' ? [extent.from ?? 0, extent.to ?? 0] : [0, extent?.reverse ? -1 : 1]
+  const heights = [0.05, ...(extent?.kind === 'distance' && Math.abs(to - from) > 1 ? [Math.abs(to - from) / 2] : [])]
+  const lean = Math.tan((draftDeg * Math.PI) / 180)
+  const [one, two] = sidesOf(thin.thickness, thin.side ?? 'both')
+  const ends = endsOf(entities).filter((e) => !only || only.includes(e.piece.id))
+  const rays = ends.flatMap(({ at, dir, left }) => heights.flatMap((h) => [one - EDGE - h * lean, two + EDGE + h * lean, (one + two) / 2].map((w) => {
+    const [u, v] = [at[0] - w * left[1] - (INSIDE + h * lean) * dir[0], at[1] + w * left[0] - (INSIDE + h * lean) * dir[1]]
+    const up = from + Math.sign(to - from) * h
+    return { from: origin.map((x, k) => x + u * basisU[k] + v * basisV[k] + up * normal[k]), dir: basisU.map((x, k) => dir[0] * x + dir[1] * basisV[k]) }
+  })))
+  return { rays, ends: ends.length }
+}
+/** How many of those ends the part does not go on from, by what the rays met: out of it where the wall ends. */
+export function freeEnds(hits, ends) {
+  const each = hits.length / Math.max(1, ends)
+  return Array.from({ length: ends }, (_, i) => hits.slice(i * each, (i + 1) * each)).filter((list) => list.some((h) => h[0] && h[0].way !== 'enter' && h[0].t <= INSIDE + 0.05)).length
 }
 
 /** The sides of a thickness, [to the left, to the right] of the line. */

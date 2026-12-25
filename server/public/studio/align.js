@@ -82,8 +82,8 @@ export function alignForm(el, host) {
   const halt = make('button', { class: 'small', text: t('Stop'), hidden: true, click: () => stop() })
   // What is modelled moves with the scan, the engine's own carry: left behind, it would not fit it any more.
   const goes = session.state?.features?.length > 0
-  const along = goes ? { carry: true } : {}
   const reference = referenceNow()
+  const along = goes || reference?.laid ? { carry: true } : {}
   el.append(
     make(
       'div',
@@ -93,7 +93,7 @@ export function alignForm(el, host) {
       said,
       notes,
       goes ? make('p', { class: 'dim small cut-said', text: t('What is modelled goes along: the part fits the scan as before.') }) : null,
-      reference ? make('p', { class: 'dim small cut-said', text: reference.laid ? t('The reference goes along too: the scan was laid on it.') : t('The reference stays where it is: the scan was not laid on it.') }) : null,
+      reference ? make('p', { class: 'dim small cut-said', text: along.carry ? t('The reference goes along too.') : t('The reference stays where it is: the scan was not laid on it.') }) : null,
     ),
   )
 

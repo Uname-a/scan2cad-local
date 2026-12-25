@@ -2424,13 +2424,13 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       if (size === null) return
       return send(res, 200, { ok: true, name: `${STUDIO_INPUT}/${path.basename(target)}`, size })
     }
-    // A CAD part or another scan as a reference beside the part (studioref.js, PARITY.md X9): sent, and its triangles.
+    // A CAD part or another scan as a reference beside the part (studiobeside.js, PARITY.md X9): sent (?units=, a mesh's), and its triangles (?seq=, which one's).
     mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio\/reference\/([^/]+)$/)
     if (mm && (m === 'PUT' || (m === 'GET' && mm[2] === 'faces'))) {
       const j = jobs.get(mm[1])
       if (!j) return send(res, 404, { error: 'No such job' })
       if (m === 'GET') {
-        const f = studio.referenceFile(j.id)
+        const f = studio.referenceFile(j.id, Number(url.searchParams.get('seq')))
         if (!f) return send(res, 404, 'Not found')
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'no-store' })
         return void fs.createReadStream(f).on('error', () => res.destroy()).pipe(res)
@@ -2442,7 +2442,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
       try {
         target = studio.uploadTo(j.id, `reference-${path.basename(jobs.inputPath(j.id, name))}`)
         if ((await receiveUpload(req, res, target, path.join(jobs.dirOf(j.id), `.upload-${crypto.randomBytes(6).toString('hex')}.part`), maxUpload)) === null) return
-        return send(res, 200, { reference: await studio.setReference(j.id, target, path.basename(name)) })
+        return send(res, 200, await studio.setReference(j.id, target, path.basename(name), url.searchParams.get('units') ?? 'mm'))
       } catch (err) {
         return send(res, err.status ?? (STUDIO_CONFLICTS.has(err.code) ? 409 : 400), { error: err.message, code: err.code ?? null })
       } finally {
@@ -2504,7 +2504,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|variant|shape|body|scan|regions|trust|readings|views|reference))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|variant|before|shape|body|scan|mesh|regions|trust|readings|views|reference))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2512,18 +2512,19 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         if (m === 'GET' && !part) return send(res, 200, studio.view(id))
         if (m === 'GET' && part === 'tools') return send(res, 200, studio.tools())
         if (m === 'GET' && part === 'views') return send(res, 200, { views: readViews(jobs.dirOf(id)) })
-        if (m === 'GET' && part === 'reference') return send(res, 200, { reference: studio.reference(id) })
         if (m === 'GET' && part === 'regions') return send(res, 200, { regions: studio.regions(id) })
         if (m === 'GET') return send(res, 404, { error: 'Unknown API' })
         // A sketch's pieces make a long call: as much room as an agent's has.
-        const b = await readJson(req, part === 'call' ? 8e6 : part === 'regions' ? MOST_REGION_BYTES : 1e6)
+        const b = await readJson(req, part === 'call' ? 8e6 : ['regions', 'mesh'].includes(part) ? MOST_REGION_BYTES : 1e6)
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
-        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || (part === 'call' && studio.changes(b.tool, b.args))) studioAsk.hold(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || part === 'before' || (part === 'mesh' && b.edit && b.preview !== true) || (part === 'call' && studio.changes(b.tool, b.args))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
+        if (part === 'mesh') return send(res, 200, await studio.mesh(id, b))
         if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
         if (part === 'variant') return send(res, 200, await studio.variant(id, b, { stem: stemFor(jobs.get(id).name, String(b.name)), schema: settings.get().pipeline.stepSchema }))
+        if (part === 'before') return send(res, 200, await studio.before(id, b))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'body') return send(res, 200, await studio.body(id, b))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })

@@ -942,6 +942,7 @@ body[data-level="simple"] :is(#t-ask-setup, #t-ask-studio) { grid-column: 1 / -1
 .tree input.expr { width: 10em; }
 .tree input.changed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .tree .msg { font-size: var(--fs-xs); color: var(--bad); }
+.tree .msg.warn { color: var(--warn); }
 .dims, .params-list { list-style: none; margin: 0; padding: 0 0 0 14px; display: grid; gap: var(--s1); }
 .dims li, .params-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 10px; font-size: var(--fs-s); }
 .dims li .fval, .params-list li .fval { margin-left: auto; display: flex; align-items: center; gap: 6px; }

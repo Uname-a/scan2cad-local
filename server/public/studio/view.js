@@ -17,6 +17,7 @@ import { showBox } from '../scalebar.js'
 import { chainOf, edgeNet, loopOf } from './edgewalk.js'
 import { between, columns } from './rigid.js'
 import { rimsOf } from './rims.js'
+import { curveDrawn } from './curveline.js'
 import { call, emit, featureFull, on, session, showWith } from './session.js'
 import { createStage } from './shell-stage.js'
 import { $ } from './shell-ui.js'
@@ -119,6 +120,8 @@ function bodyFaces() {
   if (bodiesOf.faces !== faces || bodiesOf.bodies !== bodies) bodiesOf = { faces, bodies, of: facesByBody() }
   return bodiesOf.of
 }
+/** The faces of one of them, as the view numbers its faces. */
+export const facesOfBody = (id) => bodyFaces().get(id) ?? []
 const bodyOf = (face) => {
   const id = [...bodyFaces()].find(([, faces]) => faces.includes(face))?.[0]
   const b = session.state?.bodies.find((x) => x.id === id)
@@ -183,7 +186,8 @@ let drawing = 0
 async function drawSketches() {
   if (!stage) return
   const mine = ++drawing
-  const there = new Set((session.state?.features ?? []).filter((f) => f.kind === 'sketch').map((f) => f.id))
+  // A curve is drawn, picked and lit as a sketch is (curveline.js).
+  const there = new Map((session.state?.features ?? []).filter((f) => f.kind === 'sketch' || f.kind === 'curve').map((f) => [f.id, f.kind]))
   const want = [...new Set([...views.flatMap((v) => [...v.shown.sketches]), ...(now?.type === 'sketch' ? [now.id] : [])])].filter((id) => there.has(id))
   if (sketchesOf !== session.state?.seq) {
     sketches.clear()
@@ -191,7 +195,7 @@ async function drawSketches() {
   }
   for (const id of want) {
     if (sketches.has(id) || session.ended) continue
-    const f = await featureFull(id).catch(() => null)
+    const f = await (there.get(id) === 'curve' ? curveDrawn : featureFull)(id).catch(() => null)
     if (mine !== drawing) return
     if (f) sketches.set(id, f)
   }

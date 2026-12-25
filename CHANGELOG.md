@@ -17,12 +17,95 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   only under 20 %. It can take up to 18 minutes more on such a part. A part made of
   surfaces has no sizes to change, and says so.
 
+- **The scan's mesh, edited in Studio.** A *Mesh* tab: fill holes, repair the
+  triangles, take off islands, flip, delete what is selected, smooth, a smooth
+  brush, reduce, cut, and five that are new: take a feature off (a boss,
+  lettering), remesh to even triangles, sharpen an edge the scanner rounded, put an
+  open edge right, part the mesh. Each says in
+  numbers what it did and is one undo. The scan as opened is kept: the tab and the
+  Accuracy panel say which of the two the part is measured against, with a switch,
+  and the inspection PDF is always against the scan as opened, and says so. The
+  worst places go by the same switch; the engine's own Review reads the edited mesh
+  and says that. Strokes of the brush are saved as they rest, against a crash. A long
+  remesh stopped keeps what was done before it.
+  *Fit the sketch again*, on the Sketch tab, traces a sketch to the scan anew, as
+  after a dent there was brushed out; what is built on it follows.
+
+- **A shell with walls of their own.** Under *Walls of their own* in *Shell*, pick the
+  floor or a side and give it its thickness, or press *Read the wall off the scan*
+  under it: the scan is read over those faces alone. Each stands marked in the view,
+  and can follow a parameter.
+
+- **Rib, and a thin wall that follows its line.** *Rib* on Studio's Solid tab fills an
+  open line of a sketch down to the part. *Thin wall* is one feature now: change its
+  line and the wall goes along. In both, *Read it off the scan* gives the wall's
+  thickness at the line and its draft, and for a wall that leans to one side as a
+  whole, a press that makes it lean so. When the part is changed and the wall's ends
+  no longer reach it, the History says *ends free*, and one press carries them on
+  anew. Thin walls made before stay as they are.
+
+- **More to round.** *Round* takes a whole face, the top of a wall closed by one round
+  from side to side, and two sets of faces, rounded wherever they meet. *Read the
+  radius off the scan* stands under the radius, also once the round is made.
+
+- **More numbers to change in the main window.** A rib's and a thin wall's thickness,
+  a shell's walls of their own and the radius of a round between faces stand in the
+  part's list of features, for *Change in words* too.
+
+- **Curves in 3D.** *Curve* on Studio's Reference tab reads a line off the scan: through
+  places you click, along a sharp edge, a face's rim, where two faces would meet under
+  a round, a sketch projected, a tube's middle, or beside another curve. Drag its
+  places; its length and how far it lies off the scan stand beside it. A curve leads
+  a sweep, a loft, a pattern or a cut. It is no body and is not in the STEP: the CAD
+  scripts name it with what it leads. How far it lies beside another curve, and a
+  sweep's twist, can be changed on the Features tab too.
+
+- **Sweep and loft do more.** A sweep takes a curve as its path, further sections, one
+  or two guides and a twist, and can keep one side up. A loft takes guides, leaves its
+  ends square or tangent, and can close on itself. Sections picked out of their order
+  and a guide that does not touch the section are pointed out.
+
+- **A pattern along a curve.** *Pattern of features* and *Pattern* stand their copies along
+  a curve or a sketch's line, so far apart or evenly to its end. Click a copy to
+  leave it out, as in the other patterns.
+
+- **Cut along a curve.** *Split*, *Split a face* and *Cut, keep a side* take a curve that
+  lies on the surface or the face.
+
+- **A turned part open on one side makes up less.** Built without an AI model, a
+  part turned on a lathe whose inside or end was not scanned is now closed the
+  way that adds the least surface no one scanned, and a core seen inside a sleeve
+  is part of it. Before, a wall seen for a millimetre could be carried on for 25.
+  The log says how much of the surface was made up.
+
+- **Scans no longer laid wrong by their shape.** Aligning several scans by their
+  shape alone now and then laid one wrong without a word: a round part turned
+  about its axis (Revo's cup, 2 runs in 36), a plate turned over (1 in 36). The
+  round one is now left in doubt and offered, or placed by its markers, the
+  plate found the right way round, in each of 36 runs.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and
   the part stayed where it was. *By symmetry* no longer leaves the scan drawn in
   black over the part. A reference the scan was laid on goes along too; one that
   was not stays, and the box says which.
+
+- **The reference beside a part is the engine's.** What *On a CAD part or scan*
+  opens is one step of the part's history now, undone and done again like any
+  other, and kept in the part's own file. The scan is laid on it closer and sooner. *Compare*
+  reads the scan, or the part, against it and shows it in colours. A mesh in
+  inches, centimetres or metres is read as such, and the box asks when the sizes
+  say so. It tells you too when the reference looks like the part of the other
+  hand, and when the scan cannot tell, and which pair of points was clicked
+  wrong. Parts saved before open as they were.
+
+- **Axes and directions that say how sure they are.** The axis a region is turned
+  about, the direction walls are pulled along and a plane drawn across the view
+  now go along when the scan is aligned again, and read closer: within 0.07° on
+  every bench scan. Where the scan shows too little, the line is marked *a guess*,
+  with how far it may be off and what to add, and so is everything made on it.
+  *One axis of all* takes several round elements picked with Shift.
 
 - **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
   of axes, at a hole or square to a face, and moves nothing. It stands under
@@ -31,6 +114,29 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   or in the scanner's own coordinates. The file is read back and held to where the
   part should lie before you get it, and the CAD scripts say so where the STEP
   beside them lies in the scanner's coordinates and not in the part's.
+
+- **A STEP moved onto the scan.** *Move onto the scan* on Studio's Solid tab takes a
+  body brought in from a STEP file and moves, turns and resizes its faces until they
+  lie on the scan. Each face can be held tight, loosely or left where it is. Every
+  face is then held against the scan again and wears the colour of what became of it:
+  its row says how far it went, or why it stayed, and which faces still stand off
+  because the part has a shape there that the file lacks. It takes some seconds, up to
+  two minutes for a hard one, with a Stop. Where the faces cannot all be moved, the box
+  offers to leave the ones it breaks at with those beside them.
+
+- **Studio's ribbon in a narrow window.** Groups of tools that do not fit are one button
+  each, with their tools in its menu. They were out of sight behind a scrollbar before.
+
+- **Undo after a box opened again and left as it was** no longer takes the whole session
+  back with it (Move onto the scan, copies, sewn surfaces and the other tools that try
+  their work on the part first).
+
+- **Studio no longer slows the engine down while it waits for it** on a computer that draws
+  without a graphics card: long steps took up to twice as long there.
+
+- **A face untrimmed.** *Untrim a face* on the Surface tab makes a surface of its own
+  of a face of the body: whole, its holes closed and its sides carried on, or past
+  the edges you pick alone. To split, sew or replace a face with.
 
 - **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
   a flat roof the dome fitted to the scan there, in one step that holds when

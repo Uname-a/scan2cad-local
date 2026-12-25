@@ -394,7 +394,10 @@ priority (P1 gets in the way, P2 clutter or missing, P3 polish).
 - **W18 · Studio · L · P1 · The window's shell**: head, ribbon in tabs and
   groups with Main first, Objects over History on the left, the view, the
   tool's box over the view's corner, the line at the foot; the left
-  column's width dragged and kept; light and dark as the app.
+  column's width dragged and kept; light and dark as the app. Where a tab is
+  wider than the window its last groups are one button each, their tools in
+  its menu, and open out again with room (`studio/ribbonfold.js`, 25 December;
+  Solid had grown past 1280 px).
 - **W19 · Studio · M · P1 · The view**: the part by its faces, by its
   deviation, the scan; cube and cutaway; picks of a face, of an edge by a
   point near it, of a point on the scan, of a fitted element.
@@ -899,7 +902,9 @@ As first written. All nine are items now (phase 5, or `ROADMAP.md`).
    opens in Studio.
 4. **"Edit in Banana Scan…" stays** as it is, for what Studio does not reach.
 5. **Tools that change the scan are not on the ribbon**, only under All
-   tools, since the part is measured against the scan.
+   tools, since the part is measured against the scan. *(Changed by
+   `PARITY.md` X34, 25 December: they have a Mesh tab. The scan as opened is
+   kept and the part is measured against it, unless you switch.)*
 6. **Studio has no Simple level.**
 
 Phase 5 added three, each taken as proposed when its item was built (W60, W52,

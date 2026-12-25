@@ -1105,6 +1105,10 @@ The part's feature tree (`model.json`): `{ tree, edits, canRevert }`. `tree`
 has `parameters` (`id`, `name`, `expression`, `value`, `unit`) and `features`
 (`id`, `name`, `kind`, `status`, `label`, `value`, `unit`, `editable`, and a
 sketch's `dimensions`, a pattern's `pattern`: its counts and what drives them).
+A feature with more sizes than its one has them in `dimensions` too, their `id`
+the field's name: a thin wall's `thin.thickness`, a draft's `draftDeg`, a
+shell's own walls' `walls.0.thickness`. `loose` on a thin wall is how many of
+its ends no longer reach the part they were carried on to.
 A part with a pattern has `bodies` too (`id`, `name`, `faces`). `edits` are the changes made so far. `canRevert` says
 whether the part as first built can be returned to. `404` when the part has
 no tree.
@@ -1261,7 +1265,8 @@ nothing: `state` is the state last read.
 | `systems` | The coordinate systems named beside the part's own: `{ name, origin, x, y, z }`, in its coordinates. |
 | `bodies` | `{ id, name, visible, volume, faces, closed, bounds, solid }[]`. |
 | `tree` | The feature tree as [`GET …/model`](#get-apijobsidmodel) gives it, read now. |
-| `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). |
+| `scan` | `{ fileName, triangles, bounds: { min, max }, pose, points }`, or null. `pose`: where the scan lies now, `{ r, t }` (nine numbers row by row and three: `p' = r·p + t`, mm) from its file's axes, or null as in the file; `points`: the same for the job's [`scan-points`](#get-apijobsidscan-points). `edit`: a number that changes with each edit of its mesh, absent for the scan as opened. |
+| `mesh` | The scan's mesh as edited in Studio: `{ edits: string[], against: "opened" \| "edited" }`, what was done and what the part is measured against; null for the scan as opened. |
 | `fit`, `before` | `{ withinT, rms }` or null: the last shape's fit against the scan, and the part's as it was opened. `withinT` is % of the scan within ±T. |
 | `did` | What was done, a short line each, undone steps left out. What the AI model did begins with `AI model: `. |
 
@@ -1338,30 +1343,44 @@ Answer: `{ reading }` for `read`, else `{ pinned, state }`, the readings with
 
 #### `PUT /api/jobs/{id}/studio/reference/{name}`
 
-A STEP file, or another scan with a surface (`.stl`, `.ply`, `.obj`, `.3mf`, in
-millimetres), as a reference beside the part open in Studio, in place of the
-one there was: `{ reference: { name, faces, flat, triangles, size, pose, seq } }`.
-`flat` says whether it has flat faces to pick; `pose` is where it stands
-(`{ r: nine numbers, a row after a row, t: three }`), null as its file has it.
-It is kept with the part until it is taken away, and no part of it. `laid` says
-whether the scan was laid on it: then it goes along when the scan is aligned
-again, and back when that is undone; else it stays as its file has it.
-`GET …/studio/reference/faces` gives its triangles, as a shape's `faces`.
+A STEP file, or another scan with a surface (`.stl`, `.ply`, `.obj`, `.3mf`), as a
+reference beside the part open in Studio, in place of the one there was, and no
+part of it. `?units=` says what a mesh is in: `mm` (left out), `cm`, `m` or `in`.
+The engine holds it (`deviation_open_reference` with `beside`): it is one step of
+the session, undone as any other, and kept with the part. Answer: `{ state }`,
+[the state](#the-state-of-a-studio-session), with its `reference`, null where there is none:
 
-#### `GET` and `POST /api/jobs/{id}/studio/reference`
+| Field | What |
+|---|---|
+| `name`, `units` | The file's, and what a mesh was read in; null for a STEP and a 3MF, which say it themselves. |
+| `seq` | Another number, other faces. |
+| `faces`, `flat`, `triangles`, `size` | How many faces it has, whether there are flat ones to pick, its triangles, and its box in mm. |
+| `pose` | Where it stands (`{ r: nine numbers, a row after a row, t: three }`), null as its file has it. |
+| `laid` | Whether the scan lies on it as it was laid. An alignment with `carry` takes it along, one without leaves it. |
 
-`GET` answers `{ reference }`, null where there is none. `POST` takes one of:
+`GET …/studio/reference/faces?seq=` gives its triangles, as a shape's `faces`.
 
-- `{ lay: { how, pairs, faces, close } }`: how the scan would lie on it, nothing
-  moved yet. `how` is `best`, `points` with `pairs` of `{ scan, reference }`,
-  three at least, places as they lie now, or `datums` with three of its
-  `faces` by number. `close: false` leaves the pairs' own fit. Answers
-  `{ laid: { move, args, ambiguous, pairs, near, within, rms } }`: `move` as a
-  pose, `args` what `align_datum` takes to make it, `near` the percentage of
-  the scan within 0.5 mm of the reference, `within` that within the part's
-  tolerance, `rms` over the near, mm.
-- `{ pose, laid }`: the reference moved there, `laid` whether the scan lies on
-  it there (left out: true unless `pose` is null); `{ remove: true }`: taken away.
+#### `POST /api/jobs/{id}/studio/reference`
+
+One of these. Each but `compare` is a step of the session; one that fails leaves
+the part as it was. All answer `state` too.
+
+- `{ lay: { how, pairs, faces, close, moves } }`: the scan laid on it. `how` is
+  `best`, `points` with `pairs` of `{ scan, reference }`, three at least, places as
+  they lie now, or `datums` with three of its `faces` by number. `close: false`
+  leaves the pairs' own fit. `moves: "reference"` moves the reference to the scan
+  instead. Answers `{ laid: { near, within, rms, ambiguous, unsure, mirrored, either, pairs, moved } }`:
+  `near` the percentage of the scan within 0.5 mm of the reference, `within` that
+  within the part's tolerance, `rms` over the near, mm; `ambiguous`, it
+  lies nearly as well another way round; `unsure`, only the engine's own search
+  found it; `mirrored`, the percentage within the tolerance were the scan its
+  mirror image, where that is clearly more; `either`, the two hands differ by less
+  than the scan tells; `pairs`, how far each is left apart.
+- `{ compare: "scan" | "part" }`: read against it by the engine, the part's own
+  comparison left as it is. Answers `{ compared: { of, near, within, tolerance, rms, mean, min, max, range, image } }`,
+  `range` (`low`, `high`) the colours' ends and `image` (`mime`, `data`) a picture from two sides.
+- `{ units }`: a mesh read in another unit. `{ home: true }`: back where its file
+  has it. `{ remove: true }`: taken away.
 
 #### `GET` and `POST /api/jobs/{id}/studio/views`
 
@@ -1488,7 +1507,9 @@ shapes of this session (not the state's `seq`); with nothing changed since the
 last, the last is answered again. `bodies`: as they are now, given where the
 state was read before the engine had built them. `solid: false`: no closed
 solid, so no files and no `fit`. `faces` and `colours` say whether those files are there. `failed`:
-`{ id, name, message }[]`, the features that did not build. The session is saved
+`{ id, name, message }[]`, the features that did not build. `loose`:
+`{ [feature]: n }`, the thin walls of which n ends no longer reach the part they
+were carried on to (`looseends.js`). The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 
 #### `POST /api/jobs/{id}/studio/body`
@@ -1514,6 +1535,26 @@ its triangles itself (`studioscan.js`); the last is answered again while the
 scan is the same. Answer: `{ scan: { n, triangles, pose } }`, or `{ scan: null }`
 where the scan came as points. `pose` is as in the state: how the scan lay when
 the file was written.
+
+#### `POST /api/jobs/{id}/studio/mesh`
+
+`{ edit, given, of?, preview? }`: one edit of the scan's mesh (`studiomesh.js`),
+taken into use at once and one step to undo. `edit` is `fill`, `repair`, `islands`, `flip`,
+`delete`, `smooth`, `reduce`, `cut`, `defeature`, `remesh`, `sharpen`, `rim` or
+`split`; `given` its sizes, mm and degrees, none left out, as a size given stays
+the engine's for the next scan. `given.vertices` (`sharpen`: `a` and `b`) are
+numbers from the scan whole last written out, `of` its `n`; `400` where the scan
+has changed since. With `preview: true` nothing is changed: `defeature`, `remesh`,
+`sharpen`, `rim` and `split` only. `edit: "opened"` puts the scan as opened back
+in the mesh's place, the part as it stands; the history begins anew.
+The session is saved before a `remesh`. An edit stopped that the engine goes on
+with is waited for; with all before it saved for 20 s only, then the engine is
+started afresh from the save and the answer is the error `lost`, with the state.
+`{ against: "opened" | "edited" }` says which of the two the part is measured
+against from now on. Answer: `{ ok, json, error, state }`, `json` the engine's
+answer. The scan as opened stays in the part's project and is what its review,
+report and inspection PDF measure against; the edited mesh is kept beside the
+part as `studio-mesh.ply` and put back when the part is opened in Studio.
 
 #### `GET /api/jobs/{id}/studio/scan/{n}`, `…/points`
 
@@ -1545,6 +1586,16 @@ refused: none of them is done then.
 with `stl: true`, and the part put back as it was, also where the step is
 stopped. Answers `{ name, files, volume, size, state }`, mm³ and mm, or
 `{ name, error, state }` where it could not be built.
+
+#### `POST /api/jobs/{id}/studio/before`
+
+`{ feature, round: { body, between } }` or `{ feature, rays: { from, dir }[] }`:
+read on the part as it stood before that feature (`beforefeature.js`), and the
+part put back as it was, also where the reading fails or is stopped. Answers
+`{ read, state }` (the engine's `reverse_body_fillet_read` of the edges where the
+two sets of faces meet; `null` where they were not found), `{ hits, state }`
+(`reverse_body_probe`'s, ray by ray), or `{ error, state }`. No step of the
+history, but nothing undone before can be done again after it.
 
 #### `GET /api/jobs/{id}/studio/variants`, `POST …`
 

@@ -27,9 +27,11 @@ export const TOOLS = {
   piece: mark('Click a piece: all that hangs together with it is selected.'),
   line: mark('Drag a line across the region picked, or click its corners and double click to end it. What lies behind is split with it. Esc lets it go.'),
 }
-/** What is held: tool (null: a click picks a region), deg: how far a face may turn from a triangle to the next (Flood), size: the brush's radius, px, through: what lies behind is taken too. */
-export const held = { tool: null, deg: 5, size: 24, through: false }
+/** What is held: tool (null: a click picks a region), deg: how far a face may turn from a triangle to the next (Flood), size: the brush's radius, px, through: what lies behind is taken too; done: called with what the brush painted selected, once a stroke ends (the smooth brush, meshform.js); may: whether a stroke can begin, or says why not. */
+export const held = { tool: null, deg: 5, size: 24, through: false, done: null, may: null }
 export function hold(tool) {
+  // The smooth brush stays in the hand until its box is closed.
+  if (held.done) return
   held.tool = held.tool === tool ? null : tool
   drop()
   emit('regions')
@@ -70,6 +72,7 @@ async function paint(stroke) {
   } finally {
     painting = false
   }
+  if (stroke.over) held.done?.()
 }
 /** Flooded again with the angle as it is now. */
 let flooding = null
@@ -167,8 +170,9 @@ export function initRegionTools(el) {
   hear('pointerdown', (e) => {
     if (!ours(e) || e.button !== 0 || leftDoes(e, true) !== 'draw') return
     e.stopPropagation()
+    if (held.may && !held.may()) return
     if (!cornered()) el.setPointerCapture(e.pointerId)
-    const how = howOf(e)
+    const how = held.done ? 'add' : howOf(e)
     const { tool } = held
     if (cornered()) {
       draft ??= { at: [], how }
@@ -215,6 +219,10 @@ export function initRegionTools(el) {
     e.stopPropagation()
     const { at: pts, how } = draft
     const end = at(e)
+    if (draft.stroke) {
+      draft.over = true
+      if (!painting) held.done?.()
+    }
     drop()
     if (held.tool === 'lasso' && pts.length > 2) choose(onScreen('polygon', pts), how).catch(fail)
     if (held.tool === 'rect' && Math.abs(end[0] - pts[0][0]) * canvas.clientWidth > 6 && Math.abs(end[1] - pts[0][1]) * canvas.clientHeight > 6) choose(onScreen('rect', [pts[0], end]), how).catch(fail)

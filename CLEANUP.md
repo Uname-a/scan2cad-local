@@ -113,7 +113,7 @@ what the review of 2 December found.
 | K55 A cloud as OBJ | built |  |
 | K56 Shipping it | checked | the version, installer and release are yours |
 | K57 The thin L turned over | built | a 1 mm sheet placed 1 mm off |
-| K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on |
+| K58 Alignment steady whatever the sample | built | two or three samples, the fit they agree on; none placed wrong in 72 runs of the cup and the plate (3 were) |
 | K59 A part moved on its mat, said | built | the cap turned over: 5 % on the other, said |
 | K60 A grid only near the surface | built | Quick at 1.5 spacings: the cap 99.0 % within ±0.1 mm (96.2) |
 | K61 Every format in | built 7 December: GLTF, GLB, FBX, a textured OBJ and PLY's colour, text and CSV of any kind, P3 and text marker lists | Blender's OBJ, GLB, glTF and FBX read with colour and normals; P3 and Creality's layouts are guesses, waiting for your samples |
@@ -909,8 +909,19 @@ In three groups: what is wrong now, what is missing, what could be better.
   pair and the base taken out first were tried on 25 December and not kept:**
   over 18 samples the first offered the cap's right fit once where it is
   offered 10 times now, and the second changed the cup only by holding another
-  scan still. Left: under some samples the shape alone still places a scan
-  wrong, the cup's in 2 of 18 and the plate's in 1.
+  scan still. Under some samples the shape alone placed a scan wrong, the
+  cup's in 2 of 18 and the plate's in 1.
+  **Mended (25 December).** The cup: where two scans share little (11 %, the
+  turntable), five or ten points passing inside told one turn from the next,
+  and the fit was called sure; two fits are now told apart so only beyond what
+  a count of that size scatters. The plate: a wrong fit that passed through
+  nothing kept the right one, reached by turning over the one that did pass
+  through, from being tried. In 36 runs each, the first 18 those above, none
+  is wrong (3 were) and none that was placed right is lost; none in 36 still
+  leaves room for one in twelve
+  ([measurements](docs/cleanup-measurements.md#k58-mended)). Left: the cup's
+  turn is told by its markers alone, without them it is offered at any turn;
+  one cap in 18 is offered turned the wrong way, as before.
 - **K59 · A part moved on its mat, said · Both · S · P2.** Markers place
   the mat, not the part: the cap and the D-shaped plate were turned over
   between scans, the markers matched at 0.06 mm, and 3 % of the cap lay on
@@ -1599,6 +1610,23 @@ on the strip or in the stage it belongs to.
   was. **"Done when" is still not met and the setting stays off.** A turned
   part's profile read at other angles, and the scan's own surfaces tried on any
   poor fit, helped neither 3aed2317 nor e529f51d and are not kept.
+  **Since (25 December).** An open half profile is closed so that it makes up
+  the least surface the scan's points allow, and through a core seen inside a
+  sleeve (`turnedclose.js`), no longer by carrying on for 25 mm a wall seen for
+  one. e529f51d's raw arm went from 7 points behind the hand's in fit to level,
+  and is half a point behind in cover at 0.1 mm. 3aed2317's raw arm is as
+  it was, 8 behind in cover at 0.25 mm; no part that came out well changed.
+  f3759c9c, better from the raw capture on 24 December, is worse now, without this
+  change as with it: its best profile fits 22 % of the scan, and the scan's own
+  surfaces, which made it 83 %, are tried under 20 % alone. 44a8ac6f loses
+  nothing that was scanned: where the scan has points it covers more than the
+  hand's; the rest is two open ends the scanner's program closed with domes. Its
+  own fault is the folded surface the engine closes them with; five ways round it
+  were tried and none kept. **"Done when" is still not met and the setting stays off.**
+  *Beside "Done when":* on 44a8ac6f it asks the raw arm to meet, within 0.25 mm,
+  16 % of a mesh that its scanner's program made up. A part true to the scan
+  cannot. The measure is not changed; whether made-up surface is to count is
+  yours to say.
   **f3759c9c no longer by chance (25 December).** Its 83 % had become 22 %: a run
   whose engine froze went on from its save, and there the engine puts the scan's
   middle elsewhere, so the same levels fitted 22.2 % of the scan and not 0.3, just
@@ -1617,7 +1645,8 @@ on the strip or in the stage it belongs to.
   were a run's that went through and a frozen one's (50.0 % and 51.2); it is made of
   surfaces now and fits 59.6 %.
   **Left.** 3aed2317, turned over two thirds of its sides alone, has no form in
-  the route; where the route closes a profile over a side not scanned.
+  the route; the 20 % limit f3759c9c falls on either side of; from the engine, a
+  patch over a wide rim that is not flat.
   A place with only a tool to settle it by sends the part on since, once the
   tool has done it (K81). Figures: `docs/cleanup-measurements.md` ("K80").
 - **K81 · Unsure places, one click each · Both · S · P1.** The one click

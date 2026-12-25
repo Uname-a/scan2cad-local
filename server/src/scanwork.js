@@ -210,6 +210,10 @@ export const markPointsApart = (args, { signal } = {}) => once('markPoints', arg
 /** A part tried live measured against the scan (livemeasure.js measureLive), off the service's thread. */
 export const measureLiveApart = (args, { signal } = {}) => once('measureLive', args, { signal })
 
+/** One scan of a project put in place of another (studiomesh.js): the edited mesh taken out of it, and put in. */
+export const partMeshApart = (args, { signal } = {}) => once('partMesh', args, { signal })
+export const joinMeshApart = (args, { signal } = {}) => once('joinMesh', args, { signal })
+
 /** The prepared scan's triangles for the sketch editor (scanmesh.js writeScanMesh), off the service's thread. */
 export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, { signal })
 
@@ -268,9 +272,10 @@ export const cutSheetApart = (args, { signal } = {}) => once('cutSheet', args, {
 /** Readings between any two things of a part and its scan (readings.js takeReadings), off the service's thread. */
 export const readingsApart = (args, { signal } = {}) => once('readings', args, { signal })
 
-/** A CAD part or another scan read as Studio's reference (studioref.js readReference), and the scan laid on it (layOnReference), off the service's thread. */
+/** A CAD part or another scan read as Studio's reference (studioref.js readReference), the scan laid on it (layOnReference), and how it lies there (lieOnReference), off the service's thread. */
 export const readReferenceApart = (args, { signal } = {}) => once('readReference', args, { signal })
 export const layOnReferenceApart = (args, { signal } = {}) => once('layOnReference', args, { signal })
+export const lieOnReferenceApart = (args, { signal } = {}) => once('lieOnReference', args, { signal })
 
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
@@ -363,6 +368,9 @@ const WORK = {
   },
   async layOnReference(st, args) {
     return (await import('./studioref.js')).layOnReference(args)
+  },
+  async lieOnReference(st, args) {
+    return (await import('./studioref.js')).lieOnReference(args)
   },
   async drawRead(st, args) {
     return (await import('./drawread.js')).readDrawing(args)
@@ -481,6 +489,12 @@ const WORK = {
   },
   async itemsOn(st, args) {
     return (await import('./measured.js')).itemsOn(args)
+  },
+  async partMesh(st, args) {
+    return (await import('./studiomesh.js')).partMesh(args)
+  },
+  async joinMesh(st, args) {
+    return (await import('./studiomesh.js')).joinMesh(args)
   },
   async measureLive(st, args) {
     return (await import('./livemeasure.js')).measureLive(args)

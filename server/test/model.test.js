@@ -70,6 +70,25 @@ test('a new number becomes the field Banana Scan’s panel sets', () => {
   assert.throws(() => keySet({ kind: 'boolean', name: 'e' }, 1), /no number/)
 })
 
+test('a curve beside another and a twisted sweep have their number in the tree, to be read and set (PARITY.md X15, X17)', () => {
+  const rows = [
+    { id: 1, name: 'Row line', kind: 'curve', status: 'ok', source: { by: 'points', on: 'scan', points: [[0, 0, 0], [9, 0, 0]] } },
+    { id: 2, name: 'Second row', kind: 'curve', status: 'ok', source: { by: 'offset', curve: 1, distance: 5 } },
+    { id: 3, name: 'Rib', kind: 'sweep', status: 'ok', profile: 9, path: 2, twistDeg: 10 },
+    { id: 4, name: 'Plain rib', kind: 'sweep', status: 'ok', profile: 9, path: 2 },
+  ]
+  const short = rows.map(({ id, name, kind, status }) => ({ id, name, kind, status }))
+  const [line, beside, twisted, plain] = summarizeModel({ features: short }, { features: rows }, []).features
+  assert.equal(line.value, undefined)
+  assert.equal(plain.value, undefined)
+  assert.deepEqual([beside.value, beside.unit, beside.label, beside.editable], [5, 'mm', 'distance', true])
+  assert.deepEqual([twisted.value, twisted.unit, twisted.label, twisted.editable], [10, '°', 'twist angle', true])
+  assert.deepEqual(keySet(rows[1], -7), { source: { by: 'offset', curve: 1, distance: -7 } })
+  assert.throws(() => keySet(rows[1], 0), /above 0, or below it/)
+  assert.throws(() => keySet(rows[0], 3), /no number/)
+  assert.deepEqual(keySet(rows[2], 0), { twistDeg: 0 })
+})
+
 test('edits are checked against the tree, and ordered: parameters, features, one update per sketch', () => {
   const t = summarizeModel(brief, full, parameters)
   const plan = planEdits(t, [
@@ -122,4 +141,40 @@ test('a new run clears what the last one made, and keeps the input, the record, 
   for (const p of kept) assert.ok(fs.existsSync(path.join(dir, p)), `${p} kept`)
   for (const p of cleared) assert.ok(!fs.existsSync(path.join(dir, p)), `${p} cleared`)
   assert.ok(fs.existsSync(path.join(dir, 'out')), 'out/ itself stays')
+})
+
+test('a rib, a thin wall, a shell with walls of its own and the rounds on faces have their numbers in the list, and take new ones (PARITY.md X18, X19, X22)', async () => {
+  const list = [
+    { id: 1, kind: 'rib', name: 'Rib', thickness: 2, draftDeg: 1.5, exprs: { thickness: 'web' } },
+    { id: 2, kind: 'extrude', name: 'Wall', extent: { kind: 'distance', from: 0, to: 15 }, thin: { thickness: 2, side: 'left' } },
+    { id: 3, kind: 'shell', name: 'Hollow', thickness: 2, walls: [{ faces: ['a'], thickness: 5 }, { faces: ['b'], thickness: 4 }], exprs: { 'walls.1.thickness': 'side' } },
+    { id: 4, kind: 'fillet', name: 'Top', full: ['c'], radius: 1 },
+    { id: 5, kind: 'fillet', name: 'Corner', between: [['a'], ['b']], radius: 3 },
+  ]
+  // As the engine's brief list has them: a rib's and a round between faces' are not in it.
+  const values = { 2: 15, 3: 2, 4: 1 }
+  const t = summarizeModel({ features: list.map(({ id, name, kind }) => ({ id, name, kind, status: 'ok', ...(values[id] ? { value: values[id], unit: 'mm' } : {}) })) }, { features: list }, {})
+  const said = t.features.map((f) => [f.value, f.label, f.editable, ...(f.dimensions ?? []).map((d) => [d.id, d.label, d.value, d.unit, d.editable])])
+  assert.deepEqual(said, [
+    [2, 'thickness', false, ['draftDeg', 'draft angle', 1.5, '°', true]],
+    [15, 'depth', true, ['thin.thickness', 'wall thickness', 2, 'mm', true]],
+    [2, 'thickness', true, ['walls.0.thickness', 'thickness of wall 1', 5, 'mm', true], ['walls.1.thickness', 'thickness of wall 2', 4, 'mm', false]],
+    // Its radius comes from the face's own width.
+    [undefined, undefined, undefined],
+    [3, 'radius', true],
+  ])
+  const sent = []
+  const call = async (tool, args) => (tool === 'reverse_feature_list' ? { json: structuredClone(list.find((f) => f.id === args.feature)) } : (sent.push(args), { json: {} }))
+  const edits = [{ type: 'dimension', sketch: 1, id: 'draftDeg', value: 0 }, { type: 'dimension', sketch: 2, id: 'thin.thickness', value: 3 }, { type: 'feature', id: 2, value: 12 }, { type: 'dimension', sketch: 3, id: 'walls.0.thickness', value: 6 }, { type: 'feature', id: 5, value: 4 }]
+  assert.deepEqual(await applyEdits(call, planEdits(t, edits)), ['Wall: depth 12 mm', 'Corner: radius 4 mm', 'Rib: draft angle 0°', 'Wall: wall thickness 3 mm', 'Hollow: thickness of wall 1 6 mm'])
+  assert.deepEqual(sent.slice(2), [
+    { feature: 1, set: { draftDeg: 0 } },
+    { feature: 2, set: { thin: { thickness: 3, side: 'left' } } },
+    { feature: 3, set: { walls: [{ faces: ['a'], thickness: 6 }, { faces: ['b'], thickness: 4 }] } },
+  ])
+  assert.throws(() => planEdits(t, [{ type: 'dimension', sketch: 3, id: 'walls.1.thickness', value: 6 }]), /follows the expression side/)
+  assert.throws(() => planEdits(t, [{ type: 'dimension', sketch: 2, id: 'thin.thickness', value: 0 }]), /wall thickness: a length above 0/)
+  assert.throws(() => planEdits(t, [{ type: 'dimension', sketch: 1, id: 'draftDeg', value: 40 }]), /between 0 and 30°/)
+  assert.throws(() => planEdits(t, [{ type: 'feature', id: 4, value: 2 }]), /No feature 4/)
+  assert.throws(() => keySet(list[3], 2), /no number/)
 })

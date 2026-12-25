@@ -137,6 +137,7 @@ const madeOf = (s) =>
     s.parameters.map((p) => p.value),
     s.bodies.map(({ name: _n, visible: _v, ...b }) => b),
     s.scan,
+    s.mesh?.against,
   ])
 /** Tools that write only beside the part: names, notes, reference geometry, dimensions. The part is not built again for them. */
 const BESIDE = /^(align_system_|element_|dimension_|section_|thickness_|deviation_|flat_|view_|workspace_|reverse_(note|plan|feature_rename)|reverse_parameter_(add|rename|remove))/
@@ -149,18 +150,21 @@ async function follow(was, tool = null, args = {}) {
   if (!session.state || session.ended) return
   if (was && was.seq === session.state.seq && !session.state.building && !session.shapeError) return
   const same = was && !session.state.building && madeOf(was) === madeOf(session.state)
-  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections, s.systems])
+  const named = (s) => JSON.stringify([s.features.map((f) => f.name), s.elements, s.dimensions, s.sections, s.systems, s.reference])
   // Undone or redone: beside the part only where something beside it is what changed.
   if (same && !session.shapeError && (tool ? BESIDE.test(tool) || onlyNamed(tool, args) : named(was) !== named(session.state))) return
   await shapeNow()
 }
 
+/** What a shape was measured against: 'opened' or 'edited' (measureAgainst). */
+const againstOf = (shape) => shape.against ?? 'opened'
 async function shapeNow() {
   session.doing = 'shape'
   emit('busy')
   try {
     const shape = await api('studio/shape', { body: {} })
-    if (session.shape?.seq !== shape.seq) session.fitWas = session.shape ? (session.shape.fit ?? session.fitWas) : null
+    // Against the other of the scan and its edited mesh the figure is no better or worse than the last: it is another's.
+    if (session.shape?.seq !== shape.seq) session.fitWas = session.shape && againstOf(session.shape) === againstOf(shape) ? (session.shape.fit ?? session.fitWas) : null
     session.shapeError = null
     takeShape(shape)
     await show(shape)
@@ -310,7 +314,8 @@ export const asked = (fn) =>
  */
 export async function call(tool, args = {}, { quiet = false, step = false } = {}) {
   const run = () => api('studio/call', { body: { tool, args, ...(step ? { step } : {}) } })
-  if (toolDef(tool)?.changes === false) {
+  // The planes along a curve with none made only tell where it runs: read, as the view does each curve it draws.
+  if (toolDef(tool)?.changes === false || (tool === 'reverse_plane_along_path' && args.create === false)) {
     session.reading++
     emit('busy')
     try {
@@ -351,10 +356,51 @@ export const together = (calls) =>
     return r
   })
 
+/**
+ * One edit of the scan's mesh (meshform.js): { edit, given, of, preview } as src/studiomesh.js takes them; the server's { ok,
+ * json, error }. The engine's steps of it are one to undo. quiet: the shape is asked for later, by who sends it.
+ */
+export const meshEdit = (body, { quiet = false } = {}) =>
+  changing('mesh', async () => {
+    const was = session.state
+    const r = await api('studio/mesh', { body })
+    if (body.preview) return r
+    take(r.state)
+    if (r.state?.steps > was?.steps) joined = joined.filter((g) => g.to <= was.steps)
+    if (!quiet) await follow(was)
+    return r
+  })
+/** What the part is measured against from now on: 'opened', the scan as it was opened, or 'edited', its mesh as edited here. */
+export const measureAgainst = (against) =>
+  changing('shape', async () => {
+    const was = session.state
+    take((await api('studio/mesh', { body: { against } })).state)
+    await follow(was)
+  })
+
 /** One variant built and written out, the part put back as it was (variantsform.js): { name, files, volume, size } or { name, error }. */
 export const buildVariant = (variant) =>
   changing('variant', async () => {
     const r = await api('studio/variant', { body: variant })
+    take(r.state)
+    return r
+  })
+
+/** What is asked of the reference beside the part (reference.js): ask's answer, its steps one to the person; the part built again only where it went along. */
+export const ofReference = (ask) =>
+  changing('reference', async () => {
+    const was = session.state
+    const r = await ask()
+    take(r.state)
+    if (r.state?.steps > was?.steps) joinSteps(was.steps, r.state.steps)
+    if (session.state?.features.length) await follow(was, 'deviation_reference')
+    return r
+  })
+
+/** Read on the part as it stood before one of its features, and the part put back: { feature, round: { body, between } } → { read }, { feature, rays } → { hits }; or { error }. */
+export const readBefore = (what) =>
+  changing('before', async () => {
+    const r = await api('studio/before', { body: what })
     take(r.state)
     return r
   })
@@ -389,6 +435,11 @@ export function lists() {
   const rows = (list) => (list ?? []).map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
   return {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
+    curves: rows(s?.features.filter((f) => f.kind === 'curve')),
+    // What leads a sweep, a loft or a pattern; and what cuts a body or a surface, and a face: a curve cuts a surface it lies on.
+    paths: rows(s?.features.filter((f) => f.kind === 'curve' || f.kind === 'sketch')),
+    cutters: rows([...(s?.bodies ?? []), ...(s?.features.filter((f) => f.kind === 'curve') ?? [])]),
+    sheets: rows([...(s?.bodies.filter((b) => !b.solid) ?? []), ...(s?.features.filter((f) => f.kind === 'curve') ?? [])]),
     bodies: rows(s?.bodies),
     surfaces: rows(s?.bodies.filter((b) => !b.solid)),
     features: rows(s?.features),

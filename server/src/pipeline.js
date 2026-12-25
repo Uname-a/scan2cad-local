@@ -13,6 +13,7 @@ import { classifyInputs, ext } from './meshprep.js'
 import { ENGINE_UNREAD, meshAsPly } from './cloud/meshread.js'
 import { checkStlApart, closeCloudApart, cloudToSplatsApart, stretchScanApart } from './cloudwork.js'
 import { ROUTE_REACH, SNAP_DEG, TURNED_PERHAPS, closeOpenChains, compareScore, levelParameterPlan, overhangWords, profileCombos, regionPicks, slabCuts, slabExtent, snapSummary, solidRegions } from './profile.js'
+import { closeTurned, closingWords } from './turnedclose.js'
 import { snapLog, snapPart, snapSketch, squareShort } from './snap.js'
 import { sweepBars, tracedBars } from './bars.js'
 import { draftPockets } from './pockets.js'
@@ -93,6 +94,7 @@ import { applyEdits, planEdits, readModel, brokenBy, brokenWords } from './model
 import { needsWords } from './treestate.js'
 import { languageOf, languageName, sizesOf } from './locale.js'
 import { clearHalf, dropHandWork, handSteps, waitByHand } from './byhand.js'
+import { dropMesh, keptMesh, meshAsBuilt, meshSaid, MESH_FILES, nextMesh, takeMesh } from './studiomesh.js'
 import { dropRenamed, outputBase, stlInches, stepSchema } from './exportnames.js'
 import { describeReduction, largeScanNote, reduceTolerance } from './reduction.js'
 import { addScanTo, addedStep, mergeAdded } from './addscan.js'
@@ -463,6 +465,8 @@ async function runJob(job, ctx, run = {}) {
     await call('project_load', { path: job.handed ? path.join(job.dir, job.handed.project) : resume.project, discard: true })
     if (job.handed) {
       delete result.resumed
+      // The scan's mesh edited there (studiomesh.js): the project has the scan as opened, which the part is checked against.
+      result.meshEdited = meshSaid(nextMesh(job.dir)) ?? undefined
       log('The part modelled by hand in Studio: to be checked, measured and exported')
     } else log(`Picked up where the last run stopped: the checkpoint saved ${resume.turns ? `after ${resume.turns} turns of modelling` : resume.modelled ? 'once the part was built' : 'before modelling'}`)
     // Hints, caliper readings or the scan's preparation changed while it was paused: the run goes on with those it began
@@ -476,7 +480,10 @@ async function runJob(job, ctx, run = {}) {
     let kept = false
     try {
       const done = await modelAndFinish({ engine, settings, s, job, result, call, tryCall, log, stage, clock, event, signal, qa: resume.qa, inspect: resume.inspect, align: resume.align, bounds: resume.bounds, tol: resume.tol, base, outDir, resume, froze: ctx.froze })
-      if (job.handed) dropHandWork(job.dir, [job.handed.project, job.handed.note])
+      if (job.handed) {
+        takeMesh(job.dir)
+        dropHandWork(job.dir, [job.handed.project, job.handed.note, ...(job.handed.also ?? [])])
+      }
       return done
     } catch (err) {
       kept = Boolean(job.handed) || keepsCheckpoint(err)
@@ -1601,7 +1608,7 @@ export function spendWarnings(result, agent, maxCostUsd) {
 }
 
 /** What a run makes in the job folder, beside out/ — written again by every run. */
-export const RUN_FILES = ['result.json', 'review.json', 'model.json', MADE_FILE, 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json']
+export const RUN_FILES = ['result.json', 'review.json', 'model.json', MADE_FILE, 'qa.json', 'inspect.json', 'align.json', 'scan-points.ply', 'deviation-scan.ply', 'deviation-reference.ply', 'markers-scan.ply', 'provenance.json', 'sections.json', 'angles.json', ...MESH_FILES]
 
 /**
  * Clear what the last run made before a new one: every file in out/ (the
@@ -1706,7 +1713,7 @@ export function instructionMessage({ job, result, tree, instruction, maxSteps })
   const r = result.review ?? {}
   const finish = result.agent?.finish
   const features = (tree?.features ?? [])
-    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}`).join(', ')}` : ''}`)
+    .map((f) => `- ${f.id} ${f.name} (${f.kind}${f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value} ${f.unit}${f.expr ? ` = ${f.expr}` : ''}` : ''}${f.dimensions?.length ? `; dimensions: ${f.dimensions.map((d) => `${d.id} ${d.label} ${d.value} ${d.unit}${d.expr ? ` = ${d.expr}` : ''}`).join(', ')}` : ''}`)
     .join('\n')
   const params = (tree?.parameters ?? []).map((p) => `- ${p.name} = ${p.expression} (${p.value} ${p.unit ?? ''})`).join('\n')
   return [
@@ -1968,13 +1975,22 @@ async function editOnce(job, request, ctx, kept) {
     forgetScanPoints(job.dir, { marked: Boolean(result.marked) })
   }
   if (request.forScan) for (const a of result.addedScans ?? []) if (a.id === request.forScan) a.rebuilt = true
+  // The scan's mesh edited in Studio (studiomesh.js), kept from before the first change: the part as built had it too.
+  const built = request.revert && meshAsBuilt(job.dir, result.edits)
   if (!request.addScan) result.edits = request.revert ? [] : [...(result.edits ?? []), { at: new Date().toISOString(), changes, ...(instructionRecord ?? {}) }]
   if (request.revert) result.reverted = new Date().toISOString()
   // A change by hand can claim the plan's verdict only where the review says so. Back to the part as built, it is
   // judged as the build judged it (builtMet): the built-in route's part never claims it (AUDIT-2026-11-30 J10).
   const isMet = request.revert || (request.addScan && !result.edits?.length) ? (target) => builtMet(result, target) : (target) => target?.met === true
   kept.finishing = true
-  return finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet, froze: ctx.froze })
+  // That mesh is beside the part, whose project has the scan as opened: gone with what was changed since, or for a scan that grew.
+  const anew = (request.revert && !built) || request.addScan
+  if (request.addScan && keptMesh(job.dir)) result.warnings.push('The edits made to the scan’s mesh in Studio were of the scan without the one added now: they are not kept. The part itself stays as it was modelled.')
+  if (request.studio || anew) result.meshEdited = (anew ? null : meshSaid(nextMesh(job.dir))) ?? undefined
+  const done = await finishPart({ dir: job.dir, job, outDir, base, T: result.tolerance?.T, givenT: result.tolerance?.why === 'given', result, call, tryCall, log, stage, printPdf: (file) => engine.printPdf(file), exportStl: settings.get().pipeline.exportStl, printOptions: { export3mf: settings.get().pipeline.export3mf !== false || job.purpose === 'print', clearanceMm: settings.get().pipeline.printClearanceMm ?? 0.15, stlInches: settings.get().pipeline.exportStlInches === true, stepSchema: settings.get().pipeline.stepSchema, kFactor: settings.get().pipeline.kFactor }, purpose: job.purpose, cad: outputBase(settings.get().pipeline.fileNames, job, base), inScanFrame: job.scanFrame ?? settings.get().pipeline.keepScanFrame === true, lang: languageOf(settings.get()), sizes: sizesOf(settings.get()), isMet, froze: ctx.froze })
+  if (anew) dropMesh(job.dir)
+  else if (request.studio) takeMesh(job.dir)
+  return done
 }
 
 /**
@@ -3560,7 +3576,8 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     const listed = (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json
     if (!listed?.open?.length || !listed.frame) return listed
     const samples = await scan.sketchSamples(listed.frame, { minU: opts.only ? 0 : -Infinity })
-    const c = closeOpenChains(listed.sketch?.entities, boxOf(listed.frame), { ...opts, samples })
+    // A half profile to revolve: the closing that makes up the least surface, where the plain one would make up a wall (turnedclose.js, CLEANUP.md K80).
+    const c = (opts.only ? closeTurned : closeOpenChains)(listed.sketch?.entities, boxOf(listed.frame), { ...opts, samples })
     if (!c.closed && !c.bridged) return listed
     const edit = { sketch: name, detail: 'none' }
     if (c.drop.length) edit.remove = { pieces: c.drop }
@@ -3568,6 +3585,7 @@ async function profileRouteOn(scan, { bounds, T, call, tryCall, log, result, sig
     if (c.add.length) edit.add = { entities: c.add }
     if (!(await tryCall('reverse_sketch_edit', edit, { quiet: true }))) return listed
     const said = [c.closed ? 'closed along the scan where a side was not scanned' : '', c.bridged ? `${c.bridged} gap${c.bridged === 1 ? '' : 's'} in the scan bridged` : '']
+    if (c.other) said.push(closingWords(c.other))
     log(`${name}: ${said.filter(Boolean).join('; ')}`)
     return (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json ?? listed
   }

@@ -234,6 +234,8 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
 
   // The colour map and its callouts.
   H.push(`<h2>${esc(cad(mark('Deviation: the part against the scan'), mark('Deviation: the scan against the CAD part')))}</h2>`)
+  // The scan's mesh edited in Studio to model from (studiomesh.js): never what this sheet measures against.
+  if (r.meshEdited) H.push(`<p class="note"><b>${esc(t('Measured against the scan as opened.'))}</b> ${esc(t('Its mesh was edited in Studio to model from; the edited mesh is not used here.'))}</p>`)
   const places = placesOf(rv)
   if (deviation) {
     H.push(`<figure><img src="${deviation}" alt="${esc(t('Deviation map'))}"><figcaption>${esc(!places.length ? t('The scan coloured by how far it lies off, the scale ±{T} mm; each numbered pin a place over tolerance, not measured one by one in this check.', { T: num(T) }) : cad(mark('The scan coloured by its distance from the part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.'), mark('The scan coloured by its distance from the CAD part, the scale ±{T} mm; each numbered pin a place over tolerance, listed below.'), { T: num(T) }))}</figcaption></figure>`)
@@ -325,6 +327,7 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
       : t('Scanner calibration “{name}” of {date} applied to the scan: {factors}, uncertainty ±{u} % (95 %).', { name: cal.name, date: cal.date, factors: cal.words, u: num(cal.uPct, 3) })
     H.push(`<li>${esc(said)}</li>`)
   }
+  if (r.meshEdited) H.push(`<li>${esc(t('Mesh edited in Studio, for modelling only: {edits}.', { edits: r.meshEdited.edits.join('; ') }))}</li>`)
   if (r.twenty) H.push(`<li>${esc(twentyWords(r.twenty, t, (v) => num(v, 3)))}</li>`)
   H.push(`<li>${esc(t('Noise: {median} mm median, {p90} mm at the 90th percentile.', { median: num(r.qa?.noise?.median, 4), p90: num(r.qa?.noise?.p90, 4) }))}</li>`)
   // How sure the scan itself is, where it was fused from a scanner's frames (sureness.js, CAPTURE.md Y20).

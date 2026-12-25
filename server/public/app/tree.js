@@ -86,7 +86,9 @@ const LABEL_WORDS = {
   'depth (both ways)': mark('depth (both ways)'),
   angle: mark('angle'),
   'draft angle': mark('draft angle'),
+  'twist angle': mark('twist angle'),
   thickness: mark('thickness'),
+  'wall thickness': mark('wall thickness'),
   radius: mark('radius'),
   distance: mark('distance'),
   diameter: mark('diameter'),
@@ -191,7 +193,7 @@ function renderTree(job, data) {
             .join('')}</ul>`
         : ''
       const draw = f.kind === 'sketch' && f.status !== 'rolled back' ? `<span class="sk-row eng" data-sk-row="${esc(f.id)}"><span class="pill" hidden></span><button type="button" class="link" data-sk-back="${esc(f.id)}" hidden>${esc(t('Undo'))}</button><button type="button" class="small ghost" data-sk-open="${esc(f.id)}" aria-label="${esc(`${t('Edit the sketch')}: ${f.name}`)}">${esc(t('Edit the sketch'))}</button>${value ? '' : more}</span>` : ''
-      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}${value || draw ? '' : more}</div>${f.message ? `<div class="msg">${esc(saySizes(f.message))}</div>` : ''}${dims}</li>`
+      return `<li data-feature="${esc(f.id)}"><div class="feat"><button type="button" class="fname" aria-pressed="false" title="${esc(t('Show its faces on the part'))}">${esc(f.name)}</button><span class="fkind">${esc(kindWord(f.kind))}</span>${status}${prov}${value}${draw}${value || draw ? '' : more}</div>${f.message ? `<div class="msg">${esc(saySizes(f.message))}</div>` : ''}${f.loose ? `<div class="msg warn">${esc(tn(f.loose, '{n} end of the wall no longer reaches the part: open the part in Studio, and there the wall, to carry it on anew.', '{n} ends of the wall no longer reach the part: open the part in Studio, and there the wall, to carry them on anew.'))}</div>` : ''}${dims}</li>`
     })
     .join('')
   const edits = data.edits ?? []
@@ -226,7 +228,8 @@ export function treeEdits() {
       const id = Number(i.dataset.id)
       if (i.dataset.type === 'parameter') return { type: 'parameter', id, expression: i.value.trim() }
       if (i.dataset.type === 'feature') return { type: 'feature', id, value: Number(i.value) }
-      return { type: 'dimension', sketch: Number(i.dataset.sketch), id, value: Number(i.value) }
+      // A sketch's has a number, a feature's further one its field (featurenumbers.js).
+      return { type: 'dimension', sketch: Number(i.dataset.sketch), id: Number.isNaN(id) ? i.dataset.id : id, value: Number(i.value) }
     })
   return [...numbers, ...[...sketchEdits].filter(([sketch]) => !isDeleted(sketch)).map(([sketch, ops]) => ({ type: 'sketch', sketch, ops })), ...stateEdits(), ...newSketches.map(newSketchEdit), ...faceEdits]
 }

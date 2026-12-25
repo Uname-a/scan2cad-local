@@ -2439,6 +2439,92 @@ described; only the cup's first scan has any (85 % of it).
   18 (69.5 and 21.1 mm off, before its markers were asked) and the plate's in
   1 (21.0 mm). The runs of K58 and K70, on all the points, had none.
 
+<a id="k58-mended"></a>
+
+**The three wrong ones, mended (25 December).** The same runs again, their
+seeds the same, each pair's samples set beside its true place.
+
+*The cup, seeds 1001 and 11001.* Its first scan shares only the turntable with
+its third, 11.1 % of it at any turn, the truth's included. What told the turns
+apart was the share passing inside, counted twenty times:
+
+| Seed 1001 | In common | Inside | Score |
+|---|---|---|---|
+| Taken, 108 mm off for the pair | 11.1 % | 0.18 % (14 points of 7,774) | 0.075 |
+| The next turn found | 11.1 % | 0.27 % (21 points) | 0.057 |
+| The truth, fitted | 11.1 % | 0.26 % (20 points) | 0.060 |
+
+A second fit was as good within a tenth of the best's overlap, here 0.011:
+seven points were enough to pass for sure. The scan was placed, and as it was,
+its 32 markers were never asked. The gap that counts is now a tenth of the
+overlap or twice the scatter of the two counts inside (the root of each),
+whichever is more: here 0.030.
+
+*The plate, seed 16001.* Its true place (35 % in common, 0.04 % inside, score
+0.34) is found only by turning half round the fit that lays it turned over
+(91 %, 7.6 % inside). That was tried only where the best fit itself passed
+inside the other. In two samples of three a fit 22 mm off that passed through
+nothing (23.5 %, 0.16 % inside, 0.20) stood first, so the turn was not tried,
+and the two agreed. The turn is now tried from the first fit that lays as much
+on the other as the best and passes inside it, wherever it stands.
+
+From there it is turned about its own middle alone: laid on the other's middle
+as well, which is still done where the best itself passes inside, it found no
+better plate and took six times as long.
+
+Five smaller ones found on the way:
+- Only the best scored of the other fits was asked whether it was as good. One
+  just out for its inside or its rms hid the next. Now any of them.
+- A fit inside by a point or two over 2 % was no rival. Now it is, within the
+  same scatter.
+- Where two samples agree and the third lands elsewhere as good, the pair is
+  now called ambiguous.
+- Of two samples that agree, the better scored one's word was taken alone. Now
+  either's doubt stands: a made-up table was placed 64 mm off where one sample
+  told the next turn apart by a hair (2.2 times the scatter) and the other did
+  not.
+- A markers' place that passes through the others (K76) was kept where the
+  shape was in doubt between two places of its own. Now it goes: neither is
+  that one. A made-up plate, its shape in doubt now that more rivals are asked,
+  was laid turned over by its markers until this.
+
+| Revo's merges | Runs | Before | Now |
+|---|---|---|---|
+| Merge_02, plate | 36 | right 31, wrong 1, offered wrong 4 | right 36 |
+| Merge_03, cup, scan 2 | 36 | right 34 (by markers), wrong 2 | right 36 (by markers) |
+| Merge_03, cup, scan 1 | 36 | nothing 34, offered wrong 2 | nothing 36 |
+| The plate, its scans in the other order | 18 | right 14, offered wrong 4 | right 18 |
+| The cup, the same, scan 2 | 18 | right 18 (by markers) | right 18 (by markers) |
+| The cup, the same, scan 1 | 18 | offered right 3, wrong 15 | the same |
+| Merge_04, cap | 18 | offered right 10, wrong 1; nothing 7 | the same |
+| Merge_05 | 12 | right 12 | right 12 |
+| Merge_01, sheet | 12 | offered right 12 | offered right 12 |
+
+Right is within 0.25 mm of the truth. Seconds of the processor a run, before
+and now: the plate 5.5 and 4.2 (36 runs). Six runs of each, one after the
+other on a busy machine: the sheet 12.1 and 12.6, the cup 10.2 and 9.3,
+Merge_05 7.3 and 7.1. The one click (`bench/revo.mjs oneclick`) places and
+leaves out the same scans, at the same distances, as at K70. The times, the
+one click and the cup's other order were measured before the last of the five
+above went in; it fits nothing more, and only puts more in doubt.
+
+*Made up:* a round table under a cup seen by one scan, the table with a few
+strays seen by the other, 45 draws: 23 placed 6 to 83 mm off before, none
+now, all offered: which turn is right nothing in them tells. Four turned plates, four poses each: 12 placed right, 4 (6 mm
+thick) offered as sheets, before and now. The bench of hard cases (K70,
+`bench/alignhard.mjs`, 120 cases) gives K70's table again, none wrong; its
+scenes with markers were not run whole again after that last one, those
+without were.
+
+None wrong in 36 runs still leaves room for about one in twelve.
+
+- Tests (`test/align.test.js`): "two fits told apart by what passes inside
+  only where the count can tell", "a round table seen under a cup" (one of the
+  23), "of a pair’s samples: the fit two agree on, in doubt where either is",
+  "a plate turned over between scans is found where another fit hides the
+  one passing inside" (offered 61 mm off before, right now). In `test/oneclickscans.test.js`:
+  "the markers’ place is not kept where it passes through the others".
+
 <a id="k59"></a>
 
 ## K59 · A part moved on its mat
@@ -2990,7 +3076,7 @@ measures as the sections below, whose figures "before" are.
 | | raw, after: surfaces | 59.6 | 61.3 / 85.9 | 28.7 / 40.3 | 17 min |
 
 The times are of a computer with two other engines at work. The closing of a half
-profile told of in the 25 December section on dev was not in this app.
+profile told of in the next section was not in this app.
 
 **It was chance, not the code and not the engine's pin.** The code and the engine of
 25 December give both parts. The engine's page freezes in some runs while a sketch
@@ -3056,6 +3142,114 @@ of each. linklug and hexplate were not run.
 
 **Run before a merge:** `node bench/captures.mjs` in `server/`
 (`server/bench/README.md`). It holds these captures, raw, against the figures "after".
+
+## K80 · An open half profile closed otherwise (25 December)
+
+The engine at `365280f`, the app at `a64d5bf` before and with the closing below
+(`turnedclose.js`) after. The same measures and arms as the sections below. The
+runs before gave those sections' figures again to the tenth.
+
+| Revo project | | within T | cover | fit | raw against hand |
+|---|---|---|---|---|---|
+| 3aed2317 | raw, before | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | |
+| | raw, after | 48.2 | 50.0 / 62.8 | 35.2 / 45.3 | cover 1.1 and **8.5 worse**, fit better |
+| | hand, before | 51.1 | 50.0 / 70.7 | 27.4 / 39.6 | |
+| | hand, after | 52.2 | 51.1 / 71.3 | 28.5 / 41.1 | |
+| e529f51d | raw, before | 55.8 | 74.7 / 89.2 | 51.0 / 61.7 | |
+| | raw, after | 55.4 | 74.6 / 89.1 | 56.5 / 68.5 | cover 0.5 worse and 0.2 better, fit 0.7 and 0.5 worse |
+| | hand, before | 77.2 | 75.1 / 88.9 | 57.2 / 69.0 | |
+| | hand, after | 77.2 | 75.1 / 88.9 | 57.2 / 69.0 | |
+| fc8168ec | raw, before | 71.1 | 73.9 / 87.1 | 53.6 / 64.3 | |
+| | raw, after | 71.6 | 74.2 / 86.6 | 52.9 / 62.8 | no worse |
+| | hand, before and after | 66.9 | 69.0 / 84.6 | 49.5 / 61.5 | |
+| 72f3b78a | raw | 51.2 | 52.3 / 86.6 | 27.0 / 45.2 | no worse; not turned |
+| | hand | 47.6 | 51.8 / 73.3 | 7.7 / 10.8 | |
+| f3759c9c | raw, before and after | 22.1 | 16.9 / 34.6 | 17.6 / 36.5 | **worse** in all; not turned, see below |
+| | hand | 29.4 | 33.3 / 66.8 | 31.4 / 62.7 | |
+| 34cf221e | raw | 57.9 | 61.3 / 78.1 | 25.2 / 34.5 | as before: not turned |
+| 44a8ac6f | raw | – | 64.4 / 79.0 | 57.1 / 70.2 | as before: not turned |
+
+**What was mended.** The route closes a half profile the scan left open by
+carrying its end on along its line to the scan's bounds. On e529f51d's raw arm
+that end was a wall seen for about a millimetre, carried on for 25. Now, where an
+end would be carried on further than its piece was seen, or a chain of some size
+is left out, the other closings are drawn too: straight across to the axis, or
+through the chains left out. The scan's points say first which are ruled out (the
+part has to lie behind them and the air before them); of the others the one that
+makes up the least surface is taken, and only where it makes up less than 0.8 of
+what the first did. A profile the first way cannot close is left open, as before,
+and the route reads it again finer. The log says which and how much. e529f51d's raw
+arm makes up 1,306 mm² instead of 2,229, and its fit went from 6.2 and 7.3 points
+behind the hand's to 0.7 and 0.5. On 3aed2317 the core seen inside its sleeve is
+now part of the profile in the hand's arm; in the raw arm nothing is closed otherwise.
+
+**It touches nothing else.** On fc8168ec, turned too, the closing is the old one on
+every one of its sections in both arms; the raw arm's before-run lost its engine
+once and went on from its save, which is all the difference there. A first version
+also closed what the old way left open, by a floor drawn across to the axis. It
+raised 3aed2317's raw arm by up to 2.6 points and lowered fc8168ec's, a ring, by up
+to 4.6 in fit (49.0 / 60.5): not kept. The reference flange, shaft and bolt come
+out the same to the byte.
+
+**How much is chance.** The same parts measured with six other samples of 20,000
+points: fit moves by some 0.7 points, cover by some 0.4. e529f51d's raw arm after,
+at the mean: cover 74.7 / 88.9, fit 56.9 / 69.0; the hand's 75.1 / 88.9 and
+56.8 / 69.1. So its fit is level; its cover at 0.1 mm is still about half a point
+behind.
+
+**f3759c9c is worse from its raw capture now, and was before this change.** The
+sections below have it at 83.4 within T. On today's app it comes out at 22.1,
+cover 16.9 / 34.6, fit 17.6 / 36.5, the same to the tenth with the closing above
+and without it; by hand at 29.4, 33.3 / 66.8 and 31.4 / 62.7. It is not turned.
+The 83 % were the scan's own surfaces, which the route tries only where the best
+profile fits under 20 %: it fitted 15.3 % in the run that gave them and fits
+22.2 % now, as it did in the second pass of 24 December told below. What moved it
+was not looked for. Trying the surfaces under 60 % was tried on 24 December for two
+other projects and not kept.
+
+**44a8ac6f: where the hand's arm covers and the raw one does not.** The scanner
+never saw 3,136 of the hand's mesh's 19,362 mm² (16 %): the two open ends of the
+grip, which the scanner's program closed with domes of its own, 2,124 and 968 mm²,
+7.6 and 2.4 mm off flat at the median. Where the raw scan has points, the raw arm
+covers 76 / 92 % of the mesh and the hand's 73 / 91; over the domes 5 / 11 %. So
+no part of the scan is lost by the route, and the cover it is short of is of the
+domes. What is the route's is the fit: a quarter of the raw arm's surface lies
+over those two openings, folded on itself, where the engine's freeform body closes
+them flat across. Their rims are ragged, 629, 480 and 320 mm round openings 52,
+77 and 40 mm wide, and come by one point up to 46 times.
+
+**Tried for it, and not kept:**
+
+| | within T, surfaces | cover | fit | |
+|---|---|---|---|---|
+| as it is | 50.1 | 64.4 / 79.0 | 57.1 / 70.2 | 98 faces |
+| the rims' teeth taken off and the rims laid smooth (287, 276 and 164 mm round) | 54.4 | 62.0 / 78.3 | 54.6 / 68.2 | 90 faces, still folded over the openings, one fin out of the side |
+| the openings filled in the mesh first, the rims as they are | – | – | – | the engine closes none of the three: "the rim crossing itself" |
+| the same, the rims' corners mended first (`mesh_repair`) | – | – | – | none of the three |
+| the same, the rims laid smooth first | – | – | – | one of the three |
+| the cleanup's own closed mesh in place of the open one | – | – | – | no surfaces come out closed; the part falls back to a profile at 9 % |
+
+It wants a patch from the engine that spans a wide rim that is not flat, in
+`reverse.freeform.body` or `mesh.fill_holes`.
+
+**3aed2317: the turned profile read at other angles wherever the part fits under
+60 %** (not kept). The trial below again, now with the closing in its first
+version. Raw: cover 47.2 / 69.1, fit 26.2 / 39.3, within T 46.5: 6 points better
+in cover at 0.25 mm, worse in the four others. By hand it changed nothing.
+
+**"Done when" is not met, and the setting stays off.** Left are 3aed2317's cover at
+0.25 mm, which says nothing of the cleaning (the section below), e529f51d's
+half point, 44a8ac6f, and f3759c9c again.
+
+**What the measure asks on 44a8ac6f.** The hand-cleaned scan it measures by is a
+mesh its program closed. Where nothing was scanned, the raw arm is asked to come
+within 0.25 mm of a dome made up by another program; a part true to the scan
+cannot, and one that did would be so by luck. The very mesh the raw arm is
+modelled from, which is the scan, covers 84.8 % of the hand's mesh at 0.25 mm; the
+hand's part covers 89.1. A part that met the scan everywhere would still be behind.
+Measured where the raw scan has points alone, the raw arm covers more than the
+hand's (76 / 92 against 73 / 91) and fits 2 to 5 points less. The measure is left
+as it is: whether made-up surface is to count is the owner's to say.
 
 ## K80 · Run again, with splines read (24 December, evening)
 

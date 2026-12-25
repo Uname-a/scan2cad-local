@@ -4,6 +4,7 @@
 // (../studio/scan.worker.js), which adds steps of its own. meshselect.js is their page's side.
 
 import { fitPlane } from './planefit.js'
+import { makeLevels } from './meshlevels.js'
 import { buildTree } from './meshtree.js'
 import { pickMesh, stlTriangles } from './meshpick.js'
 import { selectOn, someOf } from './meshfind.js'
@@ -38,6 +39,11 @@ export function meshWork() {
       const order = mesh.tree.order.slice()
       const boxes = mesh.tree.boxes.slice()
       return [{ count: mesh.count, order, boxes }, [order.buffer, boxes.buffer]]
+    },
+    /** The mesh in fewer triangles, for a card too slow to turn the whole of it (GPU.md GP27). */
+    levels() {
+      const got = makeLevels(mesh)
+      return [got, [got.boxes.buffer, ...got.levels.flatMap((l) => [l.index.buffer, l.starts.buffer])]]
     },
     /** What the first shape and the first Piece need of the mesh, made before they are asked for. */
     warm({ part }) {

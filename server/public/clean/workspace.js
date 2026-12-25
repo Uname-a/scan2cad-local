@@ -29,6 +29,7 @@ import { fitPlane, planeOfThree } from '../mesh/planefit.js'
 import { paneMenu } from './menu.js'
 import { isEraser } from '../fingers.js'
 import { howOf, leftDoes, moveView } from '../mesh/viewmouse.js'
+import { LevelDraw } from '../mesh/leveldraw.js'
 import { MeshTriangles } from '../mesh/meshselect.js'
 import { LastOnly, bytesOf } from './lastonly.js'
 import { countWords } from './countline.js'
@@ -81,6 +82,8 @@ let selCount = 0
 let selSize = null // the box of all that is selected, mm (CLEANUP.md K73)
 /** The mesh shown, to select triangles of (W11), in a worker of its own (meshselect.js, W42). */
 let triangles = null
+/** How that mesh is drawn while the view moves (leveldraw.js, GPU.md GP27). */
+let levels = null
 let tool = 'orbit'
 /** What the tools act on, 'points' or 'mesh' (STUDIO.md W7): the strip's switch, shown while there is a mesh. */
 let target = 'points'
@@ -176,7 +179,9 @@ function frame() {
   for (const p of split ? [main, other] : [main]) {
     if (!p.renderer) continue
     p.controls.update()
-    if (p === main && wipe?.on && beforeLayer && !split) drawWiped()
+    if (p === main && levels && !levels.ready(p.camera, p.renderer.domElement.height, performance.now())) {
+      // At rest, drawn by a slow card: the picture there still holds.
+    } else if (p === main && wipe?.on && beforeLayer && !split) drawWiped()
     else p.renderer.render(p.scene, p.camera)
     p.bar.sync(p.camera, p.controls.target, Boolean(sample))
   }
@@ -2993,6 +2998,8 @@ async function loadMesh() {
       main.scene.remove(meshObj)
       meshObj.geometry.dispose()
     }
+    levels?.drop()
+    levels = null
     dropMeshLooks()
     meshObj = null
     meshShown = null
@@ -3031,6 +3038,7 @@ async function loadMesh() {
     meshObj.geometry.dispose()
   }
   const hadTexture = Boolean(meshLooks?.textured)
+  levels?.drop()
   dropMeshLooks()
   // Each triangle flat, by the card: normals would be as much again to hold as the mesh.
   const look = { roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide, flatShading: true }
@@ -3051,6 +3059,7 @@ async function loadMesh() {
   // What was selected was on the mesh before it.
   triangles?.drop()
   triangles = next
+  levels = new LevelDraw(meshObj, triangles, main.el)
   if (target === 'mesh') clearSelection()
   meshShown = key
   lookMesh()

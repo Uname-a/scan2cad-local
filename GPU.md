@@ -33,7 +33,7 @@ within 1.3e-6 mm of software's, and the Revo cleanup job's mesh has the same
 figures (that job on `ff3cf8c` alone). **Not in an installed app before the next release.**
 
 Nothing here is next on this computer (`FEATURES.md` has the order): of the
-window's own views (phase 4) GP26 is not needed so far and GP27 comes last;
+window's own views (phase 4) GP26 is not needed so far and GP27 is built;
 the cloud's pictures were clocked and left on the processor (GP18). On others: AMD
 and Intel (GP7) on the Steam Deck and the Iris Xe laptop. The test scans
 (`testdata/`) are on the computer with the RTX 5070 Ti: the bench runs there.
@@ -861,8 +861,8 @@ suits a card, but Node has no WebGPU of its own. The largest piece here.
 
 Added 23 December by a review of every open plan. The three phases above
 are the engine's browser and the service; these are the page a person
-looks at, where the card already draws (WebGL, every maker's). Neither is
-begun.
+looks at, where the card already draws (WebGL, every maker's). GP27 is
+built, and not yet seen on the two computers it is for.
 
 - [ ] **GP26 · P2 · Selecting on the card.** *Not needed so far:* W42 was
   built on 23 December and selects on 4.36 million triangles with the brush at
@@ -888,6 +888,40 @@ begun.
   count the card's own speed sets, the whole mesh still what every tool
   works on. *Done when:* the 4.4 million triangle mesh turns at 30 frames a
   second on the Iris Xe laptop and the Steam Deck.
+
+  **Built (25 December) for the cleanup page; not run on those two, so not
+  ticked.** (`mesh/meshlevels.js` makes the levels in the mesh's worker,
+  `mesh/leveldraw.js` draws them.) No count of triangles and no card's name
+  decides: the page times its pictures, and where they take longer than 34 ms
+  the mesh is made in coarser levels (six of this one), each about half the one
+  before, on corners the mesh has. While the view moves, the level drawn is the coarsest
+  whose cells are under a pixel, or a coarser one the card draws in time, the
+  parts out of sight left out. A quarter of a second after it stops the whole
+  mesh is drawn, and then again only where something changed, or now and
+  then. Clicks, selections, what is measured and saved are the whole mesh's.
+  A card that keeps up draws the whole mesh always, with no levels made.
+
+  Measured in the app's own page, headless Chrome, 1400 × 900, the view
+  718 × 645, the 4,355,686 triangle mesh turned with the mouse for 12 s, twice:
+
+  | | Before | After |
+  |---|---|---|
+  | Drawn by software (SwiftShader), pictures a second | 2.6; 2.2 | 39.2; 33.1 |
+  | The longest between two | 833; 903 ms | 278; 63 ms |
+  | The line across the view dragged, 62 pictures | 17.4 s | 3.7 s |
+  | At rest, the page's own pictures a second | 1.6 | 107 |
+  | Memory, the page's process and the card's | 662 and 498 MB | 809 and 653 MB |
+  | RTX 5070 Ti, pictures a second | 144 | 144, the memory the same |
+
+  Seen by software: in a bare page of 1200 × 900, zoomed in until the part
+  fills it, 14 pictures a second for 3: there it is the pixels that take the
+  time, and fewer triangles do not help. With a texture on it, 20 to 37 by how
+  busy the computer was. The rectangle took the same
+  2,406,038 triangles, twice, before and after. Pictures of it moving and at
+  rest looked at: a selection, what is made up in amber (less of it while it
+  moves), a texture, the line across the view, side by side, another size, a
+  hidden tab. *Not built:* Studio, which draws
+  the scan as points but for its regions and its looks.
 
 ## What stays on the CPU
 

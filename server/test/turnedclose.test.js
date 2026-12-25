@@ -34,6 +34,16 @@ test('a bore seen for most of its depth runs on through, and a profile with noth
   assert.deepEqual(closeTurned(through, flange), closeOpenChains(through, flange, { only: 'longest' }))
 })
 
+test('a ring open over its foot is left open, no floor drawn across it to the axis', () => {
+  // As on one Revo capture: the ring's outside, top and bore, and its foot not scanned, both ends on a round.
+  const ring = [{ id: 1, kind: 'arc', c: [16.2, 2.4], r: 2.2, start: -0.4, sweep: 0.4 + Math.PI / 2 }, line(2, [16.2, 4.6], [16.2, 20]), line(3, [16.2, 20], [12.4, 20]), line(4, [12.4, 20], [12.4, 6]), { id: 5, kind: 'arc', c: [9.4, 6], r: 3, start: 0, sweep: -0.8 }]
+  const foot = { min: [0, 0], max: [20, 20.1] }
+  const samples = [...seen([16.2, 4.6], [16.2, 20], [1, 0]), ...seen([16.2, 20], [12.4, 20], [0, 1]), ...seen([12.4, 20], [12.4, 6], [-1, 0])]
+  const was = closeOpenChains(ring, foot, { only: 'longest', samples })
+  assert.equal(was.closed, 0)
+  assert.deepEqual(closeTurned(ring, foot, { samples }), was)
+})
+
 test('a core seen inside a sleeve is joined in, the part on the side of it the scan’s normals say', () => {
   const sleeve = [line(1, [12.3, 3.3], [12.3, 2.4]), line(2, [12.3, 2.4], [16, 0.2]), line(3, [16, 0.2], [16, 34])]
   const core = [line(4, [10.8, 22], [10.8, 37]), line(5, [10.8, 37], [10, 37.1])]

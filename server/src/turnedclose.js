@@ -13,7 +13,7 @@
 // profile are drawn too — an end closed straight across to the axis, the
 // chains left out joined in — and the one kept makes up the least surface,
 // turned about the axis, less what it takes in of what was scanned. Any
-// other profile is closed as before.
+// other profile is closed as before, or left open where it was.
 
 import { alongOf, boundsOf, closeOpenChains, endsOf, insidePoly } from './profile.js'
 
@@ -87,6 +87,8 @@ function* ordersOf(items, most) {
  */
 export function closeTurned(entities, box, { samples = [], eps = 1e-5, ...opts } = {}) {
   const first = closeOpenChains(entities, box, { ...opts, eps, samples, only: 'longest' })
+  // Left open, the route reads the profile again, finer: better than a floor drawn across a ring to have it closed.
+  if (!first.closed) return first
   const pieces = (entities ?? []).filter((e) => e && e.id != null)
   const size = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1])
   const { onBox } = boundsOf(box, Math.max(1, 0.04 * size))
@@ -101,7 +103,7 @@ export function closeTurned(entities, box, { samples = [], eps = 1e-5, ...opts }
     return e?.kind === 'line' && Object.entries(to).some(([at, q]) => dist(e[at], q) > Math.max(dist(e.a, e.b), 0.04 * size, 1))
   })
   const others = chains.filter((c) => c !== main && c.ids.every((id) => first.drop.includes(id)) && pathArea(c.path) >= LEFT_OUT * mainArea).sort((a, b) => pathArea(b.path) - pathArea(a.path)).slice(0, JOINED)
-  if (first.closed && !carried && !others.length) return first
+  if (!carried && !others.length) return first
 
   // How many of the scan's points an outline has on the wrong side.
   const step = Math.min(0.5, 0.02 * Math.min(box.max[0] - box.min[0], box.max[1] - box.min[1]))
@@ -113,22 +115,19 @@ export function closeTurned(entities, box, { samples = [], eps = 1e-5, ...opts }
   // The first closing drawn as an outline: from B's place to A's.
   const placeIn = (e) => first.set[e.id]?.[e.at] ?? e.p
   const firstRing = [...main.path]
-  let firstMade = first.closed ? 0 : Infinity
-  if (first.closed) {
-    let at = placeIn(B)
-    firstMade += turnedArea(B.p, at) + turnedArea(A.p, placeIn(A)) + first.add.reduce((s, l) => s + turnedArea(l.a, l.b), 0)
-    firstRing.splice(0, 1, placeIn(A))
-    firstRing.splice(-1, 1, at)
-    const left = first.add.slice(first.bridged)
-    while (left.length) {
-      const k = left.findIndex((l) => dist(l.a, at) < eps || dist(l.b, at) < eps)
-      if (k < 0) break
-      const [l] = left.splice(k, 1)
-      at = dist(l.a, at) < eps ? l.b : l.a
-      firstRing.push(at)
-    }
+  let at = placeIn(B)
+  const firstMade = turnedArea(B.p, at) + turnedArea(A.p, placeIn(A)) + first.add.reduce((s, l) => s + turnedArea(l.a, l.b), 0)
+  firstRing.splice(0, 1, placeIn(A))
+  firstRing.splice(-1, 1, at)
+  const left = first.add.slice(first.bridged)
+  while (left.length) {
+    const k = left.findIndex((l) => dist(l.a, at) < eps || dist(l.b, at) < eps)
+    if (k < 0) break
+    const [l] = left.splice(k, 1)
+    at = dist(l.a, at) < eps ? l.b : l.a
+    firstRing.push(at)
   }
-  const firstWrong = first.closed ? wrong(firstRing) : Infinity
+  const firstWrong = wrong(firstRing)
   const bridged = first.add.slice(0, first.bridged)
   const bridgesArea = bridged.reduce((s, l) => s + turnedArea(l.a, l.b), 0)
 
@@ -173,7 +172,7 @@ export function closeTurned(entities, box, { samples = [], eps = 1e-5, ...opts }
     drop: pieces.filter((e) => !kept.has(e.id)).map((e) => e.id),
     closed: 1,
     bridged: first.bridged,
-    other: { made: Math.round(best.made), was: Number.isFinite(firstMade) ? Math.round(firstMade) : null, joined: best.order.length },
+    other: { made: Math.round(best.made), was: Math.round(firstMade), joined: best.order.length },
   }
 }
 

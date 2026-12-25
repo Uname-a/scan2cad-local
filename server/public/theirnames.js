@@ -59,7 +59,7 @@ export const THEIRS = [
   [D, ['Interactive Alignment', '3-2-1 Alignment', 'X-Y-Z Alignment'], 'align'],
   [Q, ['Align with primitives'], 'align'],
   [Q, ['Symmetry Plane', 'Show Mirrored Points'], 'align'],
-  [B, ['Quick Fit', 'Best Fit', 'Datum Match', 'N points'], { item: 'X9', at: mark('a STEP dropped with the scan is laid on it by its shape') }],
+  [B, ['Quick Fit', 'Best Fit', 'Datum Match', 'N points'], 'align-on'],
   [D, ['Coordinate System'], { item: 'X8' }],
   // Reference geometry
   [D, ['Ref. Plane', 'Plane'], 'refer-plane'],
@@ -122,7 +122,7 @@ export const THEIRS = [
   // The tree and the window
   [B, ['Feature Tree', 'Model Tree', 'Roll back', 'Roll forward', 'Suppress', 'Error list'], { at: HISTORY }],
   [D, ['Mouse Help'], { at: mark('the menu at the top right: Keys') }],
-  [D, ['Mesh display', 'Transparency'], { item: 'X41' }],
+  [D, ['Mesh display', 'Transparency'], { at: mark('the list Objects at the left: a row’s menu, “How it looks”') }],
   // Out
   [D, ['LiveTransfer', 'Live Transfer'], { at: mark('the main window: More files, the scripts that rebuild it in FreeCAD, Fusion or SOLIDWORKS'), item: 'X36' }],
   [Q, ['QSConnect'], { at: mark('the main window: More files, the scripts that rebuild it in FreeCAD, Fusion or SOLIDWORKS'), item: 'X36' }],

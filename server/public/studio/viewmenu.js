@@ -32,7 +32,9 @@ function open(e) {
     if (name === 'fit') return { label: t('Fit'), icon: 'fit', title: t('The whole part in the view'), run: () => viewer().fit() }
     return sideItem(name, viewer().view)
   }
-  popMenu({ x: e.clientX, y: e.clientY }, itemsOf(viewEntries({ view: 'studio', place: Boolean(point), can: { picked: Boolean(thing), again: Boolean(last) } }), what), { label: t('The view'), over: $('#st-canvas') })
+  // Pressed in the right one of two views: by the pointer all the same.
+  const { clientX: x, clientY: y } = e.real ?? e
+  popMenu({ x, y }, itemsOf(viewEntries({ view: 'studio', place: Boolean(point), can: { picked: Boolean(thing), again: Boolean(last) } }), what), { label: t('The view'), over: $('#st-canvas') })
 }
 
 /** Not under the sketch editor, which lies over the view, nor under a page over the window. */

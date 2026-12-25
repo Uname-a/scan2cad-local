@@ -1280,6 +1280,66 @@ How far something read off the scan can be trusted. `{ element }` or
 | `scanner` | Whether the scanner's own error is in it: a check of the scanner is on record with this scan. |
 | `why` | No ± can be said, and why: `kind` (a form, a position or a run-out), `numbers` (it rests on what was typed in or picked, or is made of others in a way not followed), `cut` (fitted with a cut-off under 3), `turned` (its direction was laid square to something), `held` (the size was given), `few` (too few points), `apart` (the engine reads it another way). |
 
+#### `POST /api/jobs/{id}/studio/readings`
+
+What lies between two things, on the part and on the scan, and the readings
+pinned to the part. One of `{ read }`, `{ pin }`, `{ name: { id, name } }` and
+`{ drop: id }`, or `{}` to have the pinned ones read again. Nothing of the part
+changes; what is pinned counts as a change to keep, and where it is the only
+one `keep` writes the part's papers again and builds nothing.
+
+`read` and `pin` are `{ a, b, anchor }`, `pin` with a `name` too: `b` may be
+missing, and `anchor` is `centre`, `near` or `far`, which side of something
+round the distance is to. A thing is `{ what: "face", face, at }` (its number in
+the shape last sent, and the place clicked), `{ what: "edge", near, faces }`,
+`{ what: "point", at, on: "scan" | "part" }` or `{ what: "element", id }`. With
+`seq`, the shape's, a face of an earlier shape is refused (400, `bad`).
+
+Answer: `{ reading }` for `read`, else `{ pinned, state }`, the readings with
+`id` and `name`. The same list is the job's `result.readings`.
+
+| Field | What |
+|---|---|
+| `a`, `b` | What each is: `what` (`face`, `edge`, `corner`, `place`, `scan`, `element`), and a face's `kind`, `side` (`bore` or `boss`), `by` (the feature that made it) and `name`. |
+| `values` | `{ what, of, unit, part, scan, u, why, before }`: `what` is `distance`, `angle`, `diameter` or `cone`, `of` whose size it is. `part` and `scan` are null where there is none; `u` is the scan's ± at 95 in 100, `why` why there is none (as `…/trust` says it, and `point`: one point of the scan). `before`: the scan no longer lies under the part there, and the value is the last read. |
+| `feet` | The two ends of the line it is measured along, or the one place. |
+| `gone` | Which of the two is no longer on the part. |
+| `unseen` | The scan does not have both. |
+
+#### `PUT /api/jobs/{id}/studio/reference/{name}`
+
+A STEP file, or another scan with a surface (`.stl`, `.ply`, `.obj`, `.3mf`, in
+millimetres), as a reference beside the part open in Studio, in place of the
+one there was: `{ reference: { name, faces, flat, triangles, size, pose, seq } }`.
+`flat` says whether it has flat faces to pick; `pose` is where it stands
+(`{ r: nine numbers, a row after a row, t: three }`), null as its file has it.
+It is kept with the part until it is taken away, and no part of it.
+`GET …/studio/reference/faces` gives its triangles, as a shape's `faces`.
+
+#### `GET` and `POST /api/jobs/{id}/studio/reference`
+
+`GET` answers `{ reference }`, null where there is none. `POST` takes one of:
+
+- `{ lay: { how, pairs, faces, close } }`: how the scan would lie on it, nothing
+  moved yet. `how` is `best`, `points` with `pairs` of `{ scan, reference }`,
+  three at least, places as they lie now, or `datums` with three of its
+  `faces` by number. `close: false` leaves the pairs' own fit. Answers
+  `{ laid: { move, args, ambiguous, pairs, near, within, rms } }`: `move` as a
+  pose, `args` what `align_datum` takes to make it, `near` the percentage of
+  the scan within 0.5 mm of the reference, `within` that within the part's
+  tolerance, `rms` over the near, mm.
+- `{ pose }`: the reference moved there; `{ remove: true }`: taken away.
+
+#### `GET` and `POST /api/jobs/{id}/studio/views`
+
+How the window was left with this part, and the views kept with it by a name:
+`{ views: { last, named } }`, or `{ views: null }`. `last` and each of `named`
+(which has a `name` too, 60 characters at most, 50 views) are
+`{ views, chosen, camera }`: one or two views, which of them is chosen, and
+where they look from. A view is what `public/studio/wearing.js` writes. `POST`
+takes the same and answers `{ ok: true }`; it needs no open session, and is no
+change of the part.
+
 #### `PUT /api/jobs/{id}/studio/files/{name}`
 
 A file for one of the tools to read: a STEP for `reverse_import_step`, sent as

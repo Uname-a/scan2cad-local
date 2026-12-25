@@ -43,6 +43,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { between } from '../public/studio/rigid.js'
 import { isGone } from './afresh.js'
 import { writeFileAtomic } from './atomic.js'
 import { confineCall, opensSession, READS_INTO_PART } from './enginetools.js'
@@ -54,14 +55,17 @@ import { closedFrom, putBehind } from './behind.js'
 import { closedSolid, ENGINE_EDIT_FILE, projectFiles, waitForBodies } from './pipeline.js'
 import { markCarried, shareCounted } from './pastbreak.js'
 import { compareCounts, compareScore } from './profile.js'
-import { scannerCheck } from './inspect.js'
-import { readTrust } from './trust.js'
+import { readTrust, restsFor } from './trust.js'
 import { dropEmptyWork } from './provenance.js'
 import { sessionScanMesh } from './scanmesh.js'
-import { measureLiveApart, scanMeshApart, stepFacesApart } from './scanwork.js'
+import { layOnReferenceApart, measureLiveApart, readingsApart, readReferenceApart, scanMeshApart, stepFacesApart } from './scanwork.js'
 import { whole } from './spilled.js'
 import { failuresOf, keepRefusals } from './studiorefusals.js'
+import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
+import { checkPick, dropPinDraft, hasPinDraft, keepPins, pin, pinnedIn, repin } from './readings.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
+import { datumsFor } from './inspect.js'
+import { dropReference, keepReference, poseGiven, REFERENCE_FILE, referenceIn } from './studioref.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
 import { inTime, settledIn, STEP_LIMIT_MS, STOP_WAIT_MS } from './steplimit.js'
@@ -185,7 +189,7 @@ export class Studio {
    * busy(id): why the engine cannot be had now for that part, or null. stopLive(): the live view let go of the engine.
    * tell({ job, open }): a part opened, or its session over. now: the clock; later: a call put off. steps: the pipeline's, for a test's own.
    */
-  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS, heardMs = STOP_WAIT_MS, later = setTimeout }) {
+  constructor({ engine, jobs, log = () => {}, busy = () => null, stopLive = async () => {}, tell = () => {}, now = Date.now, steps = {}, stepMs = STEP_LIMIT_MS, leaveMs = LEAVE_MS, heardMs = STOP_WAIT_MS, later = setTimeout, papers = () => ({}) }) {
     this.engine = engine
     this.jobs = jobs
     this.log = log
@@ -197,7 +201,8 @@ export class Studio {
     this.leaveMs = leaveMs
     this.heardMs = heardMs
     this.later = later
-    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, ...steps }
+    this.papers = papers
+    this.steps = { waitForBodies, measure: measureLiveApart, readFaces: stepFacesApart, scanMesh: scanMeshApart, readings: readingsApart, readReference: readReferenceApart, layOnReference: layOnReferenceApart, ...steps }
     /** The part open: see open(). Set as long as the engine is held. */
     this.session = null
     /** The engine's work, one step after another. */
@@ -498,6 +503,7 @@ export class Studio {
     await this.#shut(s)
     this.#dropAutosave(s.dir)
     dropDraft(s.dir)
+    dropPinDraft(s.dir)
     this.log(`Studio: ${s.name} is closed, nothing kept`)
     return { ok: true }
   }
@@ -680,11 +686,13 @@ export class Studio {
   /** "Update the part": the engine's project saved, and the change queued as "Edit in Banana Scan" queues its own. The job. */
   async keep(id) {
     const s = this.#of(id)
-    return this.#then(s, 'keep', async ({ call, signal }) => {
-      // Only the scan's regions are others: they are the part's from now on, and nothing is built again for them.
-      if (!this.#changed(s) && hasDraft(s.dir)) {
-        keepDraft(s.dir)
-        this.log(`Studio: ${s.name} is closed, its regions kept`)
+    return this.#then(s, 'keep', async ({ call, tryCall, signal }) => {
+      // Only the scan's regions or the readings pinned are others: they are the part's from now on, and nothing is built again for them.
+      if (!this.#changed(s) && this.#beside(s)) {
+        const regions = keepDraft(s.dir)
+        const pins = keepPins(s.dir)
+        if (pins && !s.byHand) await this.#papersAgain(s, tryCall)
+        this.log(`Studio: ${s.name} is closed, its ${[regions && 'regions', pins && 'readings'].filter(Boolean).join(' and ')} kept`)
         this.#finish(s)
         return this.jobs.get(id)
       }
@@ -701,6 +709,7 @@ export class Studio {
         // The session as saved is what the run ends on, and stays until it has: one that fails is picked up from it.
         await this.#autosave(s, call)
         keepDraft(s.dir)
+        keepPins(s.dir)
         const made = this.jobs.finishByHand(id, { project: AUTOSAVE_FILE, note: AUTOSAVE_NOTE, did: this.#did(s) })
         this.log(`Studio: ${s.name} is closed, the part to be checked and exported`)
         this.#finish(s)
@@ -711,6 +720,7 @@ export class Studio {
       const job = this.jobs.edit(id, { fromEngine: true, studio: this.#did(s) })
       this.#dropAutosave(s.dir)
       keepDraft(s.dir)
+      keepPins(s.dir)
       this.log(`Studio: ${s.name} is closed, its changes to be measured and exported`)
       this.#finish(s)
       return job
@@ -776,7 +786,7 @@ export class Studio {
         job: s.id,
         seq: s.seq,
         since: s.since,
-        changed: this.#changed(s) || hasDraft(s.dir),
+        changed: this.#changed(s) || this.#beside(s),
         byHand: s.byHand,
         // Where in its history of steps it stands: what was undone is not counted.
         steps: s.steps.length,
@@ -900,6 +910,7 @@ export class Studio {
     const s = this.#of(id)
     return this.#then(s, 'reset', async ({ call, tryCall, signal }) => {
       dropDraft(s.dir)
+      dropPinDraft(s.dir)
       const r = s.steps.length < HISTORY_STEPS ? await tryCall('history_restore', { checkpoint: s.mark }) : null
       const n = r?.json?.undone?.length ?? 0
       if (r && n === s.steps.length) return { state: await this.#refresh(s, { how: 'restore', n }) }
@@ -1024,11 +1035,18 @@ export class Studio {
     return { ...review, places, ...(thisSide ? { thisSide } : {}) }
   }
 
+  #check(s) {
+    return checkOver(this.#result(s.id)?.calibration, s.state.scan?.bounds)
+  }
+
+  /** What is kept beside the part and is no step of it: its regions, and the readings pinned. */
+  #beside(s) {
+    return hasDraft(s.dir) || hasPinDraft(s.dir)
+  }
+
   /** How far a fitted element, or a dimension, can be trusted (trust.js), with the scanner's last check in it where the scan has one. */
   #trusted(s, what, tryCall) {
-    const box = s.state.scan?.bounds
-    const check = scannerCheck(this.#result(s.id)?.calibration, box ? Math.max(...box.max.map((v, i) => v - box.min[i])) : null)
-    return readTrust(what, { state: s.state, tryCall, kept: s.evidence, check })
+    return readTrust(what, { state: s.state, tryCall, kept: s.evidence, check: this.#check(s) })
   }
 
   /** The same asked for by the window: { element } or { dimension }, an id. The app's own step: nothing of the part changes. */
@@ -1036,6 +1054,54 @@ export class Studio {
     const s = this.#of(id)
     if (![element, dimension].some(Number.isInteger)) throw new StudioError('bad', 'Name an element or a dimension by its id.')
     return this.#then(s, 'trust', ({ tryCall }) => this.#trusted(s, Number.isInteger(element) ? { element } : { dimension }, tryCall), { quiet: true })
+  }
+
+  /**
+   * Readings between any two things (readings.js, PARITY.md X31), on the part as last shown and the scan where it lies.
+   * read: { a, b, anchor }, as the window says what was picked; pin: the same, kept, with a name; name: { id, name };
+   * drop: an id. seq: the shape the faces picked are of. Answers { reading } for the first alone, else { pinned: all of
+   * them read, state }.
+   */
+  async readings(id, { read = null, pin: one = null, name = null, drop = null, seq = null } = {}) {
+    const s = this.#of(id)
+    const given = read ?? one
+    let pick = null
+    if (given) {
+      const { a, b = null, anchor = 'centre' } = given
+      if (!['centre', 'near', 'far'].includes(anchor)) throw new StudioError('bad', 'The anchor is centre, near or far.')
+      pick = { a: checkPick(a), b: b && checkPick(b), anchor }
+      // A face's number is of the shape it was picked on.
+      if (seq !== null && s.shape && seq !== s.shape.answer.seq && [a, b].some((x) => ['face', 'edge'].includes(x?.what))) throw new StudioError('bad', 'The part has changed since that was picked: pick it again.')
+    }
+    if (name && !repin(s.dir, name.id, String(name.name ?? '')) || drop !== null && !repin(s.dir, drop, null)) throw new StudioError('bad', 'That reading is not pinned.')
+    const kept = read ? [] : pinnedIn(s.dir).list
+    const answer = await this.#then(s, 'readings', async ({ tryCall, signal }) => {
+      const { elements, features, scan } = s.state
+      const ids = elementsIn([...(pick ? [pick] : []), ...kept])
+      const dir = s.shape?.answer.solid ? path.join(s.dir, STUDIO_DIR, String(s.shape.answer.seq)) : path.join(s.dir, STUDIO_DIR, 'none')
+      const rests = await restsFor(ids, { state: s.state, tryCall, kept: s.evidence })
+      const got = !pick && !kept.length ? [] : await this.steps.readings({ picks: pick ? [pick] : [], kept, dir, jobDir: s.dir, live: s.shape?.answer.colours === true, move: between(s.points, scan?.pose ?? null), pose: scan?.pose ?? null, elements, rests, check: this.#check(s) }, { signal })
+      return got.map(({ kept: ref, reading }) => ({ ref, reading: named(reading, { features, elements }) }))
+    }, { quiet: true })
+    if (read) return { reading: answer[0].reading }
+    const [first, rest] = one ? [answer[0], answer.slice(1)] : [null, answer]
+    if (first) {
+      const at = pin(s.dir, first.ref, one.name)
+      rest.push({ ...first, ref: pinnedIn(s.dir).list.find((r) => r.id === at) })
+    }
+    s.state = { ...s.state, changed: this.#changed(s) || this.#beside(s) }
+    return { pinned: rest.map(({ ref, reading }) => ({ id: ref.id, name: ref.name, ...reading })), state: s.state }
+  }
+
+  /** The part's papers with the readings as pinned now, the part itself as it was. Not made: the readings stand, and are in the papers of the next change. */
+  async #papersAgain(s, tryCall) {
+    try {
+      const outputs = await rewriteReadings({ dir: s.dir, tryCall, printPdf: (file) => this.engine.printPdf(file), papers: this.papers(), log: this.log, take: this.steps.readings, readFaces: this.steps.readFaces })
+      this.jobs.setMeasured(s.id, { outputs })
+    } catch (err) {
+      if (err.code === 'page_lost') throw err
+      this.log(`Studio: the readings of ${s.name} are kept, but its report could not be written again: ${plain(err)}`)
+    }
   }
 
   /** The part as it stands, built and read; its files in studio/<seq>/, of the latest two. */
@@ -1066,7 +1132,7 @@ export class Studio {
         const makers = written ? await readMakers(tryCall) : null
         // The app's measure beside the engine's: another process.
         const [colours, fit, faces] = await Promise.all([
-          this.steps.measure({ stl, jobDir: s.dir, dir }, { signal }).catch(() => null),
+          this.steps.measure({ stl, jobDir: s.dir, dir, move: between(s.points, s.state.scan?.pose ?? null) }, { signal }).catch(() => null),
           this.#score(s, tryCall),
           written ? this.steps.readFaces({ step, file: path.join(dir, 'faces.bin'), made: makers }, { signal }).catch(() => null) : null,
         ])
@@ -1130,6 +1196,48 @@ export class Studio {
     return got?.n === n && file && fs.existsSync(file) ? file : null
   }
 
+  /** The reference beside the part (studioref.js, PARITY.md X9): what is kept of it, or null; its faces' file; a file read as one, in place of the one there was. */
+  reference(id) {
+    return referenceIn(this.jobs.dirOf(id))
+  }
+  referenceFile(id) {
+    return this.reference(id) && path.join(this.jobs.dirOf(id), REFERENCE_FILE)
+  }
+  async setReference(id, from, name) {
+    const s = this.#of(id)
+    const file = path.join(s.dir, REFERENCE_FILE)
+    const made = `${file}.new`
+    try {
+      const got = await this.steps.readReference({ from, file: made }, { signal: s.abort.signal })
+      const seq = (referenceIn(s.dir)?.seq ?? 0) + 1
+      dropReference(s.dir)
+      fs.renameSync(made, file)
+      return keepReference(s.dir, { name, ...got, pose: null, seq })
+    } finally {
+      fs.rmSync(made, { force: true })
+    }
+  }
+  /**
+   * What is asked of it: { remove: true }; { pose }, where it stands (null: as its file has it); { lay: { how, pairs, faces, close } }, the move that
+   * lays the scan on it as it stands (studioref.js layOnReference), nothing moved yet: { laid } with args, what align_datum takes for it.
+   */
+  async changeReference(id, { remove = false, pose, lay = null } = {}) {
+    const s = this.#of(id)
+    const there = referenceIn(s.dir)
+    if (!there) throw new StudioError('bad', 'There is no reference beside this part.')
+    if (remove) return { reference: (dropReference(s.dir), null) }
+    if (pose !== undefined) return { reference: keepReference(s.dir, { ...there, pose: poseGiven(pose) }) }
+    const { how = 'best', pairs = [], faces = [], close = true } = lay ?? {}
+    const place = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
+    if (!['best', 'points', 'datums'].includes(how) || !Array.isArray(pairs) || !pairs.every((p) => place(p?.scan) && place(p?.reference)) || !Array.isArray(faces) || !faces.every(Number.isInteger)) throw new StudioError('bad', 'Say how: best, points with pairs of { scan, reference }, or datums with three faces.')
+    if (how === 'points' && (pairs.length < 3 || pairs.length > 50)) throw new StudioError('bad', 'Three pairs of points at least, 50 at most.')
+    const got = await this.scanWhole(id)
+    const now = s.state.scan?.pose ?? null
+    const scan = got ? { stl: s.whole.file, move: between(got.pose, now) } : { ply: path.join(s.dir, 'scan-points.ply'), move: between(s.points, now) }
+    const laid = await this.#then(s, 'reference', ({ signal }) => this.steps.layOnReference({ file: path.join(s.dir, REFERENCE_FILE), scan, pose: there.pose, how, pairs, faces, close: close !== false, tol: this.#result(id)?.tolerance?.T ?? 0.1 }, { signal }), { quiet: true })
+    return { laid: { ...laid, args: datumsFor({ rotation: laid.move.r, translation: laid.move.t }) } }
+  }
+
   /** The scan's regions as they stand (studioregions.js), or null; and those the window made or changed, kept as a draft until the part is updated. */
   regions(id) {
     return readStudioRegions(this.#of(id).dir)
@@ -1144,7 +1252,7 @@ export class Studio {
     if (doc) writeDraft(s.dir, { ...doc, mm: { mmPerUnit, stretch }, ...(fit ? { fit } : {}) })
     // Undone to what the part has: nothing of it to keep.
     else dropDraft(s.dir)
-    s.state = { ...s.state, changed: this.#changed(s) || hasDraft(s.dir) }
+    s.state = { ...s.state, changed: this.#changed(s) || this.#beside(s) }
     return { state: s.state }
   }
 

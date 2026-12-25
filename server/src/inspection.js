@@ -13,6 +13,7 @@ import { sectionSvg } from './sections.js'
 import { mark } from '../public/i18n.js'
 import { sizesIn } from '../public/lengths.js'
 import { placesOf, wrongAt } from '../public/places.js'
+import { beforeWords, pairWords, valueWords } from '../public/readingwords.js'
 import { trialWords } from './capture/words.js'
 import { checkWords } from './scancheck.js'
 import { surenessWords } from './sureness.js'
@@ -118,7 +119,7 @@ export function headOf(r, { lang = 'en', brand = null, sizes = 'mm' }) {
   // Checked against the person's CAD part (inspect.js), it is that part the paper speaks of: nothing was modelled.
   const cad = (part, theirs, vars) => t(r.inspect ? theirs : part, vars)
   // Every sentence and head goes through here on its way into the page: names are left as they are.
-  const names = [r.name, r.scanFile, r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
+  const names = [r.name, r.scanFile, ...(r.readings ?? []).flatMap((x) => [x.name, x.a?.name, x.b?.name]), r.inspect?.reference, ...measuredNames(r.inspect), brand?.company, ...Object.values(r.fields ?? {}), ...(r.standards ?? []).map((s) => s.standard?.label)].filter((x) => typeof x === 'string')
   const esc = sz.inches ? (s) => html(sz.words(s, { keep: names, bare: true })) : html
   const at = (p) => (Array.isArray(p) ? p.map((c) => sz.num(c, 1)).join(', ') : '—')
   const T = r.tolerance?.T
@@ -173,6 +174,18 @@ export function headOf(r, { lang = 'en', brand = null, sizes = 'mm' }) {
     r.stl ? { k: t('Solid'), v: r.stl.manifold ? t('Watertight') : t('Not watertight'), s: `${num(r.stl.bodyVolume || r.stl.volume, 1)} mm³`, tone: r.stl.manifold ? 'ok' : 'bad' } : null,
   ].filter(Boolean)
   return { t, tn, sz, cad, esc, at, T, rv, target, prov, when, trial, tiles }
+}
+
+/** The readings pinned: a table of what each is of, on the part and on the scan. Empty without any. */
+export function readingsHtml(list, { t, sz, esc }) {
+  if (!list?.length) return ''
+  const own = (v, unit) => (typeof v !== 'number' ? '—' : unit === '°' ? `${num(v, 2)}°` : `${sz.num(v, 3)} ${sz.unit}`)
+  const row = (r) => {
+    const head = `<td rowspan="${Math.max(r.values.length, 1)}"><b>${esc(r.name)}</b></td><td rowspan="${Math.max(r.values.length, 1)}">${esc(pairWords(r, t))}</td>`
+    if (!r.values.length) return `<tr>${head}<td colspan="4">${esc(r.gone ? t('What it was measured on is no longer on the part.') : t('Nothing to measure between these.'))}</td></tr>`
+    return r.values.map((v, i) => `<tr>${i ? '' : head}<td>${esc(valueWords(v, r, t))}</td><td class="n">${own(v.part, v.unit)}</td><td class="n">${own(v.scan, v.unit)}${v.u ? ` ± ${own(v.u, v.unit)}` : ''}${v.before ? ' *' : ''}</td><td class="n">${typeof v.part === 'number' && typeof v.scan === 'number' ? own(v.scan - v.part, v.unit) : '—'}</td></tr>`).join('')
+  }
+  return `<h2>${esc(t('Measured by hand'))}</h2><p class="note">${esc(t('Between two things picked in Studio: on the part exactly, and on the scan by the same faces fitted to it. ± is at 95 in 100, where it can be said.'))}</p><table><thead><tr><th>#</th><th>${esc(t('Between'))}</th><th>${esc(t('What'))}</th><th class="n">${esc(t('On the part'))}</th><th class="n">${esc(t('On the scan'))}</th><th class="n">${esc(t('Scan less part'))}</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>${list.some((r) => r.values.some((v) => v.before)) ? `<p class="note">* ${esc(beforeWords(t))}</p>` : ''}`
 }
 
 /**
@@ -273,6 +286,9 @@ export function renderInspection(r, { outDir, base, sections = [], lang = 'en', 
 
   // Named points, chosen faces and sizes, each with its own ± and verdict (measureset.js, CAPTURE.md Y48, Y94).
   H.push(measuredHtml(r.inspect, { t, sz, esc }))
+
+  // What was pinned in Studio (readings.js, PARITY.md X31), as the part has it and as the scan does.
+  H.push(readingsHtml(r.readings, { t, sz, esc }))
 
   // Sizes against standards.
   if (r.standards?.length) {

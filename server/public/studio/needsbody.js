@@ -11,7 +11,7 @@ import { session } from './session.js'
 export const ON_A_BODY = new Set([
   ...['hole', 'thread', 'pattern', 'mirror'],
   ...['round', 'chamfer', 'shell', 'draft', 'thicken', 'offset-body', 'move-face', 'delete-face', 'move-body', 'boolean', 'split', 'cut-plane', 'extend', 'close-surfaces', 'fill-opening', 'cut-side'],
-  ...['fit-scan', 'volume-error', 'review', 'rounds-read', 'rounds-try', 'body-check', 'body-section', 'measure', 'clearance'],
+  ...['fit-scan', 'volume-error', 'review', 'rounds-read', 'rounds-try', 'body-check', 'body-section', 'clearance'],
 ])
 
 /** Why this entry has nothing to work on now, or null. A surface is a body too: with one, the engine says itself what fits. */

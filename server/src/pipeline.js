@@ -97,6 +97,7 @@ import { describeReduction, largeScanNote, reduceTolerance } from './reduction.j
 import { addScanTo, addedStep, mergeAdded } from './addscan.js'
 import { fingerprint, filesOf, recordName, recordOf, writeRecord } from './record.js'
 import { reportBrand } from './settings.js'
+import { readPinned } from './pinned.js'
 import { isPointsList, readPointsList } from './points.js'
 import { planPartWrong } from './plans.js'
 import { measureCheck } from './measurerun.js'
@@ -2275,6 +2276,14 @@ export async function finishPart({ dir, outDir, base, cad = base, T, givenT = fa
   // The part's own fields and what it was described as, for the head of its papers (partfields.js).
   if (job) result.fields = printedFields(job)
   stage('report', 98)
+  // What was pinned in Studio (pinned.js, PARITY.md X31), read on the part as it is now.
+  try {
+    const readings = await readPinned({ dir, result, tryCall })
+    if (readings) result.readings = readings
+    else delete result.readings
+  } catch (err) {
+    log(`The readings pinned in Studio could not be taken: ${err.message}`)
+  }
   // The inspection report on paper (inspection.js): the colour map and its callouts, the verdict, the sizes.
   result.inspection = await writeInspection({ result, outDir, base, printPdf, log, sections, lang, sizes })
   // A drawing of the part with its sizes, on one sheet (drawing.js, ROADMAP.md D8): of its STEP, not of the scan.

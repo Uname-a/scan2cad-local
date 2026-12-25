@@ -60,6 +60,11 @@ export function errorOf(parsed) {
   return new EngineError(code, message, j)
 }
 
+/** What an engine older than the one that saved a project says of it (its project.newer). */
+const NEWER_PROJECT = /saved by a newer version of/i
+/** Said as the app's own: the person knows the app, not the engine in it, and there is no page to load again. */
+export const newerProject = (err) => (NEWER_PROJECT.test(err.message) ? new EngineError('newer_project', 'This part was saved by a newer version of Scan2CAD Local, with features this one does not know, so it cannot be opened here. Nothing of it was changed: update the app and open it again.', err.detail) : err)
+
 const PAGE_GONE = /no banana scan page is connected|needs the banana scan page|page is not connected|no page/i
 /** What the engine's server puts in the first answer from a page that loaded afresh (mcp.js withReload). */
 const PAGE_RELOADED = /the banana scan page reloaded/i
@@ -740,7 +745,7 @@ export class Engine {
             continue
           }
           if (this.#reloaded(r, name)) throw this.#lose(name)
-          throw err
+          throw name === 'project_load' ? newerProject(err) : err
         }
         // The page reloaded between two calls (the engine's server says so in the answer): this one ran on an empty session.
         if (this.#reloaded(r, name)) throw this.#lose(name)

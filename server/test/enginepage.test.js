@@ -117,3 +117,12 @@ test('a comparison asked at a tolerance is counted at it, by itself and in a bat
     { calls: [{ tool: 'reverse_body_compare', arguments: { tolerance: 0.2, range: 0.2 } }, { tool: 'scan_query' }] },
   ])
 })
+
+test('a part saved with features this engine does not know: said as the app’s own, to update it, nothing of it changed', async () => {
+  const newer = 'This project was saved by a newer version of Banana Scan — please reload the app to open it. It has a feature "even network", which this version does not know.'
+  const { engine } = engineWith((name) => (name === 'project_load' ? { content: [{ type: 'text', text: `invalid_params: ${newer}` }], isError: true } : reply({ ok: true })))
+  await assert.rejects(engine.call('project_load', { path: 'part.zip' }), (err) => err.code === 'newer_project' && /update the app/.test(err.message) && !/Banana|reload/.test(err.message))
+  // Any other refusal keeps the engine's words.
+  const { engine: other } = engineWith(() => ({ content: [{ type: 'text', text: 'invalid_params: The file is damaged.' }], isError: true }))
+  await assert.rejects(other.call('project_load', { path: 'part.zip' }), /damaged/)
+})

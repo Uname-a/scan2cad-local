@@ -195,12 +195,8 @@ export async function buildRounds({ tryCall, body, running, one, taken = new Set
 const CORNER_DEG = [20, 160]
 const TANGENT_DEG = 10
 
-/**
- * The arcs of a sketch that round a corner between two lines: [{ arc, r, ends: [{ entity, at }, { entity, at }] }], the lines'
- * ends they join. stub: a line up to this long, mm, and up to half the arc's radius, between the arc and the line it runs
- * into is a sliver a noisy scan left the fit: the corner goes on across it, and names it (stubs: [ids]).
- */
-export function cornerArcs(sketch, { stub = 0 } = {}) {
+/** The arcs of a sketch that round a corner between two lines: [{ arc, r, ends: [{ entity, at }, { entity, at }] }], the lines' ends they join. */
+export function cornerArcs(sketch) {
   const of = new Map((sketch?.entities ?? []).map((e) => [e.id, e]))
   const at = (e, k) => (e.kind === 'line' ? e[k] : [e.c[0] + e.r * Math.cos(e.start + (k === 'b' ? e.sweep : 0)), e.c[1] + e.r * Math.sin(e.start + (k === 'b' ? e.sweep : 0))])
   const out = []
@@ -208,38 +204,104 @@ export function cornerArcs(sketch, { stub = 0 } = {}) {
     if (e.kind !== 'arc' || e.construction || e.projected) continue
     const sweep = (Math.abs(e.sweep) * 180) / Math.PI
     if (sweep < CORNER_DEG[0] || sweep > CORNER_DEG[1]) continue
-    const stubs = []
-    const next = (id, k) => {
-      const joins = (sketch.constraints ?? []).flatMap((c) => (c.kind !== 'coincident' ? [] : c.p.entity === id && c.p.at === k ? [c.q] : c.q.entity === id && c.q.at === k ? [c.p] : []))
-      const line = joins.length === 1 ? of.get(joins[0].entity) : null
-      return line?.kind !== 'line' || line.construction || line.projected || !['a', 'b'].includes(joins[0].at) ? null : { line, at: joins[0].at }
-    }
     const ends = ['a', 'b'].map((k) => {
-      const beside = next(e.id, k)
-      if (!beside) return null
-      const { line } = beside
-      if (Math.hypot(line.b[0] - line.a[0], line.b[1] - line.a[1]) <= Math.min(stub, e.r / 2)) {
-        const past = next(line.id, beside.at === 'a' ? 'b' : 'a')
-        if (past) stubs.push(line.id)
-        return past && { entity: past.line.id, at: past.at }
-      }
+      const joins = (sketch.constraints ?? []).flatMap((c) => (c.kind !== 'coincident' ? [] : c.p.entity === e.id && c.p.at === k ? [c.q] : c.q.entity === e.id && c.q.at === k ? [c.p] : []))
+      const line = joins.length === 1 ? of.get(joins[0].entity) : null
+      if (line?.kind !== 'line' || line.construction || line.projected || !['a', 'b'].includes(joins[0].at)) return null
       // The line runs into the arc square to its radius there.
       const p = at(e, k)
       const d = [line.b[0] - line.a[0], line.b[1] - line.a[1]]
       const u = [p[0] - e.c[0], p[1] - e.c[1]]
       const off = Math.abs(d[0] * u[0] + d[1] * u[1]) / ((Math.hypot(...d) || 1) * (Math.hypot(...u) || 1))
-      return off <= Math.sin((TANGENT_DEG * Math.PI) / 180) ? { entity: line.id, at: beside.at } : null
+      return off <= Math.sin((TANGENT_DEG * Math.PI) / 180) ? { entity: line.id, at: joins[0].at } : null
     })
-    if (ends[0] && ends[1] && ends[0].entity !== ends[1].entity) out.push({ arc: e.id, r: e.r, ends, ...(stubs.length ? { stubs } : {}) })
+    if (ends[0] && ends[1] && ends[0].entity !== ends[1].entity) out.push({ arc: e.id, r: e.r, ends })
   }
   return out
+}
+
+/** A line this short, mm, between two walls is a bevel noise left the fit in a corner's place; two lines within this many degrees, and this near one line, mm, are one wall. */
+const BEVEL_MM = 1.5
+const ONE_WALL_DEG = 1.5
+const ONE_WALL_MM = 0.15
+/** A line under this, mm, has no direction to go by. */
+const SPECK_MM = 0.5
+
+/**
+ * The corners of one closed outline as a noisy scan leaves its fit: walked round from wall to wall, all there is between
+ * two — an arc, one in two pieces, a sliver of a line, a wall's own line broken in two — is the corner they make. As
+ * cornerArcs gives them, with what else goes (rest: [ids]); [] where the sketch is no one loop. A longer bevel, a bend past
+ * CORNER_DEG and a curved wall are left as they are.
+ */
+export function outlineCorners(sketch) {
+  const of = new Map((sketch?.entities ?? []).filter((e) => (e.kind === 'line' || e.kind === 'arc') && !e.construction && !e.projected).map((e) => [e.id, e]))
+  if (of.size < 3 || of.size !== (sketch.entities ?? []).filter((e) => !e.construction && !e.projected).length) return []
+  const mates = new Map()
+  for (const c of sketch.constraints ?? [])
+    if (c.kind === 'coincident' && of.has(c.p.entity) && of.has(c.q.entity) && [c.p.at, c.q.at].every((k) => k === 'a' || k === 'b'))
+      for (const [p, q] of [[c.p, c.q], [c.q, c.p]]) mates.set(`${p.entity} ${p.at}`, [...(mates.get(`${p.entity} ${p.at}`) ?? []), q])
+  // Each piece in turn round the loop, with the end it is come in at.
+  const loop = []
+  let at = { entity: of.keys().next().value, at: 'a' }
+  do {
+    loop.push(at)
+    const next = mates.get(`${at.entity} ${at.at === 'a' ? 'b' : 'a'}`)
+    if (next?.length !== 1) return []
+    at = next[0]
+  } while (at.entity !== loop[0].entity && loop.length <= of.size)
+  if (loop.length !== of.size) return []
+  const pieces = loop.map(({ entity, at: from }) => {
+    const e = of.get(entity)
+    const way = e.kind === 'line' ? (Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]) * 180) / Math.PI + (from === 'a' ? 0 : 180) : null
+    return { e, from, to: from === 'a' ? 'b' : 'a', way, long: e.kind === 'line' ? dist([...e.a, 0], [...e.b, 0]) : 0 }
+  })
+  const turn = (a, b) => ((((b - a) % 360) + 540) % 360) - 180
+  let walls = pieces.filter((p) => p.long > BEVEL_MM)
+  // Of the lines of one wall the longest is the wall.
+  for (let k = 0; walls.length > 2 && k < walls.length; ) {
+    const next = walls[(k + 1) % walls.length]
+    if (Math.abs(turn(walls[k].way, next.way)) > ONE_WALL_DEG || aside(walls[k], next) > ONE_WALL_MM || between(walls[k], next).some((p) => p.e.kind === 'arc' && Math.abs(p.e.sweep) > CORNER_DEG[0] * (Math.PI / 180))) k++
+    else walls = walls.filter((w) => w !== (walls[k].long < next.long ? walls[k] : next))
+  }
+  // How far the second line's middle lies off the first's, mm.
+  function aside({ e: p, long }, { e: q }) {
+    const [x, y] = [0, 1].map((j) => (q.a[j] + q.b[j]) / 2 - p.a[j])
+    return Math.abs(x * (p.b[1] - p.a[1]) - y * (p.b[0] - p.a[0])) / long
+  }
+  function between(a, b) {
+    const out = []
+    for (let k = (pieces.indexOf(a) + 1) % pieces.length; pieces[k] !== b; k = (k + 1) % pieces.length) out.push(pieces[k])
+    return out
+  }
+  if (walls.length < 3) return []
+  return walls.flatMap((a, k) => {
+    const b = walls[(k + 1) % walls.length]
+    const run = between(a, b)
+    const bend = Math.abs(turn(a.way, b.way))
+    if (!run.length || bend < CORNER_DEG[0] || bend > CORNER_DEG[1]) return []
+    // An arc that goes further round than the walls turn is a feature of its own: an ear, a relief.
+    if (run.some((p) => p.e.kind === 'arc' && (Math.abs(p.e.sweep) * 180) / Math.PI > bend + TANGENT_DEG)) return []
+    const arcs = run.filter((p) => p.e.kind === 'arc').sort((p, q) => Math.abs(q.e.sweep) - Math.abs(p.e.sweep))
+    // A line in it goes round with the corner: a step in the wall does not.
+    const way = Math.sign(turn(a.way, b.way))
+    if (run.some((p) => p.long > SPECK_MM && (turn(a.way, p.way) * way < -ONE_WALL_DEG || turn(p.way, b.way) * way < -ONE_WALL_DEG))) return []
+    // The round the corner takes the place of, by how far the two walls stop short of one another, their own broken-off lines counted to them.
+    const on = (p, wall) => p.long > SPECK_MM && Math.abs(turn(p.way, wall.way)) <= ONE_WALL_DEG
+    const core = run.slice(run.findIndex((p) => !on(p, a)))
+    while (core.length > 1 && on(core.at(-1), b)) core.pop()
+    const end = ({ e }, k) => (e.kind === 'line' ? e[k] : [e.c[0] + e.r * Math.cos(e.start + (k === 'b' ? e.sweep : 0)), e.c[1] + e.r * Math.sin(e.start + (k === 'b' ? e.sweep : 0))])
+    const [p, q] = [end(core[0], core[0].from), end(core.at(-1), core.at(-1).to)]
+    const r = Math.round((Math.hypot(p[0] - q[0], p[1] - q[1]) / (2 * Math.sin((bend * Math.PI) / 360))) * 1000) / 1000
+    const [first, ...rest] = [...arcs, ...run.filter((p) => p.e.kind === 'line')].map((p) => p.e.id)
+    return [{ arc: first, r, ends: [{ entity: a.e.id, at: a.to }, { entity: b.e.id, at: b.from }], ...(rest.length ? { rest } : {}) }]
+  })
 }
 
 /** Those arcs taken out of a sketch and the lines carried on to meet, each on its own: how many are sharp now. */
 export async function sharpen(tryCall, sketch, corners) {
   let n = 0
   for (const c of corners) {
-    const r = await tryCall('reverse_sketch_edit', { sketch, remove: { pieces: [c.arc, ...(c.stubs ?? [])] }, add: { constraints: [{ kind: 'coincident', p: c.ends[0], q: c.ends[1] }], infer: false }, detail: 'none' }, { quiet: true })
+    const r = await tryCall('reverse_sketch_edit', { sketch, remove: { pieces: [c.arc, ...(c.rest ?? [])] }, add: { constraints: [{ kind: 'coincident', p: c.ends[0], q: c.ends[1] }], infer: false }, detail: 'none' }, { quiet: true })
     if (r) n++
   }
   return n

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLeaning, buildOutlines, followed, goesOn, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, pullOf, standOnRoof, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
+import { buildLeaning, buildOutlines, circleOf, drawOutline, followed, goesOn, leaningParameters, leaningWords, leanOf, leansOf, outlineLeans, outlinesOf, piecesLeft, pullOf, standOnRoof, straightBand, wallLeans, wallsOf } from '../src/leaningsolid.js'
 
 const square = (h, [u, v] = [0, 0]) => {
   const out = []
@@ -120,6 +120,39 @@ test('the walls’ lean: one number for those alike, another for those that are 
   assert.deepEqual(two.groups.map((g) => [g.deg, g.faces.map((f) => f.index)]), [[2, [0, 1]], [5, [2]]], 'the upright one is left upright')
   assert.equal(leansOf(wallsOf(sides, 2, 10), say(0.05, 0.05, 0.05, 0.05)), null)
   assert.equal(leansOf(wallsOf(sides, 2, 10), [null, null, null, null]), null)
+})
+
+test('an outline’s sketch: the first cut where it is walls and corners, else the one that comes out with the fewest pieces', async () => {
+  const line = (id, a, b) => ({ id, kind: 'line', a, b })
+  const loop = (...ps) => {
+    const entities = ps.map((p, k) => line(k + 1, p, ps[(k + 1) % ps.length]))
+    return { sketch: { entities, constraints: entities.map((e, k) => ({ kind: 'coincident', p: { entity: e.id, at: 'b' }, q: { entity: entities[(k + 1) % entities.length].id, at: 'a' } })) }, regions: [{ key: 'r', area: 1 }] }
+  }
+  const tidy = loop([0, 0], [40, 0], [40, 20], [0, 20])
+  // A corner's round fitted as facets, one more of them at the first cut than at the third.
+  const facets = loop([0, 0], [35, 0], [38.5, 1.8], [40, 5], [40, 20], [0, 20])
+  const more = loop([0, 0], [35, 0], [37, 0.6], [39, 2.3], [40, 5], [40, 20], [0, 20])
+  assert.deepEqual([tidy, facets, { ...tidy, regions: [{}, {}] }].map((l) => piecesLeft(l).tidy), [true, false, false])
+  const run = async (fits) => {
+    const asked = []
+    const cuts = fits.map((f, k) => async () => f && { section: k, chains: [0] })
+    const got = await drawOutline({ tryCall: async (tool) => (asked.push(tool), { json: {} }), fitProfile: async (name, id) => (asked.push(id), fits[id]), sketch: 'S', cuts })
+    return [fits.indexOf(got), asked]
+  }
+  const gone = 'reverse_feature_remove'
+  assert.deepEqual(await run([tidy, facets, facets]), [0, [0]])
+  assert.deepEqual(await run([more, facets, tidy]), [2, [0, gone, 1, gone, 2]])
+  assert.deepEqual(await run([more, facets, more]), [1, [0, gone, 1, gone, 2, gone, 1]], 'fitted again where it came out best')
+  assert.deepEqual(await run([facets, null, null]), [0, [0, gone, 0]])
+  assert.equal(await drawOutline({ tryCall: async () => null, fitProfile: async () => null, sketch: 'S', cuts: [async () => null, async () => ({ section: 1 })] }), null)
+})
+
+test('a round outline is the circle it is; a square with round corners is none', () => {
+  const ring = Array.from({ length: 90 }, (_, k) => [3 + (6 + 0.05 * Math.sin(k * 7)) * Math.cos(k / 14.3), -2 + (6 + 0.05 * Math.sin(k * 7)) * Math.sin(k / 14.3)])
+  const c = circleOf(ring, 0.15)
+  assert.ok(Math.hypot(c.center[0] - 3, c.center[1] + 2) < 0.02 && Math.abs(c.r - 6) < 0.02, JSON.stringify(c))
+  assert.equal(circleOf(square(5), 0.15), null)
+  assert.equal(circleOf(ring.slice(0, 5), 0.15), null)
 })
 
 /** An engine that says yes, and a scan of the three slabs above; fail: the name of a feature it refuses. */

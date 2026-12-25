@@ -19,7 +19,7 @@
 // is made by moulded.js, which stands what is on its roof by this too.
 
 import { draftFeature, MAX_DEG, MIN_DEG } from './walldraft.js'
-import { buildRounds, cornerArcs, readRounds, roundWords, sharpen } from './rounds.js'
+import { buildRounds, outlineCorners, readRounds, roundWords, sharpen } from './rounds.js'
 import { wholeAnswer } from './spilled.js'
 import { regionPicks } from './profile.js'
 
@@ -55,8 +55,13 @@ const ALIKE_DEG = 0.4
 /** A flat wall this large, mm², says its own lean, and a round one that goes further round than a corner does (half its angle); any other takes the others'. */
 const OWN_AREA = 20
 const QUARTER = 0.3 * Math.PI
-/** A line this short, mm, between a corner's arc and its wall is what noise left the fit. */
-export const STUB = 0.5
+/** Walls meeting at less than some 30° (a sine) are a corner's facets; an outline of more pieces than this is fitted once. */
+const BENDS = 0.5
+const INTRICATE = 40
+/** Beside the middle of the straight band, an outline is cut at these shares of it. */
+const OTHER_CUTS = [0.25, 0.75]
+/** A round outline's points lie this near one circle, mm. */
+const ROUND_MM = 0.15
 /** A hollow is cut from this far past its mouth, mm. */
 const PAST_MOUTH = 1
 
@@ -337,28 +342,100 @@ const ok = (r) => Boolean(r) && (r.json?.status ?? 'ok') === 'ok'
  */
 async function readOutlines({ tryCall, scan, i, lo, hi, holes = [], name }) {
   const { slabs } = await scan.axisLevels(i, lo, hi, { holes })
+  const [m, n] = [0, 1, 2].filter((q) => q !== i)
+  const cutAt = async (at, called) => {
+    const sec = (await tryCall('section_cut', { across: ACROSS[i], offset: at, name: called }, { quiet: true }))?.json?.section
+    const got = sec?.id ? wholeAnswer((await tryCall('section_get', { section: sec.id, space: 'world', limit: 6000 }, { quiet: true }))?.json) : null
+    const chains = (got?.chains ?? []).map((c, q) => ({ index: c.index ?? q, closed: c.closed, points: (c.world ?? []).map((p) => [p[m], p[n]]) }))
+    // An outline the scan leaves open is none this can follow.
+    return chains.some((c) => c.closed) ? { section: sec.id, outlines: outlinesOf(chains) } : null
+  }
   const cuts = []
   for (const [k, s] of (slabs.length ? slabs : [{ lo, hi }]).entries()) {
     const band = straightBand((await scan.leanBins(i, s.lo, s.hi, { bins: BINS }))?.counts, s.lo, s.hi)
     const cut = r3((band[0] + band[1]) / 2)
-    const sec = (await tryCall('section_cut', { across: ACROSS[i], offset: cut, name: `${name} ${k + 1}` }, { quiet: true }))?.json?.section
-    const got = sec?.id ? wholeAnswer((await tryCall('section_get', { section: sec.id, space: 'world', limit: 6000 }, { quiet: true }))?.json) : null
-    const [m, n] = [0, 1, 2].filter((q) => q !== i)
-    const flat = (got?.chains ?? []).map((c, q) => ({ index: c.index ?? q, closed: c.closed, points: (c.world ?? []).map((p) => [p[m], p[n]]) }))
-    // An outline the scan leaves open is none this can follow.
-    if (!flat.some((c) => c.closed)) return null
+    const got = await cutAt(cut, `${name} ${k + 1}`)
+    if (!got) return null
     const drilled = (o) => o.depth % 2 === 1 && holes.some((h) => Math.abs(h.dir?.[i] ?? 0) > 0.99 && Math.hypot(o.middle[0] - h.start[m], o.middle[1] - h.start[n]) < 0.3 && Math.abs(Math.sqrt(o.area / Math.PI) - h.radius) < 0.3)
-    cuts.push({ lo: s.lo, hi: s.hi, cut, band, section: sec.id, outlines: outlinesOf(flat).filter((o) => !drilled(o)) })
+    cuts.push({ lo: s.lo, hi: s.hi, cut, band, section: got.section, outlines: got.outlines.filter((o) => !drilled(o)) })
   }
   const flat = cuts.flatMap((s) => s.outlines.map((o) => ({ o, s })))
   const leans = await scan.outlineLeans(i, flat.map(({ o, s }) => ({ points: thinned(o.points, 400), cut: s.cut, lo: s.band[0], hi: s.band[1], hollow: o.depth % 2 === 1 })))
   const out = followed(cuts, (o) => leans[flat.findIndex((x) => x.o === o)]?.deg ?? 0)
-  return out.length ? out.map(({ outline, slab, ...c }) => ({ ...c, section: cuts[slab].section, chain: outline.index, middle: outline.middle, area: outline.area, slabs: cuts })) : null
+  // The same outline cut a little higher or lower in its straight band, each such cut made once.
+  const others = new Map()
+  const again = (c) => async (share) => {
+    const at = r3(c.band[0] + share * (c.band[1] - c.band[0]))
+    if (!others.has(at)) others.set(at, await cutAt(at, `${name} ${cuts.length + others.size + 1}`))
+    const got = others.get(at)
+    const lean = leans[flat.findIndex((x) => x.o === c.outline)]?.deg ?? 0
+    const same = got?.outlines.find((o) => goesOn(c.outline, o, at - c.cut, lean))
+    return same ? { section: got.section, chains: [same.index] } : null
+  }
+  if (!out.length) return null
+  return out.map((c) => {
+    const { outline, slab, ...rest } = c
+    const first = { section: cuts[slab].section, chains: [outline.index] }
+    return { ...rest, cuts: [async () => first, ...OTHER_CUTS.map((share) => () => again(c)(share))], round: circleOf(outline.points, ROUND_MM), middle: outline.middle, area: outline.area, slabs: cuts }
+  })
+}
+
+/** What a fitted outline comes to with its corners sharp: how many pieces are left, and whether they are walls that meet at corners and nothing else, as a drawing has them. */
+export function piecesLeft(listed) {
+  const pieces = (listed?.sketch?.entities ?? []).filter((e) => !e.construction && !e.projected)
+  const gone = new Set(outlineCorners(listed?.sketch).flatMap((c) => [c.arc, ...(c.rest ?? [])]))
+  const left = pieces.filter((e) => !gone.has(e.id))
+  const speck = (listed?.regions?.length ?? 0) > 1
+  const round = left.length === 1 && left[0].kind === 'circle'
+  const ways = left.map((e) => (e.kind === 'line' ? (Math.atan2(e.b[1] - e.a[1], e.b[0] - e.a[0]) * 180) / Math.PI : null))
+  // In the order the loop runs, as the fit numbers them: a wall that bends a little from the last is a corner's facet.
+  const square = ways.every((w, k) => w !== null && Math.abs(Math.sin(((w - ways.at(k - 1)) * Math.PI) / 180)) > BENDS)
+  return { count: left.length + (speck ? 1 : 0), tidy: !speck && (!pieces.length || round || square) }
+}
+
+/**
+ * An outline's sketch, fitted at the first of its cuts and, where that comes out with more than walls and corners, at the
+ * others: a noisy scan's slivers fall elsewhere at each, and what is there at every one is the part's. The one with the
+ * fewest pieces is kept. cuts: [async () => ({ section, chains }) or null]. Returns the sketch as listed, its corners
+ * still as fitted, or null.
+ */
+export async function drawOutline({ tryCall, fitProfile, sketch, cuts }) {
+  let best = null
+  for (const [k, cut] of cuts.entries()) {
+    const c = await cut()
+    const listed = c && (await fitProfile(sketch, c.section, { chains: c.chains, quiet: true }))
+    if (!listed) continue
+    const { count, tidy } = piecesLeft(listed)
+    if (!best || count < best.count) best = { c, count, k }
+    if (tidy || count > INTRICATE || (k === cuts.length - 1 && best.k === k)) return listed
+    await tryCall('reverse_feature_remove', { feature: sketch, detail: 'none' }, { quiet: true })
+  }
+  return best && fitProfile(sketch, best.c.section, { chains: best.c.chains, quiet: true })
+}
+
+/** The circle through an outline's points where it is one, by least squares: { center, r }, or null. within: the most its points may lie off it, mm. */
+export function circleOf(points, within) {
+  const n = points.length
+  if (n < 12) return null
+  const [mx, my] = [0, 1].map((k) => points.reduce((a, p) => a + p[k], 0) / n)
+  let [xx, xy, yy, xz, yz, zz] = [0, 0, 0, 0, 0, 0]
+  for (const p of points) {
+    const [x, y] = [p[0] - mx, p[1] - my]
+    const z = x * x + y * y
+    ;[xx, xy, yy, xz, yz, zz] = [xx + x * x, xy + x * y, yy + y * y, xz + x * z, yz + y * z, zz + z]
+  }
+  const det = xx * yy - xy * xy
+  if (!(Math.abs(det) > 1e-9)) return null
+  const [a, b] = [(xz * yy - yz * xy) / det / 2, (yz * xx - xz * xy) / det / 2]
+  const r = Math.sqrt(a * a + b * b + zz / n)
+  const off = points.map((p) => Math.abs(Math.hypot(p[0] - mx - a, p[1] - my - b) - r)).sort((p, q) => p - q)
+  // Told from a square with round corners by nearly all of its points, and by a small part of its own size.
+  return off[Math.floor(0.95 * (n - 1))] <= Math.min(within, 0.04 * r) ? { center: [mx + a, my + b], r } : null
 }
 
 /** The one region an outline encloses, as an extrude picks it: the largest, where a noisy scan's fit crossed itself and left a speck beside it. */
-async function regionOf(tryCall, sketch, listed) {
-  if (listed.regions.length < 2) return 'all'
+export async function regionOf(tryCall, sketch, listed) {
+  if (!(listed.regions?.length > 1)) return 'all'
   // As it is now, its corners sharp.
   const now = (await tryCall('reverse_feature_list', { feature: sketch, detail: 'full' }, { quiet: true }))?.json?.regions
   const rs = now?.length ? now : listed.regions
@@ -398,6 +475,13 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     if (Number.isFinite(r?.json?.id)) await tryCall('reverse_feature_remove', { feature: feature.name, detail: 'none' }, { quiet: true })
     return null
   }
+  const drawRound = async ({ round, cut }, name) => {
+    const center = [0, 0, 0]
+    ;[0, 1, 2].filter((k) => k !== i).forEach((k, j) => (center[k] = r3(round.center[j])))
+    center[i] = cut
+    const r = await tryCall('reverse_feature_add', { feature: { kind: 'sketch', name, plane: { kind: 'world', axis: AXES[i], offset: cut }, sketch: { shapes: [{ kind: 'circle', center, world: true, radius: r3(round.r) }] } }, detail: 'none' }, { quiet: true })
+    return ok(r) ? (await tryCall('reverse_feature_list', { feature: name, detail: 'full' }, { quiet: true }))?.json : null
+  }
   const called = names(outlines, onto ? 'boss' : 'base')
   const items = []
   let sharpened = 0
@@ -409,11 +493,11 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
   for (const [k, o] of outlines.entries()) {
     // The base is the part: it has the body's own name.
     const [sketch, name] = [`Sketch ${called[k]}`, called[k] === 'base' ? body : `${called[k][0].toUpperCase()}${called[k].slice(1)}`]
-    const listed = await fitProfile(sketch, o.section, { chains: [o.chain], quiet: true })
+    const listed = o.round ? await drawRound(o, sketch) : await drawOutline({ tryCall, fitProfile, sketch, cuts: o.cuts })
     if (!listed) return undo()
     made.push(sketch)
     if (!listed.regions?.length || !listed.frame) return undo()
-    sharpened += await sharpen(tryCall, sketch, cornerArcs(listed.sketch, { stub: STUB }))
+    if (!o.round) sharpened += await sharpen(tryCall, sketch, outlineCorners(listed.sketch))
     const at = listed.frame.origin[i]
     const sg = Math.sign(listed.frame.normal[i]) || 1
     const hollow = o.depth % 2 === 1
@@ -424,7 +508,7 @@ export async function buildOutlines({ tryCall, scan, i, lo, hi, holes = [], fitP
     const inset = 0.1 * (o.band[1] - o.band[0])
     const faces = (await tryCall('reverse_body_describe', { body: name, edges: false }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []) ?? []
     const walls = wallsOf(faces, i, ends[1] - ends[0])
-    const lean = leansOf(walls, await scan.wallLeans(i, walls.map((w) => w.wall), { lo: o.band[0] + inset, hi: o.band[1] - inset, cut: o.cut, hollow }))
+    const lean = leansOf(walls, await scan.wallLeans(i, walls.map((w) => w.wall), { lo: o.band[0] + inset, hi: o.band[1] - inset, cut: at, hollow }))
     const drafts = []
     if (lean) {
       const feature = `Draft ${called[k]}`

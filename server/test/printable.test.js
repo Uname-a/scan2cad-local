@@ -60,15 +60,15 @@ test('no threads, or no clearance: the files exported as they are', async () => 
 })
 
 test('slicers found where they install (Windows) and on the PATH (Linux)', () => {
-  const have = new Set(['C:\\Program Files\\OrcaSlicer\\orca-slicer.exe', 'C:\\Program Files\\UltiMaker Cura 5.9.0\\UltiMaker-Cura.exe'])
+  const have = new Set(['C:\\Program Files\\OrcaSlicer\\orca-slicer.exe', 'C:\\Program Files\\QIDIStudio\\qidi-studio.exe', 'C:\\Program Files\\UltiMaker Cura 5.9.0\\UltiMaker-Cura.exe'])
   const win = findSlicers({
     platform: 'win32',
     env: { ProgramFiles: 'C:\\Program Files' },
     isFile: (f) => have.has(f),
     listDir: () => ['UltiMaker Cura 5.7.1', 'UltiMaker Cura 5.9.0', 'Other'],
   })
-  assert.deepEqual(win.map((s) => s.id), ['orca', 'cura'])
-  assert.equal(win[1].exe, 'C:\\Program Files\\UltiMaker Cura 5.9.0\\UltiMaker-Cura.exe')
+  assert.deepEqual(win.map((s) => s.id), ['orca', 'qidi', 'cura'])
+  assert.equal(win[2].exe, 'C:\\Program Files\\UltiMaker Cura 5.9.0\\UltiMaker-Cura.exe')
   // The newest by number, not as text: 5.10 after 5.9 (PLAN BUG-5).
   const cura = findSlicers({ platform: 'win32', env: { ProgramFiles: 'C:\\Program Files' }, isFile: (f) => /Cura 5\./.test(f), listDir: () => ['UltiMaker Cura 5.10.0', 'UltiMaker Cura 5.9.0', 'UltiMaker Cura 5.10.1'] })
   assert.deepEqual(cura.map((s) => s.exe), ['C:\\Program Files\\UltiMaker Cura 5.10.1\\UltiMaker-Cura.exe'])

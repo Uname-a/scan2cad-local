@@ -19,10 +19,13 @@ import { commandOf } from './commands.js'
 import { initContext, lastTool, openFor } from './context.js'
 import { deleteFeature, featureOf, initHistory } from './history.js'
 import { initKeyPlace } from './keyplace.js'
+import { initLooks } from './looks.js'
+import { initReference } from './reference.js'
 import { commandOfKey, setToolKeys, toolKeys, toolKeysFree } from './keys.js'
 import { initObjects, removeElement } from './objects.js'
 import { initPalette, openPalette } from './palette.js'
 import { initPickBar, takeKey } from './pickbar.js'
+import { initPins } from './pins.js'
 import { initDock } from './dock.js'
 import { initRibbon } from './ribbon.js'
 import { buildNow, waits } from './waiting.js'
@@ -36,6 +39,7 @@ import { letGo } from './regiontools.js'
 import { initShapePanel } from './shapepanel.js'
 import { initStatus } from './status.js'
 import { closeTool, initToolbox, openNow, putBack } from './toolbox.js'
+import { initTwo } from './twoviews.js'
 import { initViewMenu } from './viewmenu.js'
 import { endPick, initView, picked, picking, setLook, setPicked, viewer } from './view.js'
 
@@ -369,10 +373,14 @@ async function main() {
   initHead(ui.mouseStyle)
   initStatus()
   initView($('#st-canvas'), { mouseStyle: ui.mouseStyle, flatView: ui.flatView })
+  initTwo()
+  initLooks()
+  initReference()
   initObjects($('#st-objects'))
   initHistory($('#st-history'))
   initRegions($('#st-view'))
   initPickBar()
+  initPins($('#st-view'))
   initDock()
   initShapePanel()
   initRibbon()

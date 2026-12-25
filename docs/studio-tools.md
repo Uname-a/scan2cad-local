@@ -3,11 +3,11 @@
 
 Engine: Banana Scan 365280f (ScanRuler 0.15.11). Run of 2026-12-24.
 
-Seventy-five of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-four of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
-stand here with the reason; in this run there is none. The other 29 are not
-tried here: aligning in one box, selecting, the regions, and what is made from
-them. They work in the page, or put several of the engine's tools together.
+stand here with the reason; in this run there is none. The other 30 are not
+tried here: aligning in one box, measuring, selecting, the regions, and what is
+made from them. They work in the page, or put several of the engine's tools together.
 
 Run it again after the engine moves, or after a change to the ribbon or to a
 tool's box:
@@ -108,7 +108,6 @@ Both are made in `server/bench/toolpart.js`.
 | Inspect | Fit a feature again | `reverse_feature_refit` | a round of 3 mm where the scan has 5 | radius 4.994 |
 | Inspect | Check the body | `reverse_body_check` | the plate | closed |
 | Inspect | Cut at a plane | `reverse_body_section` | the plate | its outline |
-| Inspect | Measure | `reverse_body_probe` | the plate’s top | distance in mm 0 |
 | Inspect | Clearance | `reverse_body_clearance` | the plate and a block 4 mm over it | a gap of 4 mm |
 | Inspect | Cutaway | the page’s own | the view | the view’s own, no tool of the engine’s: seen in the page |
 

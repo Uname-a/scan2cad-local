@@ -63,7 +63,7 @@ export function restsOn(ev) {
 }
 
 /** What one of a fit's numbers does to it: a shift, a turn (radians, about the fit's middle), or a size of its own. */
-function motionOf(rest, key, kind) {
+export function motionOf(rest, key, kind) {
   const { u, v, w } = rest
   const none = [0, 0, 0]
   if (key === 'offset') return { shift: w, turn: none }
@@ -89,7 +89,7 @@ const CARRIED = new Set(['line-axis', 'point-center', 'plane-offset'])
 const MEAN = new Set(['plane-mean', 'plane-midplane'])
 
 /** The fitted elements one is made of, or null where some of it is none, or it is made in a way not followed here. */
-function rootsOf(el, byId) {
+export function rootsOf(el, byId) {
   const src = el?.source
   if (src?.type === 'fitted') return [el]
   if (src?.type !== 'constructed' || el.orient || !(CARRIED.has(src.method) || MEAN.has(src.method))) return null
@@ -98,7 +98,7 @@ function rootsOf(el, byId) {
 }
 
 /** An element's shape as it stands, or with one number of one fitted element moved by a step ({ id, rest, motion, h }). */
-function shapeAt(el, byId, step) {
+export function shapeAt(el, byId, step) {
   const { source: src, fit } = el
   if (src.type === 'fitted') return step?.id === el.id ? moved(shapeOf(fit), step) : shapeOf(fit)
   const [of, was] = [step, null].map((s) => src.refs.map((id) => shapeAt(byId.get(id), byId, s)))
@@ -130,13 +130,13 @@ const turnTo = (a, b) => scale(unit(cross(a, b)), Math.atan2(length(cross(a, b))
 /** The same, a line running either way. */
 const leanTo = (a, b) => turnTo(a, dot(a, b) < 0 ? scale(b, -1) : b)
 /** Lines nearer parallel than this are measured from the middle of the first, as the engine does; clearly skew ones where they pass. */
-const PARALLEL_DEG = 3
+export const PARALLEL_DEG = 3
 
 /**
  * Each kind of dimension: what it comes to as { base, X, by }: the value is base + by · |X|. X is kept as a vector, for a
  * distance near nothing, or an angle near square, is off either way of two and never under it.
  */
-const KINDS = {
+export const KINDS = {
   'dist-point-point': ([a, b], d) => ({ X: sub(b.at, a.at), base: d.anchor === 'gap' ? -a.radius - b.radius : d.anchor === 'outer' ? a.radius + b.radius : 0 }),
   'dist-point-axis': ([p, a]) => ({ X: off(p.at, a) }),
   'dist-point-plane': ([p, q]) => ({ base: dot(sub(p.at, q.at), q.dir) }),
@@ -159,6 +159,39 @@ export const TOLD = new Set(Object.keys(KINDS))
 
 const H = 1e-4
 const round = (v, d = 5) => Number(v.toFixed(d))
+const valueOf = (is) => is.base + (is.X ? is.by * length(is.X) : 0)
+
+/**
+ * The ± of a figure read off fits: { u, scatter, scanner, scale } in its own unit, or { why }: 'held', 'few'. read(null): the
+ * figure as KINDS gives one, { base, X, by }; read(step) the same with one number of one fit moved, step what the source's
+ * step(k, h) gives. sources: [{ fit (as featurefit.js weighs one), count (of its numbers), step }]; angle: it is in degrees.
+ */
+export function trustOfValue(read, sources, { angle = false, check = null } = {}) {
+  const is = read(null)
+  // How the value moves with each number of each fit.
+  const moves = sources.map((s) =>
+    Array.from({ length: s.count }, (_, k) => {
+      const [up, down] = [H, -H].map((h) => read(s.step(k, h)))
+      return { base: (up.base - down.base) / (2 * H), X: is.X && scale(sub(up.X, down.X), 1 / (2 * H)) }
+    }),
+  )
+  const of95 = (way) => {
+    const g = moves.map((list) => list.map((m) => m.base + (way && m.X ? is.by * dot(m.X, way) : 0)))
+    const parts = sources.flatMap((s, i) => (g[i].some((x) => Math.abs(x) > 1e-9) ? [weigh(s.fit, g[i])] : []))
+    if (!parts.length) return null
+    return spread(parts, { lengthMm: angle ? 0 : valueOf(is), check: angle ? check && { ...check, uPct: 0 } : check })
+  }
+  const size = is.X ? length(is.X) : 0
+  const way = is.X && (size > 1e-9 ? unit(is.X) : [0, 0, 1])
+  let r = of95(way)
+  // Nearly nothing apart, or nearly square: off by either of two ways, and both are in the value.
+  if (is.X && size < 3 * (r?.u ?? Infinity)) {
+    const each = [way, ...across(way)].map(of95).filter(Boolean)
+    r = each.length ? Object.fromEntries(['u', 'scatter', 'scanner', 'scale'].map((k) => [k, Math.hypot(...each.map((x) => x[k]))])) : null
+  }
+  if (!r) return { why: 'held' }
+  return Number.isFinite(r.u) ? Object.fromEntries(Object.entries(r).map(([k, v]) => [k, round(v)])) : { why: 'few' }
+}
 
 /**
  * A dimension of the engine's (session_state's row) with its own ±: { u, scatter, scanner, scale } in its own unit, or
@@ -182,34 +215,13 @@ export function trustOfDimension(d, elements, rests, check = null) {
     return { base, X, by, either }
   }
   const is = read(null)
-  const signed = is.base + (is.X ? is.by * length(is.X) : 0)
+  const signed = valueOf(is)
   if (Math.abs((is.either ? Math.abs(signed) : signed) - d.value) > SAME(d.value)) return { why: 'apart' }
-  // How the value moves with each number of each fit.
-  const moves = all.map((e) => {
+  const sources = all.map((e) => {
     const rest = rests.get(e.id)
-    return rest.keys.map((key) => {
-      const motion = motionOf(rest, key, e.kind)
-      const [up, down] = [H, -H].map((h) => read({ id: e.id, rest, motion, h }))
-      return { base: (up.base - down.base) / (2 * H), X: is.X && scale(sub(up.X, down.X), 1 / (2 * H)) }
-    })
+    return { fit: rest.fit, count: rest.keys.length, step: (k, h) => ({ id: e.id, rest, motion: motionOf(rest, rest.keys[k], e.kind), h }) }
   })
-  const angle = d.unit === '°'
-  const of95 = (way) => {
-    const g = moves.map((list) => list.map((m) => m.base + (way && m.X ? is.by * dot(m.X, way) : 0)))
-    const parts = all.flatMap((e, i) => (g[i].some((x) => Math.abs(x) > 1e-9) ? [weigh(rests.get(e.id).fit, g[i])] : []))
-    if (!parts.length) return null
-    return spread(parts, { lengthMm: angle ? 0 : signed, check: angle ? check && { ...check, uPct: 0 } : check })
-  }
-  const size = is.X ? length(is.X) : 0
-  const way = is.X && (size > 1e-9 ? unit(is.X) : [0, 0, 1])
-  let r = of95(way)
-  // Nearly nothing apart, or nearly square: off by either of two ways, and both are in the value.
-  if (is.X && size < 3 * (r?.u ?? Infinity)) {
-    const each = [way, ...across(way)].map(of95).filter(Boolean)
-    r = each.length ? Object.fromEntries(['u', 'scatter', 'scanner', 'scale'].map((k) => [k, Math.hypot(...each.map((x) => x[k]))])) : null
-  }
-  if (!r) return { why: 'held' }
-  return Number.isFinite(r.u) ? Object.fromEntries(Object.entries(r).map(([k, v]) => [k, round(v)])) : { why: 'few' }
+  return trustOfValue(read, sources, { angle: d.unit === '°', check })
 }
 
 /** The figures an element's own row tells, by its kind: each the numbers of its fit it is made of. */
@@ -259,6 +271,27 @@ export function limitTold(d, trust) {
 const KEPT = 60
 const signOf = (el) => JSON.stringify([el.fit, el.source])
 
+/** What a fitted element's fit rests on (restsOn), the engine asked where kept has it not as it is now; null where it carries no ±. */
+export async function restOf(el, { tryCall, kept }) {
+  const sign = signOf(el)
+  if (kept.get(el.id)?.sign !== sign) {
+    const ev = noEvidence(el) ? null : (await tryCall('element_evidence', { element: el.id, points: POINTS }))?.json
+    kept.delete(el.id)
+    kept.set(el.id, { sign, rest: restsOn(ev) })
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value)
+  }
+  return kept.get(el.id).rest
+}
+
+/** The same for all that some elements (ids) are made of: [[id, rest]], those with none left out. */
+export async function restsFor(ids, { state, tryCall, kept }) {
+  const byId = new Map(state.elements.map((e) => [e.id, e]))
+  const roots = new Set(ids.flatMap((id) => (byId.get(id)?.fit && rootsOf(byId.get(id), byId)) || []))
+  const out = []
+  for (const el of roots) out.push([el.id, await restOf(el, { tryCall, kept })])
+  return out.filter(([, rest]) => rest)
+}
+
 /**
  * What an element or a dimension is good for, the engine asked what it needs: { element } (its id) answers as
  * trustOfElement(), { dimension } (its row, or its id) as trustOfDimension() with verdict (limitTold) where it has a limit.
@@ -267,16 +300,7 @@ const signOf = (el) => JSON.stringify([el.fit, el.source])
  */
 export async function readTrust({ element = null, dimension = null }, { state, tryCall, kept, check = null }) {
   const byId = new Map(state.elements.map((e) => [e.id, e]))
-  const rest = async (el) => {
-    const sign = signOf(el)
-    if (kept.get(el.id)?.sign !== sign) {
-      const ev = noEvidence(el) ? null : (await tryCall('element_evidence', { element: el.id, points: POINTS }))?.json
-      kept.delete(el.id)
-      kept.set(el.id, { sign, rest: restsOn(ev) })
-      if (kept.size > KEPT) kept.delete(kept.keys().next().value)
-    }
-    return kept.get(el.id).rest
-  }
+  const rest = (el) => restOf(el, { tryCall, kept })
   const scanner = Boolean(check?.rmsMm || check?.uPct)
   if (element !== null) {
     const el = byId.get(element)

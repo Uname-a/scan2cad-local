@@ -213,6 +213,9 @@ export const measureLiveApart = (args, { signal } = {}) => once('measureLive', a
 /** The prepared scan's triangles for the sketch editor (scanmesh.js writeScanMesh), off the service's thread. */
 export const scanMeshApart = (args, { signal } = {}) => once('scanMesh', args, { signal })
 
+/** Which of a STEP's faces each point lies on (facesunder.js facesUnder), off the service's thread: { list, face, off }. */
+export const facesUnderApart = (points, file, { signal } = {}) => once('facesUnder', { points, file }, { signal })
+
 /** A STEP file's faces read into a file (stepfaces.js writeStepFaces), off the service's thread. */
 export const stepFacesApart = (args, { signal } = {}) => once('stepFaces', args, { signal })
 
@@ -259,6 +262,13 @@ export const itemsOnApart = (args, { signal } = {}) => once('itemsOn', args, { s
 
 /** A cut through the part with the scan beside it, to pick a size on (measured.js cutSheet). */
 export const cutSheetApart = (args, { signal } = {}) => once('cutSheet', args, { signal })
+
+/** Readings between any two things of a part and its scan (readings.js takeReadings), off the service's thread. */
+export const readingsApart = (args, { signal } = {}) => once('readings', args, { signal })
+
+/** A CAD part or another scan read as Studio's reference (studioref.js readReference), and the scan laid on it (layOnReference), off the service's thread. */
+export const readReferenceApart = (args, { signal } = {}) => once('readReference', args, { signal })
+export const layOnReferenceApart = (args, { signal } = {}) => once('layOnReference', args, { signal })
 
 /** The share within ±T of the scan outside the boxes given (pastbreak.js shareOutside), from the same file. */
 export const shareOutsideApart = (file, boxes, T, { signal } = {}) => once('shareOutside', { file, boxes, T }, { signal })
@@ -339,6 +349,15 @@ const WORK = {
   },
   async bodyShape(st, args) {
     return (await import('./bodyshape.js')).bodyShapeOf(args)
+  },
+  async facesUnder(st, { points, file }) {
+    return (await import('./facesunder.js')).facesUnder(points, file)
+  },
+  async readReference(st, args) {
+    return (await import('./studioref.js')).readReference(args)
+  },
+  async layOnReference(st, args) {
+    return (await import('./studioref.js')).layOnReference(args)
   },
   async drawRead(st, args) {
     return (await import('./drawread.js')).readDrawing(args)
@@ -445,6 +464,9 @@ const WORK = {
   },
   async cutSheet(st, args) {
     return (await import('./measured.js')).cutSheet(args)
+  },
+  async readings(st, args) {
+    return (await import('./readings.js')).takeReadings(args)
   },
   async pickedFaces(st, args) {
     return (await import('./measured.js')).pickedFaces(args)

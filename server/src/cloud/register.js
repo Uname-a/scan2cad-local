@@ -757,7 +757,7 @@ export function measure(P, n, T, Q, NQ, grid, gate, step = 1, NP = null) {
 }
 
 /** A 6 × 6 system solved (Gauss, partial pivoting): x, or null where it has no answer. */
-function solve6(A, b) {
+export function solve6(A, b) {
   const M = A.map((row, i) => [...row, b[i]])
   for (let c = 0; c < 6; c++) {
     let p = c

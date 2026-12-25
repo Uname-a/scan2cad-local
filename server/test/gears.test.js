@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { baseRadius, cutOpenings, gearFaces, gearFields, gearOnto, gearParameterPlan, gearRmsLimit, gearsOnBest, gearsOnto, gearTurn, gearWords, holesOffTeeth, onTeeth, openingsOf, readGears, roundRoots, sameOpening, snappedTeeth, teethApart, teethWords } from '../src/gears.js'
 import { angleCheck, elementsOf } from '../src/angles.js'
-import { gearLine, scriptPlan } from '../src/cadscript.js'
+import { freecadMacro, fusionScript, fusionSteps, gearLine, gearsAsSketches, leftOutWords, scriptPlan, solidworksMacro } from '../src/cadscript.js'
+import { gearSections, gearShape, gearTooth } from '../src/gearoutline.js'
 
 /** A gear as scan.gear answers it. */
 const GEAR = {
@@ -231,13 +232,77 @@ test('a gear’s ends on the scan’s faces, its band cleared past an end only w
     assert.deepEqual(put.calls.find((c) => c.args.feature?.kind === 'extrude').args.feature.extent, { kind: 'distance', from: -0.6, to: 13.57 })
 })
 
-test('the CAD scripts name a gear for the program’s own gear tool', () => {
+test('a gear’s outline for the scripts: one tooth, closed on to the next, its flanks the involute', () => {
+  const spur = { teeth: 24, module: 2, pressureDeg: 20, helixDeg: 0, shift: 0, tipDiameter: 52, rootDiameter: 43 }
+  const rolled = (g) => {
+    const s = gearShape(g)
+    const tooth = gearTooth(g)
+    const ends = (p) => (p.poles ? [p.poles[0], p.poles.at(-1)] : [p.a, p.b])
+    const pitch = (2 * Math.PI) / g.teeth
+    for (let i = 0; i < tooth.length; i++) {
+      const [, b] = ends(tooth[i])
+      const [a] = ends(tooth[(i + 1) % tooth.length])
+      const next = i + 1 < tooth.length ? a : [a[0] * Math.cos(pitch) - a[1] * Math.sin(pitch), a[0] * Math.sin(pitch) + a[1] * Math.cos(pitch)]
+      assert.ok(Math.hypot(b[0] - next[0], b[1] - next[1]) < 1e-9, `piece ${i} meets the next`)
+    }
+    // Between its poles too: half a tooth's angle at each radius is the involute's.
+    for (const p of tooth.filter((x) => x.poles)) {
+      for (let i = 0; i + 3 < p.poles.length; i += 3) {
+        const [a, b, c, d] = p.poles.slice(i, i + 4)
+        const q = [0, 1].map((k) => (a[k] + 3 * b[k] + 3 * c[k] + d[k]) / 8)
+        const r = Math.hypot(...q)
+        assert.ok(Math.abs(Math.abs(Math.atan2(q[1], q[0])) - s.halfAt(r)) * r < 5e-4)
+      }
+    }
+    return tooth.map((p) => p.kind[0]).join('')
+  }
+  assert.equal(rolled(spur), 'lsasla')
+  assert.equal(rolled({ ...spur, rootFillet: 0.6 }), 'alsaslaa')
+  assert.equal(rolled({ ...spur, teeth: 60, tipDiameter: 124, rootDiameter: 115, rootFillet: 0.5 }), 'asasaa', 'the root above the base circle: no foot')
+  assert.equal(gearTooth({ ...spur, tipDiameter: 70 }), null, 'teeth that come to a point')
+  assert.equal(gearTooth({ ...spur, rootFillet: 5 }), null, 'a root fillet that does not fit')
+  assert.deepEqual(gearSections(spur, 1, 11).map((s) => [s.h, s.turn]), [[1, 0], [11, 0]])
+  const turned = gearSections(GEAR, 9.3, 22.4)
+  assert.ok(turned.length > 2 && turned.every((s, i) => !i || (s.turn - turned[i - 1].turn) * (180 / Math.PI) <= 3 + 1e-9))
+})
+
+test('a gear in the CAD scripts: drawn in FreeCAD; a spur gear a sketch and an extrude in Fusion and SOLIDWORKS, a helical one named there', () => {
   const f = { id: 9, kind: 'gear', name: 'Gear', ...GEAR, origin: [0.03, -0.01, 0], dir: [0, 0, 1], zeroDir: [1, 0, 0], bore: 83.2083, op: 'join' }
   assert.equal(gearLine(f), 'an involute gear, 34 teeth, module 2.25, 14.5°, helix 29.32° right hand, shift 1.364, tip Ø97.427, root Ø84.408, a ring from Ø83.208 out, 13.1 mm wide along [0, 0, 1] from [0.03, -0.01, 9.3]')
-  const plan = scriptPlan({ features: [f] })
-  assert.deepEqual(plan.steps, [])
-  assert.equal(plan.missed.length, 1)
-  assert.match(plan.missed[0], /^Gear: an involute gear, 34 teeth, .* — make it with the CAD program's own gear tool and join it to the part$/)
+  const named = /^Gear: an involute gear, 34 teeth, .* — make it with the CAD program's own gear tool and join it to the part$/
+  const hub = [
+    { id: 1, kind: 'sketch', name: 'Hub sketch', frame: { origin: [0, 0, 0], normal: [0, 0, 1], basisU: [1, 0, 0], basisV: [0, 1, 0] }, sketch: { entities: [{ id: 1, kind: 'circle', c: [0, 0], r: 41.9 }] } },
+    { id: 2, kind: 'extrude', name: 'Hub', sketchId: 1, extent: { kind: 'distance', from: 0, to: 30 }, op: 'new' },
+  ]
+  const helical = scriptPlan({ features: [...hub, { ...f, target: 2 }] })
+  assert.deepEqual([helical.steps.map((s) => s.kind), helical.missed], [['sketch', 'extrude', 'gear'], []])
+  const macro = freecadMacro({ name: 'g', ...helical })
+  assert.match(macro, /addObject\('Part::Loft', 'Gear2'\)/)
+  assert.match(macro, /Part::Cylinder', 'Bore2'/)
+  assert.match(macro, /r2\.Shapes = \[bodies\["b2"\], o2\]/, 'joined to the hub')
+  const other = gearsAsSketches(helical.steps)
+  assert.deepEqual([other.steps.map((s) => s.kind), other.missed.length], [['sketch', 'extrude'], 1])
+  assert.match(other.missed[0], named)
+  assert.match(fusionScript({ name: 'g', ...helical }), /MISSED = \["Gear: an involute gear/)
+  assert.match(solidworksMacro({ name: 'g', ...helical }), /Note "Gear: an involute gear/)
+  // A body of its own that a boolean joins: the other tools joined without it, and one with none left out.
+  const steps = [{ ...helical.steps[2], key: 'b9' }, { kind: 'boolean', name: 'J', op: 'join', body: 'b2', tools: ['b9', 'b7'] }, { kind: 'boolean', name: 'K', op: 'join', body: 'b2', tools: ['b9'] }]
+  assert.deepEqual([gearsAsSketches(steps).steps.map((s) => s.tools), gearsAsSketches(steps).missed[1]], [[['b7']], 'K: what it joins is not here'])
+  // Spur: the outline stands where the first tooth does, a ring where it has a bore.
+  const spur = scriptPlan({ features: [...hub, { ...f, helixDeg: 0, module: 2.58, phaseDeg: 90, target: 2 }] })
+  assert.match(freecadMacro({ name: 'g', ...spur }), /addObject\('Part::Extrusion', 'Gear2'\)/)
+  const drawn = fusionSteps(spur.steps)
+  assert.deepEqual(drawn.map((s) => s.kind), ['sketch', 'extrude', 'sketch', 'extrude'])
+  assert.deepEqual([drawn[2].teeth.n, drawn[2].pieces.length, drawn[2].u.map((v) => Math.round(v * 1e9) / 1e9)], [34, 1, [0, 1, 0]])
+  assert.deepEqual([drawn[3].op, drawn[3].target, drawn[3].sketch], ['join', 'b2', 'Gear outline'])
+  const bas = solidworksMacro({ name: 'g', ...spur })
+  assert.equal(bas.split('\r\n').filter((l) => l.startsWith('    Around 34, ')).length, gearTooth({ ...f, helixDeg: 0, module: 2.58 }).length)
+  assert.ok(bas.split('\r\n').every((l) => l.length < 1023), 'a line VBA takes')
+  // Numbers that make no gear: named, in every program.
+  const none = scriptPlan({ features: [{ ...f, tipDiameter: 300 }] })
+  assert.deepEqual([none.steps, none.missed.length], [[], 1])
+  assert.match(none.missed[0].replace('300', '97.427'), named)
+  assert.deepEqual([leftOutWords([f]), leftOutWords([{ ...f, tipDiameter: 300 }])], ['', '1 gear'])
 })
 
 test('a gear whose windows or spokes repeat four times over the whole cut is read at its rim', async () => {

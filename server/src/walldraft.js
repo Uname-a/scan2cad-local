@@ -144,6 +144,83 @@ export async function pickDrafted({ options, drafted, log = () => {} }) {
   return best.option
 }
 
+/** A slab's wall that its lean moves by less than this share of T at its ends is left upright. */
+const SLAB_MOVES = 0.25
+
+/**
+ * The same of a part made in slabs (pipeline.js buildLevels), whose walls run on past the levels: joined, such a wall is
+ * several with a step between them, and none of them can lean without its neighbours. So each slab is drafted by itself
+ * before the slabs are joined, about the level its outline was cut at, where it lies on the scan: a wall leans through
+ * every slab at the one angle, and two slabs meet within the outlines' scatter where they stepped by the whole lean. A
+ * slab whose walls will not all lean is tried a wall at a time, as above; one of several pieces is drafted a piece at a
+ * time. slabs: [{ feature, lo, hi, o }], in the order
+ * they were made, lowest first, o the level its outline lies at; i: the axis they are stacked along. Kept where the part gains GAIN points. Returns
+ * { axis, slabs: [{ level, walls, deg }], left, withinT, was } or null.
+ */
+export async function draftSlabs({ tryCall, i, slabs, T, withinT, score, log = () => {} }) {
+  const axis = AXES[i]
+  const read = (await tryCall('scan_draft', { pull: UNIT[axis], patches: 30, minArea: 10 }, { quiet: true }))?.json
+  if (!read?.patches?.some((p) => !p.round && Math.abs(p.draftDeg) >= MIN_DEG && Math.abs(p.draftDeg) <= MAX_DEG)) return null
+  const mark = (await tryCall('history_checkpoint', {}, { quiet: true }))?.json?.checkpoint
+  if (!mark) return null
+  const back = async () => {
+    await tryCall('history_restore', { checkpoint: mark }, { quiet: true })
+    return null
+  }
+  // The part as it stood before the slabs were joined; what is added now stands there.
+  if (!(await tryCall('reverse_feature_rollback', { after: slabs.at(-1).feature, detail: 'none' }, { quiet: true }))) return back()
+  const made = []
+  let left = 0
+  // By the feature that made them: a slab of two outlines is two bodies, which no one name stands for.
+  const all = (await tryCall('reverse_body_describe', { edges: false, where: { kind: 'plane' } }, { quiet: true }))?.json?.bodies ?? []
+  const pieces = slabs.flatMap((slab, k) => all.filter((b) => b.faceList?.some((f) => f.madeBy?.name === slab.feature)).map((b, n) => ({ slab, k, n, body: b.id, faces: b.faceList })))
+  for (const { slab, k, n: nth, body, faces } of pieces) {
+    const reach = Math.max(slab.hi - slab.o, slab.o - slab.lo)
+    const walls = leaningWalls(faces, read.patches, UNIT[axis]).filter((w) => reach * Math.tan((Math.abs(w.draftDeg) * Math.PI) / 180) >= SLAB_MOVES * T)
+    const groups = draftGroups(walls)
+    if (!groups.length) continue
+    const name = `Draft level ${k + 1}${nth ? ` (${nth + 1})` : ''}`
+    const build = async (gs) => {
+      const r = await tryCall('reverse_feature_add', { feature: { ...draftFeature({ body, i, at: slab.o, turn: 1, groups: gs }), name }, detail: 'none' }, { quiet: true })
+      if (r && (r.json?.status ?? 'ok') === 'ok') return true
+      if (r) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+      return false
+    }
+    let use = groups
+    if (!(await build(use))) {
+      const order = groups.flatMap((g, n) => g.faces.map((f) => ({ f, n }))).sort((a, b) => b.f.area - a.f.area).slice(0, MAX_WALLS)
+      const chosen = groups.map(() => [])
+      const withChosen = () => groups.map((g, n) => ({ ...g, faces: chosen[n] })).filter((g) => g.faces.length)
+      let stands = false
+      for (const { f, n } of order) {
+        if (stands) await tryCall('reverse_feature_remove', { feature: name, detail: 'none' }, { quiet: true })
+        chosen[n].push(f)
+        stands = await build(withChosen())
+        if (stands) continue
+        chosen[n].pop()
+        stands = withChosen().length > 0 && (await build(withChosen()))
+      }
+      use = withChosen()
+    }
+    const count = (gs) => gs.reduce((n, g) => n + g.faces.length, 0)
+    left += count(groups) - count(use)
+    if (!count(use)) continue
+    const same = made.find((m) => m.level === k + 1)
+    if (same) (same.walls += count(use), (same.deg = [...new Set([...same.deg, ...use.map((g) => g.deg)])]))
+    else made.push({ level: k + 1, walls: count(use), deg: use.map((g) => g.deg) })
+  }
+  if (!made.length) return back()
+  const rolled = (await tryCall('reverse_feature_rollback', { to: null, detail: 'none' }, { quiet: true }))?.json
+  const now = rolled && !rolled.failed?.length ? await score() : -1
+  if (now < withinT + GAIN) {
+    if (now > 0) log(`The slabs' walls left upright: drafted as the scan leans them, the part fits it no better (${now}% against ${withinT}%)`)
+    return back()
+  }
+  const walls = made.reduce((n, m) => n + m.walls, 0)
+  log(`Drafted walls pulled along ${axis.toUpperCase()}, each slab by itself about the level its outline was cut at: ${walls} walls of ${made.length} slab${made.length === 1 ? '' : 's'}, ${[...new Set(made.flatMap((m) => m.deg))].map((d) => `${d}°`).join(' and ')}${left ? `; ${left} left upright` : ''} (${now}% within ±${T} mm, was ${withinT}%)`)
+  return { axis, slabs: made, left, withinT: now, was: withinT }
+}
+
 /**
  * The part's walls drafted where the scan shows them leaned (above). ends:
  * the scan's face extents along X, Y, Z (profile.js faceExtents); score():

@@ -21,7 +21,7 @@
 //   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
 //   file       a file is chosen in the box and sent beside the scan first: { accept, field }
 //   wall       under this field stands the wall read off the scan (wallread.js); sheet: beside the surface chosen, not of the whole scan
-//   action     no tool of the engine's alone: 'cutaway' (the view's), 'dock' and 'shape' (the panels down the right, dockhead.js), 'sketch' (the sketch editor, sketch-edit.js), 'cut', 'align' and 'wizard-…' (a form of its own in the box, sketch-cut.js, align.js, wizards.js), 'select' and 'region' (regions.js, do says what), 'refer' (refer.js, a menu)
+//   action     no tool of the engine's alone: 'cutaway' (the view's), 'dock' and 'shape' (the panels down the right, dockhead.js), 'sketch' (the sketch editor, sketch-edit.js), 'cut', 'align', 'measure' and 'wizard-…' (a form of its own in the box, sketch-cut.js, align.js, measure.js, wizards.js), 'select' and 'region' (regions.js, do says what), 'refer' (refer.js, a menu)
 //   over       field: the one that holds points of the scan, which regions can be given for (overregions.js); instead: those it then stands for
 //   draws      the sketch it makes begins empty and is opened in the editor
 
@@ -110,6 +110,7 @@ const filledAt = (schema) => ({ ...schema, properties: { ...schema.properties, f
 export const COMMANDS = [
   // ---- Scan
   { id: 'align', tab: 'scan', group: ALIGN, also: ['main'], mainGroup: ALIGN, label: mark('Align the scan'), icon: 'axes', action: 'align', tip: mark('Turns the scan by a flat face, a line and a zero point, and shows it as you pick.') },
+  { id: 'align-on', tab: 'scan', group: ALIGN, label: mark('On a CAD part or scan'), icon: 'importStep', action: 'reference', tip: mark('Takes a STEP, or another scan, as a reference to model against, and lays the scan on it: by best fit, by pairs of points, or by three of its faces.') },
   { id: 'align-references', tab: 'scan', group: ALIGN, label: mark('On reference points'), icon: 'refPoint', tool: 'align_references', hide: ['detail'], first: ['references'], answer: true, lead: referencesSaid, alone: true, tip: mark('Lays the scan on balls, circles or points whose places the drawing gives, each held the ways you name. What is modelled stays where it is.') },
   { id: 'align-frame', tab: 'scan', group: ALIGN, label: mark('Zero, Z and X by hand'), icon: 'axes', tool: 'align_frame', hide: ['detail'], first: ['origin', 'z', 'x'], oneOf: ['origin', 'z', 'x'], labels: { origin: mark('Zero point'), z: mark('Z direction'), x: mark('X direction') }, tip: mark('Turns the scan onto a coordinate system of your own, from fitted elements or typed numbers. What is modelled stays where it is.') },
   { id: 'scan-check', tab: 'scan', group: READ, label: mark('Check the scan'), icon: 'check', tool: 'scan_qa', tip: mark('What the scan will and will not give: its holes, its noise, how thick the part is.') },
@@ -237,7 +238,7 @@ export const COMMANDS = [
   { id: 'body-check', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Check the body'), icon: 'bodyCheck', tool: 'reverse_body_check', first: ['body', 'tolerance'], needs: 'body', tip: mark('Checks the body for faults that would stop the next step or the export.') },
   { id: 'body-shape', tab: 'inspect', group: BODY, label: mark('Shape'), icon: 'zebra', action: 'shape', tip: mark('How the part bends, mirrors light, meets at its edges, leaves a mould and how thick it is, in colours on the part.') },
   { id: 'body-section', tab: 'inspect', group: BODY, label: mark('Cut at a plane'), icon: 'bodySection', tool: 'reverse_body_section', preset: { plane: 'XY' }, first: ['plane', 'offsets'], tip: mark('The body’s outline at a plane, with its exact sizes.') },
-  { id: 'measure', tab: 'inspect', group: BODY, label: mark('Measure'), icon: 'probe', tool: 'reverse_body_probe', need: ['points'], first: ['points', 'rays'], start: true, tip: mark('Reads the body at points you pick: the nearest face and how far it is.') },
+  { id: 'measure', tab: 'inspect', group: BODY, also: ['main'], mainGroup: mark('Check'), label: mark('Measure'), icon: 'probe', action: 'measure', tip: mark('Distance, angle and diameter between any two things you click, on the part and on the scan side by side. Pin it, and it follows the part and is in the report.') },
   { id: 'clearance', tab: 'inspect', group: BODY, label: mark('Clearance'), icon: 'clearance', tool: 'reverse_body_clearance', tip: mark('How far bodies stand from each other, or how deep they run into each other.') },
   { id: 'cutaway', tab: 'inspect', group: BODY, label: mark('Cutaway'), icon: 'cutaway', action: 'cutaway', tip: mark('Cuts the view open to look inside. The part stays as it is.') },
 ]

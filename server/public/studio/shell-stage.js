@@ -25,6 +25,7 @@ import { scaleBar, sidesOf } from '../scalebar.js'
 import { label } from '../viewlabel.js'
 import { chainOf, cornersOf, edgeNet, loopOf, middleOf } from './edgewalk.js'
 import { edgeOfRound, piecePoints } from './handlemath.js'
+import { createWear, facePiece } from './wear.js'
 import { createWindowPick } from './windowpick.js'
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -73,6 +74,21 @@ export function createStage(el, { cubeHost = null } = {}) {
   let through = null
   // Where labels that keep their size on the screen hang: sized before each drawing, for the flat view (flatview.js).
   const labelled = []
+  /** What each view wants drawn otherwise (wear.js). */
+  const wear = createWear({
+    scene,
+    css,
+    nearer: (m) => nearer(m),
+    own: () => ({ part, scan, dev, surface, shows, look, native: { part: part ? [part.mesh, part.lines, part.coloured] : [], scan: [scan?.points], elements: [elementGroup], sketches: [sketchGroup] } }),
+    coloured() {
+      if (!part.coloured) {
+        buildColoured()
+        part.coloured.visible = shows.part && look === 'deviation'
+      }
+      return part.coloured
+    },
+    draws: { elements: (g, list) => elementsInto(g, list), sketches: (g, list) => sketchesInto(g, list) },
+  })
   // The cutaway (cutlayer.js): made further down, after the first drawing.
   let cutLayer = null
 
@@ -83,10 +99,29 @@ export function createStage(el, { cubeHost = null } = {}) {
     sizeDots()
     sizeLabels(camera, labelled)
     clip()
-    renderer.render(scene, through?.(canvas.getBoundingClientRect()) ?? camera)
+    render()
     cube?.sync()
     bar.sync(camera, controls.target, Boolean(part || scan) && !through)
     for (const fn of drawnToo) fn()
+  }
+  /** The second view's canvas (looks.js), drawn with the first and copied into it; null for one view. */
+  let second = null
+  function render() {
+    const seen = through?.(canvas.getBoundingClientRect())
+    if (seen) return renderer.render(scene, seen)
+    const one = (i) => {
+      wear.dress(i)
+      renderer.render(scene, camera)
+      wear.undress()
+    }
+    if (second && wear.count() > 1) {
+      if (second.width !== canvas.width || second.height !== canvas.height) Object.assign(second, { width: canvas.width, height: canvas.height })
+      one(1)
+      const pen = second.getContext('2d')
+      pen.clearRect(0, 0, second.width, second.height)
+      pen.drawImage(canvas, 0, 0)
+    }
+    one(0)
   }
   const views = standardViews({ camera, controls, fit: () => fit(), draw })
   const bar = scaleBar(el)
@@ -186,24 +221,10 @@ export function createStage(el, { cubeHost = null } = {}) {
     g.setAttribute('color', new THREE.BufferAttribute(colours, 3))
     const e = new THREE.BufferGeometry()
     if (hiddenFaces.size) {
-      const seen = read.faces.map((_, i) => i).filter((i) => !hiddenFaces.has(i))
-      const index = []
-      part.of = []
-      for (const i of seen) {
-        const [from, n] = read.faces[i].tris
-        for (let k = 3 * from; k < 3 * (from + n); k++) index.push(read.indices[k])
-        for (let k = 0; k < n; k++) part.of.push(i)
-      }
-      g.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1))
-      // The file's edges are not said face by face: drawn from the faces' own rims.
-      const rims = seen.map((i) => outline(read, [i]))
-      const all = new Float32Array(rims.reduce((n, l) => n + l.length, 0))
-      let at = 0
-      for (const l of rims) {
-        all.set(l, at)
-        at += l.length
-      }
-      e.setAttribute('position', new THREE.BufferAttribute(all, 3))
+      const piece = facePiece(read, read.faces.map((_, i) => i).filter((i) => !hiddenFaces.has(i)))
+      part.of = piece.of
+      g.setIndex(new THREE.BufferAttribute(piece.index, 1))
+      e.setAttribute('position', new THREE.BufferAttribute(piece.ends, 3))
     } else {
       g.setIndex(new THREE.BufferAttribute(read.indices, 1))
       part.of = read.faceOf
@@ -272,7 +293,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       const docked = accuracy && shows.part && look !== 'scan' && Boolean(scan.d || scan.own)
       scan.points.visible = shows.scan || look === 'scan' || docked
       const coloured = docked || (look === 'deviation' && Boolean(scan.d))
-      const whole = coloured || look === 'scan'
+      const whole = coloured || look === 'scan' || !shows.part
       const m = scan.points.material
       m.vertexColors = coloured
       m.color.set(coloured ? '#ffffff' : css('--scan'))
@@ -289,6 +310,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       } else if (coloured) paint(scan.points, scan.d)
     }
     elementGroup.visible = shows.elements
+    wear.stale()
     draw()
   }
 
@@ -308,7 +330,7 @@ export function createStage(el, { cubeHost = null } = {}) {
       /* shown by its STL */
     }
     if (read || stl) {
-      part = { read, readings: reference ? new Float32Array(reference) : null }
+      part = { no: ++partNo, read, readings: reference ? new Float32Array(reference) : null }
       if (read) buildFaces()
       else {
         const g = new STLLoader().parse(stl)
@@ -319,6 +341,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     if (T > 0) dev = { T, R: dev?.T === T ? dev.R : 5 * T }
     began()
   }
+  let partNo = 0
   /** Which points and readings the scan has: another number, others. */
   let readingsNo = 0
   /** The scan's points: x, y, z and their deviation (withD), or x, y, z alone. */
@@ -353,6 +376,7 @@ export function createStage(el, { cubeHost = null } = {}) {
     g.computeBoundingSphere()
     scan.no = ++readingsNo
     scan.box = new THREE.Box3().setFromArray(g.getAttribute('position').array)
+    wear.stale()
     // Gone from where the view looks (the scanner's own axes may lie far off): looked at again.
     if (scan.box.distanceToPoint(controls.target) > scan.box.getSize(new THREE.Vector3()).length() / 2) return fit()
     draw()
@@ -410,7 +434,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   }
   /** Dots the same size on the screen however near. */
   function sizeDots() {
-    for (const g of [litGroup, elementGroup]) for (const o of g.children) if (o.userData.dot) o.scale.setScalar(camera.mmPerPixel(o.position, el.clientHeight) * 5)
+    for (const o of [...litGroup.children, ...elementGroup.children, ...wear.dots()]) if (o.userData.dot) o.scale.setScalar(camera.mmPerPixel(o.position, el.clientHeight) * 5)
   }
   /** Light faces (numbers), edges (their ends, six numbers a segment) and points in blue; hot: the same, fainter, under the pointer, and a sketch's lines. */
   function setLit({ faces = [], edges = [], points = [], hot = {} } = {}) {
@@ -429,9 +453,10 @@ export function createStage(el, { cubeHost = null } = {}) {
   function shapeOf(e, on) {
     const f = e.fit
     if (!f?.center) return null
-    const colour = css(on ? '--accent' : f.kind === 'plane' ? '--hint-sym' : '--measure')
-    const skin = () => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: on ? 0.4 : 0.2, side: THREE.DoubleSide, depthWrite: false })
-    const pen = () => new THREE.LineBasicMaterial({ color: colour })
+    const colour = on ? css('--accent') : (e.style?.colour ?? css(f.kind === 'plane' ? '--hint-sym' : '--measure'))
+    const see = on ? 1 : (e.style?.see ?? 1)
+    const skin = () => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: on ? 0.4 : 0.2 * see, side: THREE.DoubleSide, depthWrite: false })
+    const pen = () => new THREE.LineBasicMaterial({ color: colour, ...(see < 1 ? { transparent: true, opacity: see } : {}) })
     const size = across()
     if (f.kind === 'point') {
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: colour }))
@@ -489,18 +514,25 @@ export function createStage(el, { cubeHost = null } = {}) {
   /** The elements drawn: rows as the state has them, those in on (ids) in blue. */
   function setElements(list, on = new Set()) {
     empty(elementGroup)
+    elementsInto(elementGroup, list, on)
+    draw()
+  }
+  function elementsInto(g, list, on = new Set()) {
     for (const e of list) {
       const o = shapeOf(e, on.has(e.id))
       if (!o) continue
       o.userData.element = e.id
-      elementGroup.add(o)
+      g.add(o)
     }
-    draw()
   }
 
   /** The sketches drawn: features whole ({ id, frame, sketch }), those in on (ids) in blue. */
   function setSketches(list, on = new Set()) {
     empty(sketchGroup)
+    sketchesInto(sketchGroup, list, on)
+    draw()
+  }
+  function sketchesInto(g, list, on = new Set()) {
     for (const f of list) {
       if (!f?.frame || !f.sketch?.entities) continue
       const [o, u, v] = [f.frame.origin, f.frame.basisU, f.frame.basisV].map(V)
@@ -509,12 +541,11 @@ export function createStage(el, { cubeHost = null } = {}) {
         const pts = piecePoints(e).map(([a, b]) => o.clone().addScaledVector(u, a).addScaledVector(v, b))
         for (let i = 1; i < pts.length; i++) ends.push(pts[i - 1], pts[i])
       }
-      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: css(on.has(f.id) ? '--accent' : '--inferred'), depthTest: false, transparent: true }))
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ends), new THREE.LineBasicMaterial({ color: on.has(f.id) ? css('--accent') : (f.style?.colour ?? css('--inferred')), opacity: on.has(f.id) ? 1 : (f.style?.see ?? 1), depthTest: false, transparent: true }))
       l.renderOrder = 3
       l.userData = { sketch: f.id, ends: ends.flatMap((p) => p.toArray()) }
-      sketchGroup.add(l)
+      g.add(l)
     }
-    draw()
   }
 
   /** The open edges of surfaces (rims.js), each met by its place in the list. */
@@ -612,7 +643,7 @@ export function createStage(el, { cubeHost = null } = {}) {
   })
   function clip() {
     const want = cutLayer?.lay() ?? null
-    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...litGroup.children.filter((o) => !o.userData.whole)]) {
+    for (const o of [part?.mesh, part?.lines, part?.coloured, scan?.points, surface, ...over, ...wear.cut(), ...litGroup.children.filter((o) => !o.userData.whole)]) {
       if (!o || o.material.clippingPlanes === want) continue
       o.material.clippingPlanes = want
       o.material.needsUpdate = true
@@ -949,6 +980,19 @@ export function createStage(el, { cubeHost = null } = {}) {
     setScan,
     moveScan,
     setSurface,
+    /** The views and their looks: wear.js set and soup; second: the canvas the second one is copied to, or null. */
+    setWear(list, chosen) {
+      wear.set(list, chosen)
+      draw()
+    },
+    setSoup(soup) {
+      wear.soup(soup)
+      draw()
+    },
+    setSecond(to) {
+      second = to
+      draw()
+    },
     /** Whether the cutaway leaves a place [x, y, z] in the view. */
     cutSees: (p) => cutLayer.seen(V(p)),
     /** 'faces' | 'deviation' | 'scan' */

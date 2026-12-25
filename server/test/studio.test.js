@@ -811,3 +811,66 @@ test('a dimension comes with its own ±, and an element is asked for once as it 
     TOOLS.delete(TOOL[0])
   }
 })
+
+test('a reading is read, pinned, named, read again on the next shape and kept beside the part without a rebuild (PARITY.md X31)', async () => {
+  const asked = []
+  const value = (picks, kept) => [...picks.map((p) => ({ kept: { a: p.a, b: p.b, anchor: p.anchor }, n: 0 })), ...kept.map((k) => ({ kept: k, n: k.id }))]
+  const readings = async (o) => {
+    asked.push(o)
+    return value(o.picks, o.kept).map(({ kept }) => ({ kept, reading: { a: { what: 'face', by: 11 }, b: { what: 'element', id: 5 }, feet: [[0, 0, 0], [1, 0, 0]], values: [{ what: 'distance', unit: 'mm', part: 20 + asked.length, scan: 20.02, u: 0.01 }] } }))
+  }
+  const { studio, dir, list, freed, edits } = rig({ steps: { readings } })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('Round 3'))
+  const shape = await studio.shape('j1')
+  const a = { what: 'face', face: 3, at: [0, 0, 0] }
+  const b = { what: 'element', id: 5 }
+  const one = await studio.readings('j1', { read: { a, b }, seq: shape.seq })
+  assert.deepEqual([one.reading.a.name, one.reading.b.name, one.reading.values[0].part], ['Round 3', 'Plane 1', 21])
+  await assert.rejects(studio.readings('j1', { read: { a, b }, seq: shape.seq - 1 }), code('bad'))
+  await assert.rejects(studio.readings('j1', { read: { a, b, anchor: 'side' } }), code('bad'))
+  await assert.rejects(studio.readings('j1', { drop: 4 }), code('bad'))
+  const kept = await studio.readings('j1', { pin: { a, b, anchor: 'near', name: 'Across' }, seq: shape.seq })
+  assert.deepEqual(kept.pinned.map((r) => [r.name, r.values[0].part]), [['Across', 22]])
+  assert.equal(kept.state.changed, true)
+  const id = kept.pinned[0].id
+  assert.equal((await studio.readings('j1', { name: { id, name: 'Width' } })).pinned[0].name, 'Width')
+  await studio.call('j1', 'reverse_feature_add', add('Round 4'))
+  const next = await studio.shape('j1')
+  assert.deepEqual((await studio.readings('j1', {})).pinned.map((r) => r.name), ['Width'])
+  assert.equal(path.basename(asked.at(-1).dir), String(next.seq), 'read on the part as last shown')
+  // Let go with the session, unless it is kept.
+  await studio.discard('j1')
+  await studio.open('j1')
+  assert.deepEqual((await studio.readings('j1', {})).pinned, [])
+  const again = await studio.readings('j1', { pin: { a: b, b: null } })
+  assert.equal(again.pinned.length, 1)
+  assert.equal((await studio.keep('j1')).id, 'j1')
+  assert.deepEqual([edits.length, list.j1.status, freed()], [0, 'done', 2], 'the part itself is as it was')
+  assert.ok(fs.existsSync(path.join(dir, 'studio-readings.json')))
+})
+
+test('a reference beside the part: read, kept, the scan laid on it by numbers alone, moved and taken away', async () => {
+  const asked = []
+  const steps = {
+    readReference: async ({ from, file }) => (asked.push(path.basename(from)), fs.writeFileSync(file, 'faces'), { faces: 6, flat: true, triangles: 12, size: [1, 2, 3] }),
+    layOnReference: async (o) => (asked.push(o), { ambiguous: false, move: { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 4] }, near: 100, within: 99, rms: 0.01 }),
+  }
+  const { studio, dir, edits } = rig({ steps })
+  await studio.open('j1')
+  assert.equal(studio.reference('j1'), null)
+  await assert.rejects(studio.changeReference('j1', { lay: { how: 'best' } }), code('bad'))
+  const kept = await studio.setReference('j1', path.join(dir, 'x.step'), 'x.step')
+  assert.deepEqual([kept.name, kept.pose, kept.seq, fs.existsSync(path.join(dir, 'studio-reference.bin'))], ['x.step', null, 1, true])
+  const { laid } = await studio.changeReference('j1', { lay: { how: 'best' } })
+  assert.deepEqual([asked[0], asked[1].how, asked[1].tol, laid.args.origin.point], ['x.step', 'best', 0.1, [0, 0, -4]])
+  for (const lay of [{ how: 'near' }, { how: 'points', pairs: [] }, { how: 'points', pairs: [{ scan: [0, 0], reference: [0, 0, 0] }] }, { how: 'datums', faces: ['a'] }]) await assert.rejects(studio.changeReference('j1', { lay }), code('bad'))
+  const pose = { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [1, 2, 3] }
+  assert.deepEqual((await studio.changeReference('j1', { pose })).reference.pose, pose)
+  assert.equal((await studio.setReference('j1', path.join(dir, 'y.stl'), 'y.stl')).seq, 2)
+  assert.equal((await studio.changeReference('j1', { remove: true })).reference, null)
+  assert.equal(studio.referenceFile('j1'), null)
+  // No change of the part: nothing to be kept of it.
+  assert.equal(edits.length, 0)
+  await studio.discard('j1')
+})

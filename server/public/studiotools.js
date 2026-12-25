@@ -3,6 +3,7 @@
 // Studio's tools for both windows: [id, label, the tab it stands on], in English; both are texts of the catalogue.
 export const STUDIO_TOOLS = [
   ['align', 'Align the scan', 'Scan'],
+  ['align-on', 'On a CAD part or scan', 'Scan'],
   ['align-references', 'On reference points', 'Scan'],
   ['align-frame', 'Zero, Z and X by hand', 'Scan'],
   ['scan-check', 'Check the scan', 'Scan'],

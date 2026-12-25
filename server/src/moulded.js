@@ -510,6 +510,12 @@ export async function buildShell({ shell, ends, faces, tryCall, fitProfile, log 
   }
   const under = (await tryCall('reverse_body_describe', { body: name, edges: false, where: { kind: 'plane', between: [unit(i, open)], withinDeg: 1 } }, { quiet: true }))?.json?.bodies?.flatMap((b) => b.faceList ?? []).find((f) => Math.abs(f.centroid[i] - rim) < 0.05)
   if (!under || !(await add({ kind: 'shell', name: 'Shell', body: name, faces: [under.fingerprint ?? under.index], thickness: round(wall, 100) }, 'inside'))) return undo()
+  // An edge of the outside rounded by no more than the wall comes out sharp inside, where a moulding seldom is: the
+  // inside's own rounds are read off the scan along the edges the hollow left, before the ribs run into them.
+  const sharpIn = await readRounds({ tryCall, body: name, where: { madeBy: 'Shell' }, skip: atRim })
+  const inside = await buildRounds({ tryCall, body: name, running: of(sharpIn.running), one: of(sharpIn.one), taken: new Set([...made, ...rounds.map((r) => r.feature)]), log: (m) => log(`Inside the hollow: ${m}`) })
+  made.push(...inside.map((r) => r.feature))
+  rounds.push(...inside)
   // The roof's sheet has done its work: hidden, it is not exported with the part.
   if (roof === 'freeform') await tryCall('reverse_body_set', { body: 'Shell roof', visible: false }, { quiet: true })
   if (ribs.length && !(await add({ kind: 'boolean', name: 'Ribs joined', op: 'join', body: name, tool: ribs.length > 1 ? ribs.map((r) => r.body) : ribs[0].body }, 'ribs'))) return undo()

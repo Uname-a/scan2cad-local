@@ -371,7 +371,6 @@ const TRIED = {
   },
   'body-check': { on: 'the plate', box: () => ({ body: own() }), said: (j) => isTrue(JSON.stringify(j).includes('"closed":true'), 'closed') },
   'body-section': { on: 'the plate', box: () => ({ plane: level(4) }), said: (j) => isTrue(Object.keys(j).length > 0, 'its outline') },
-  measure: { on: 'the plate’s top', box: () => ({ points: [TOP] }), said: (j) => near(j.points?.[0]?.distance, 0, 0.001, 'distance in mm') },
   clearance: { on: 'the plate and a block 4 mm over it', box: async () => ({ body: await block(12) }), said: (j) => isTrue(/"gap":4[,.}]/.test(JSON.stringify(j)), 'a gap of 4 mm') },
   cutaway: { on: 'the view', page: 'the view’s own, no tool of the engine’s: seen in the page' },
 }

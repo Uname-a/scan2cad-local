@@ -11,6 +11,7 @@ import { COMMANDS, available, commandOf } from './commands.js'
 import { labelOf, pickResolver } from './formmodel.js'
 import { deleteFeature, suppressFeature } from './history.js'
 import { lastUsed, withKey } from './keys.js'
+import { chosen } from './measure.js'
 import { removeElement } from './objects.js'
 import { call, on, session, toolDef } from './session.js'
 import { run } from './shell-act.js'
@@ -24,11 +25,11 @@ import { picked, pickedAll, setPicked, widen } from './view.js'
 /** What each pick offers of the ribbon, in order; a list by kind goes before the entries' own needs. */
 const OFFER = {
   sketch: ['extrude', 'revolve', 'thin-wall', 'sketch-edit'],
-  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer'],
-  edge: ['round', 'chamfer', 'rounds-read', 'extend'],
-  element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read'],
+  face: ['sketch-new', 'hole', 'screw-hole', 'thread', 'move-face', 'delete-face', 'round', 'chamfer', 'measure'],
+  edge: ['round', 'chamfer', 'rounds-read', 'extend', 'measure'],
+  element: ['sketch-new', 'hole', 'extract', 'construct', 'dimension', 'thread-read', 'measure'],
   body: ['move-body', 'shell', 'body-check'],
-  point: ['fit-plane', 'fit-cylinder', 'curvature'],
+  point: ['fit-plane', 'fit-cylinder', 'curvature', 'measure'],
 }
 /** Those that take one thing only, where several faces, edges or bodies are picked. */
 const ONE = new Set(['sketch-new', 'hole', 'screw-hole', 'thread', 'shell', 'body-check', 'rounds-read'])
@@ -40,6 +41,7 @@ const quietly = (tool, args) => call(tool, args, { quiet: true })
 
 /** What is picked as the fields an entry's form starts with. null: the engine finds no such face or edge. */
 async function presetFor(id, p) {
+  if (id === 'measure') return { of: chosen() }
   if (p.type === 'sketch') return id === 'sketch-edit' ? { id: p.id } : { sketchId: p.id }
   if (p.type === 'body') return id === 'move-body' ? { bodies: pickedAll().map((b) => b.id) } : { body: p.id }
   if (p.type === 'point') return { at: round(p.point) }

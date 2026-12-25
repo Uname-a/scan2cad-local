@@ -114,7 +114,7 @@ const TEXT = 'textarea, select, [contenteditable], input:not([type="checkbox"], 
 export function menuOn(el, open, { area = el, when = () => true } = {}) {
   const tell = clickTeller()
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
-    el.addEventListener(type, (e) => tell(e) && when() && open({ clientX: e.clientX, clientY: e.clientY }), true)
+    el.addEventListener(type, (e) => tell(e) && when() && open({ clientX: e.clientX, clientY: e.clientY, ...(e.real ? { real: e.real } : {}) }), true)
   }
   onLongPress(el, open, when)
   el.addEventListener('contextmenu', (e) => e.preventDefault())

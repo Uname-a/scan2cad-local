@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chooseUnits, unitInText, unitsFromHeader, unitsHint } from '../src/units.js'
+import { ENGINE_UNITS, MM_PER, UNITS, chooseUnits, unitInText, unitsFromHeader, unitsHint } from '../src/units.js'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scan2cad-units-'))
 const file = (name, content) => {
@@ -41,6 +41,16 @@ test('"units in mm" is millimetres, not inches (AUDIT-2026-11-30 V4)', () => {
   assert.equal(unitInText('units in use: 3'), null)
   assert.equal(unitInText('units: mm (converted from inches)'), 'mm')
   assert.equal(unitInText('Units: m'), 'm')
+})
+
+test('feet: named as the unit, never read off the word alone (CAPTURE.md Y53)', () => {
+  assert.deepEqual(['units: ft', 'Units = feet', 'units in feet', 'units: foot'].map(unitInText), ['ft', 'ft', 'ft', 'ft'])
+  assert.equal(unitInText('solid table feet'), null, 'what the part is, not its unit')
+  assert.equal(unitInText('units: feature size'), null)
+  assert.equal(chooseUnits(file('ft.stl', binaryStl('units=ft')), null).units, 'ft')
+  assert.equal(MM_PER.ft, 304.8)
+  // The engine reads no feet: the pipeline opens a copy in inches.
+  assert.deepEqual(UNITS.filter((u) => !ENGINE_UNITS.includes(u)), ['ft'])
 })
 
 test('headers: a binary and an ASCII STL, a PLY comment, an OBJ comment', () => {

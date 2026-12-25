@@ -59,15 +59,16 @@ export function checkPiecePairs(pairs) {
  * in its own units (unitsOf(file)), placed by the pairs given for it where
  * there are some (pairsOf(name), name: nameOf(file)), else by the shape the two share. Returns
  * what became of each: placed and merged, with how; or left out, with why.
+ * opened(file, units): what the engine is given to open, where it does not read a file in those units.
  * The merged mesh is taken into use once anything was merged.
  */
-export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf = () => null, nameOf = (file) => path.basename(file) }) {
+export async function mergePieces({ others, unitsOf, call, tryCall, log, pairsOf = () => null, nameOf = (file) => path.basename(file), opened = async (file, units) => ({ path: file, units }) }) {
   const done = []
   for (const file of others) {
     // A piece by its own name: a copy made of it (cleaned, calibrated) is told by the piece's.
     const name = nameOf(file)
     try {
-      await call('mesh_merge_open', { path: file, units: unitsOf(file).units })
+      await call('mesh_merge_open', await opened(file, unitsOf(file).units))
     } catch (err) {
       // An engine without Merge scans (older than the pin that has it), or a file it cannot read.
       if (isGone(err)) throw err

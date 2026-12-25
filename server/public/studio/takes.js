@@ -21,8 +21,8 @@ export const KINDS = [
 /** What is taken unless the person says otherwise: a face and its body lie at one place, and a point is seldom meant. */
 const USUAL = ['region', 'element', 'sketch', 'face', 'edge']
 /** What the field a pick is for takes, and what of it is off to begin with: a corner draws a point beside it to itself, which is no place to fit a shape from. */
-const FOR = { face: ['face'], edge: ['edge'], point: ['scan', 'face', 'corner'], element: ['element'], region: ['region'] }
-const OFF = { point: ['corner'] }
+const FOR = { face: ['face'], edge: ['edge'], point: ['scan', 'face', 'corner'], element: ['element'], region: ['region'], any: ['scan', 'element', 'face', 'edge', 'corner'] }
+const OFF = { point: ['corner'], any: ['scan'] }
 
 export function takesOf(tell = () => {}) {
   let own = new Set(USUAL)

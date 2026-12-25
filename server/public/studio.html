@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="studio/form.css">
 <link rel="stylesheet" href="studio/tools.css">
+<link rel="stylesheet" href="studio/look.css">
 <link rel="stylesheet" href="studio/shape.css">
 </head>
 <body class="studio">
@@ -42,7 +43,7 @@
 <main class="st-work" id="st-work">
   <div class="st-side" id="st-side">
     <section class="st-pane" id="st-pane-objects" aria-labelledby="st-h-objects">
-      <h2 id="st-h-objects">Objects</h2>
+      <h2 id="st-h-objects">Objects <span id="st-which" class="dim small"></span></h2>
       <div class="st-scroll">
         <ul id="st-objects" class="st-list" aria-labelledby="st-h-objects"></ul>
         <button type="button" id="st-params-head" class="st-group" aria-expanded="true" aria-controls="st-params" data-icon="down" data-icon-size="14"><span class="st-name">Parameters</span></button>
@@ -95,6 +96,9 @@
       </div>
       <button type="button" id="st-cut" class="small" data-icon="cutaway" data-icon-size="16" aria-pressed="false" title="Cut the view open to look inside; the part stays as it is">Cutaway</button>
       <button type="button" id="st-flat" class="small" aria-pressed="false" title="Without perspective: parallel edges look parallel, as on a drawing">Flat</button>
+      <button type="button" id="st-two" class="small" aria-pressed="false" title="Two views side by side that turn as one: the scan at left, the part at right, each shown as you like. Objects goes by the one pressed last">Two views</button>
+      <button type="button" id="st-views" class="small" aria-haspopup="menu" title="Views kept with the part by a name: what is shown, how it looks and where from">Views</button>
+      <button type="button" id="st-back" class="small" title="Everything shown again as it was before “This alone”" hidden>All back</button>
       <div id="st-takes" class="seg st-takes" role="toolbar" aria-label="What a click takes"></div>
       <div id="st-cut-box" class="st-cut" role="group" aria-label="Cutaway" hidden>
         <div class="seg" role="group" aria-label="The axis the cut is square to"><button type="button" data-axis="x" aria-label="Across X" data-i18n-skip>X</button><button type="button" data-axis="y" aria-label="Across Y" data-i18n-skip>Y</button><button type="button" data-axis="z" aria-label="Across Z" data-i18n-skip>Z</button><button type="button" id="st-cut-face" aria-pressed="false" title="Set the cut on a face you click, at any angle">Face</button></div>

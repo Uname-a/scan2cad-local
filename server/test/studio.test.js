@@ -317,7 +317,7 @@ test('bodies read while the engine still built them are read anew with the shape
   const one = (max) => ({ id: 64, name: 'Solid 1', closed: true, visible: true, bounds: { min: [0, 0, 0], max } })
   const answer = (n) => {
     if (n === 'session_state') return { json: { history: {}, plugins: { reverse: { bodies: [one(built ? [8, 42, 6] : [40, 25, 6])] } } } }
-    if (n === 'reverse_feature_list') return { json: { features: [{ id: 1, name: 'Plate', kind: 'extrude', status: 'ok' }], build: built ? 'built' : 'building' } }
+    if (n === 'reverse_feature_list') return { json: { features: [{ id: 1, name: 'Plate', kind: 'extrude', status: built ? 'ok' : 'not built' }], build: built ? 'built' : 'building' } }
   }
   const { studio } = rig({ answer, steps: { waitForBodies: async () => ((built = true), SOLID) } })
   await studio.open('j1')
@@ -327,7 +327,7 @@ test('bodies read while the engine still built them are read anew with the shape
   const shape = await studio.shape('j1')
   assert.deepEqual([shape.bodies[0].bounds.max, shape.bodies[0].solid], [[8, 42, 6], true])
   const now = studio.view('j1').state
-  assert.deepEqual([now.building, now.bodies[0].bounds.max], [false, [8, 42, 6]])
+  assert.deepEqual([now.building, now.features[0].status, now.bodies[0].bounds.max], [false, 'ok', [8, 42, 6]])
   await studio.discard('j1')
 })
 

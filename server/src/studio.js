@@ -189,6 +189,8 @@ export function didLine(tool, args, json, state) {
   return `${title}${said ? `: ${said}` : ''}${typeof args?.expression === 'string' ? ` = ${args.expression}` : ''}`.slice(0, 200)
 }
 
+/** The part's features as the engine's list of them has them. */
+const featuresOf = (brief) => (brief?.features ?? []).map((f) => ({ ...f, suppressed: f.status === 'suppressed', rolledBack: f.status === 'rolled back' }))
 /** The part's bodies as the engine's session_state has them. */
 const bodiesOf = (session) => (session?.plugins?.reverse?.bodies ?? []).map((b) => ({ ...b, solid: b.closed === true }))
 
@@ -806,7 +808,7 @@ export class Studio {
         undo: label(session.history?.undo),
         redo: label(session.history?.redo),
         T: s.T,
-        features: (brief.features ?? []).map((f) => ({ ...f, suppressed: f.status === 'suppressed', rolledBack: f.status === 'rolled back' })),
+        features: featuresOf(brief),
         rollback: brief.rollback ?? null,
         parameters: parameters.parameters ?? [],
         elements: session.elements ?? [],
@@ -1159,13 +1161,14 @@ export class Studio {
       } catch (err) {
         if (err.code !== 'no_solid') throw err
       }
-      const now = (await call('reverse_feature_list', { detail: 'brief' }))?.json?.features ?? []
+      const brief = (await call('reverse_feature_list', { detail: 'brief' }))?.json
+      const now = brief?.features ?? []
       const failed = now.filter((f) => f.status === 'failed').map((f) => ({ id: f.id, name: f.name, message: f.message ?? '' }))
       this.#refused(s, failed.map((f) => ({ outcome: 'failed', tool: null, kind: now.find((x) => x.id === f.id)?.kind ?? null, name: f.name, words: f.message })), { args: {} })
       const seq = ++s.shapes
-      // Read while the engine still built them (an alignment that carries the part answers before it has), its bodies are read anew.
+      // Read while the engine still built them (an alignment that carries the part answers before it has), they are read anew.
       const anew = s.state.building
-      if (anew) s.state = { ...s.state, bodies: bodiesOf((await call('session_state'))?.json) }
+      if (anew) s.state = { ...s.state, features: featuresOf(brief), bodies: bodiesOf((await call('session_state'))?.json) }
       const answer = { seq, ...(anew ? { bodies: s.state.bodies } : {}), solid: Boolean(check && closedSolid(check)), faces: false, colours: false, fit: null, before: s.before, failed, unbuilt: now.filter((f) => f.status === 'not built').map((f) => f.id) }
       if (answer.solid) {
         const dir = this.#dirFor(s, seq)

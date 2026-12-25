@@ -13,6 +13,7 @@ import { ask, fail } from '../ui.js'
 import { focusBy } from '../windows.js'
 import { wholeFeatures } from './copyform.js'
 import { familyOf } from './featurecopy.js'
+import { guessesUnder, guessNote } from './found.js'
 import { afterMove, dropAfter, grouped, tidied } from './groups.js'
 import { plainly } from './plaintext.js'
 import { on, session } from './session.js'
@@ -130,6 +131,20 @@ function lightKin(id) {
   show(null)
   if (id !== null) resting = setTimeout(async () => list.querySelector(`li[data-id="${id}"] .st-row:is(:hover, :focus)`) && show((await kin()).get(id)), 250)
 }
+/** The features made on a line that is only a guess, each with those lines' names: read once for the part as it stands, and only where there is such a line. */
+let weak = { seq: null, of: new Map() }
+let readingWeak = false
+async function readWeak() {
+  const { seq, elements } = session.state ?? {}
+  if (readingWeak || weak.seq === seq || session.busy) return
+  if (!elements?.some((e) => guessNote(e, elements))) return void (weak.of.size && (weak = { seq, of: new Map() }))
+  readingWeak = true
+  const fulls = await wholeFeatures().catch(() => null)
+  readingWeak = false
+  if (!fulls || session.state?.seq !== seq) return
+  weak = { seq, of: new Map([...fulls].map(([id, f]) => [id, guessesUnder(f, elements).map((e) => e.name)]).filter(([, names]) => names.length)) }
+  draw()
+}
 const rollTo = (f) => run('reverse_feature_rollback', { after: f.id })
 export const bringAllBack = () => run('reverse_feature_rollback', { to: null })
 
@@ -202,10 +217,11 @@ function mark() {
 
 function row(f, i) {
   const wait = waitingFor({ feature: f.id })
-  const state = wait ? t('waits') : stateWord(f)
+  const on = weak.of.get(f.id)
+  const state = wait ? t('waits') : stateWord(f) || (on ? t('on a guess') : '')
   const b = make(
     'button',
-    { class: 'st-row', 'aria-pressed': 'false', title: (f.message && saySizes(plainly(f.message))) || f.name },
+    { class: 'st-row', 'aria-pressed': 'false', title: (f.message && saySizes(plainly(f.message))) || (on ? `${f.name}\n${t('It is made on {name}, which is a guess.', { name: on.join(', ') })}` : f.name) },
     make('span', { class: 'st-no', text: String(i + 1) }),
     picture(kindIcon(f.kind)),
     make('span', { class: 'st-name', text: f.name }),
@@ -382,9 +398,9 @@ export function initHistory(el) {
     else return
     e.preventDefault()
   })
-  on('state', draw)
+  on('state', () => (draw(), readWeak()))
   on('ai', draw)
-  on('busy', drawHold)
+  on('busy', () => (drawHold(), readWeak()))
   on('opened', () => readGroups().then((got) => (groups = groupsWere = got)).then(() => session.state && draw(), () => {}))
   on('ended', (end) => {
     letGo()

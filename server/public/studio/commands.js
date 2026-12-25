@@ -74,7 +74,7 @@ const ROUND_HIDE = [...FIT_HIDE, 'extend']
 
 const METHODS = {
   point: ['point-coords', 'point-centroid', 'point-midpoint', 'point-line-plane', 'point-center', 'point-three-planes', 'point-line-line', 'point-project', 'point-furthest'],
-  line: ['line-two-points', 'line-axis', 'line-plane-plane', 'line-plane-point', 'line-project', 'line-parallel-point', 'line-coords'],
+  line: ['line-two-points', 'line-axis', 'line-plane-plane', 'line-plane-point', 'line-project', 'line-parallel-point', 'line-turned-axis', 'line-pull-direction', 'line-coords'],
   plane: ['plane-offset', 'plane-three-points', 'plane-offset-point', 'plane-midplane', 'plane-mean', 'plane-line-point', 'plane-angle', 'plane-line-plane', 'plane-two-lines', 'plane-tangent-sphere', 'plane-tangent-cylinder', 'plane-furthest', 'plane-coords', 'plane-symmetry'],
   circle: ['circle-plane-cylinder', 'circle-plane-sphere', 'circle-coords'],
 }

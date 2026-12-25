@@ -1,41 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Reference geometry in Studio (PARITY.md X10): the engine's ways to make a
 // plane, a line or a point each a row of a menu that says what it takes, most
-// in the Construct box, some asked for by clicks (refermade.js); and the ways
-// it lacks, worked out here and made as elements of numbers: the axis a region
-// is turned about, the way one is pulled, a plane from a line drawn across the
-// view. Those of numbers stay where they were made: they do not follow what
-// they were made from.
+// in the Construct box, some asked for by clicks (refermade.js); and those it
+// finds on the scan's own points (found.js): the axis some regions are turned
+// about, the way some are pulled, and a plane from a line drawn across the
+// view.
 //
 // Several elements picked with Shift are offered what is made of just them.
 
 import { t } from '../i18n.js'
 import { unitWord } from '../lengths.js'
 import { fail } from '../ui.js'
+import { ofElements, pulledOf, turnedOf, viewLineOf } from './found.js'
 import { alongOf, furthestOf, meanOf } from './refermade.js'
-import { pointed } from './rigid.js'
-import { axisOf, lineAt, lineOf, madeOf, takeRegions } from './regionpick.js'
-import { cutOnce, lying, nameOf, now as regions, pickRegions, pickedRegions, placesOf } from './regions.js'
-import { moved } from './scan.js'
+import { axisOf, lineOf, madeOf, sayGuess, takeRegions } from './regionpick.js'
+import { cutOnce, nameOf, now as regions, pickRegions, pickedRegions, verticesOf } from './regions.js'
 import { joinSteps, session } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { cross, dot, unit } from './surfit.js'
 import { pick, picked, setPicked, setShown, viewer } from './view.js'
-import { axisFor, pullOf, squared } from './wizardmaths.js'
+import { squared } from './wizardmaths.js'
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5 + 0
-const r9 = (v) => Math.round(v * 1e9) / 1e9 + 0
 const show = (e) => e && setPicked({ type: 'element', id: e.id, name: e.name, kind: e.kind })
 const byId = (id) => session.state.elements.find((e) => e.id === id && e.fit)
 const wayOf = (e) => e.fit.normal ?? e.fit.axis ?? e.fit.direction ?? e.fit.dir
 const span = () => {
   const b = session.state.scan?.bounds ?? viewer().bounds()
   return Math.hypot(...b.max.map((v, i) => v - b.min[i]))
-}
-const planeAt = (at, normal, name) => {
-  const [px, py, pz] = at.map(r5)
-  const [nx, ny, nz] = normal.map(r9)
-  return madeOf({ kind: 'plane', method: 'plane-coords', params: { nx, ny, nz, px, py, pz }, name })
 }
 const pointAt = ([x, y, z]) => madeOf({ kind: 'point', method: 'point-coords', params: { x: r5(x), y: r5(y), z: r5(z) } })
 const free = (name) => {
@@ -66,33 +58,22 @@ async function regionsFor(kinds, hint) {
 }
 /** The run of regions one is of, turned about one axis or pulled one way (segment.js runsOf). */
 const runWith = (kind, r) => regions.list.runs.find((x) => x.kind === kind && x.regions.includes(r.id))
-const inPart = (d) => (moved() ? pointed(moved(), d) : d)
 
 async function turnedAxis() {
   const some = await regionsFor(['turned', 'round', 'cone', 'ring'], t('Click the turned regions, one or more; Enter when done'))
   if (!some) return
   if (some.length === 1) return show(await lineOf(some[0]))
-  const { P, N } = await placesOf(some.map((r) => r.id))
-  const ax = axisFor(some.map(lying), P, N)
-  if (ax.why) throw new Error(t('These faces are not turned about one axis: leave out those that are not.'))
-  show(await lineAt({ at: ax.at, dir: ax.dir, length: span(), name: free(t('Axis of {name}', { name: some.map(nameOf).join(', ') })) }))
+  show(sayGuess(await madeOf(turnedOf(await verticesOf(some.map((r) => r.id)), free(t('Axis of {name}', { name: some.map(nameOf).join(', ') }))))))
 }
-/** One wall is enough where those beside it lean the same way; else two or more. */
+/** One wall is enough where those beside it lean the same way: then all of them are read. */
 async function pulledWay() {
   const some = await regionsFor(['pulled', 'flat', 'round', 'cone'], t('Click the pulled walls, one or more; Enter when done'))
   if (!some) return
-  const name = free(t('Direction of {name}', { name: some.map(nameOf).join(', ') }))
-  const run = some.length === 1 && runWith('pulled', some[0])
-  let dir = run ? inPart(run.dir) : some.length === 1 && some[0].kind === 'pulled' ? lying(some[0]).dir : null
-  if (!dir) {
-    if (some.length === 1) throw new Error(t('One flat wall can be pulled many ways, and none beside it leans as it does: pick a second wall with Shift.'))
-    const pull = pullOf(some.map(lying), (await placesOf(some.map((r) => r.id))).N)
-    if (pull.why) throw new Error(t('These faces are not pulled one way: leave out those that lean another way, or pick a flat top.'))
-    dir = pull.dir
-  }
-  show(await lineAt({ at: lying(some[0]).seed, dir, length: span() / 2, name }))
+  const run = some.length === 1 ? runWith('pulled', some[0]) : null
+  if (some.length === 1 && !run && some[0].kind === 'flat') throw new Error(t('One flat wall can be pulled many ways, and none beside it leans as it does: pick a second wall with Shift.'))
+  if (some.length === 1 && !run && some[0].kind === 'pulled') return show(await lineOf(some[0]))
+  show(sayGuess(await madeOf(pulledOf(await verticesOf(run?.regions ?? some.map((r) => r.id)), free(t('Direction of {name}', { name: some.map(nameOf).join(', ') }))))))
 }
-
 // ---- made by the engine, of what is picked
 
 async function meanPlane(list) {
@@ -151,7 +132,7 @@ function furthestMenu(at, plane) {
   )
 }
 
-// ---- made here, of numbers
+// ---- drawn over the view
 
 /** A line drawn over the view: its two ends on the page, or null on Esc. */
 function drawnLine() {
@@ -208,17 +189,17 @@ async function viewPlane() {
   const got = await drawnLine()
   if (!got) return
   const v = viewer()
+  const size = span()
   const [a, b] = got.map(([clientX, clientY]) => v.rayAt({ clientX, clientY }))
-  const far = span()
   const on = (r, k) => r.from.map((x, i) => x + k * r.dir[i])
-  let normal = unit(cross(a.dir, on(b, far).map((x, i) => x - on(a, far)[i])))
+  let normal = unit(cross(a.dir, on(b, size).map((x, i) => x - on(a, size)[i])))
   const s = squared(normal, true)
   if (s.off < MEANT_DEG) normal = [0, 1, 2].map((i) => (Math.abs(s.dir[i]) > 0.9 ? Math.sign(s.dir[i]) : 0))
   // Its middle by the scan's own.
   const box = session.state.scan?.bounds ?? v.bounds()
   const mid = box.min.map((x, i) => (x + box.max[i]) / 2)
-  const k = dot(on(a, far).map((x, i) => x - mid[i]), normal)
-  show(await planeAt(mid.map((x, i) => x + k * normal[i]), normal, free(t('Plane from the view'))))
+  const k = dot(on(a, size).map((x, i) => x - mid[i]), normal)
+  show(await madeOf(viewLineOf({ at: mid.map((x, i) => x + k * normal[i]), normal, view: a.dir.map((x, i) => x + b.dir[i]), size, name: free(t('Plane from the view')) })))
 }
 
 // ---- the menus
@@ -276,6 +257,8 @@ export function referMenu(what, open) {
 // ---- of several picked
 
 const ROUND = ['cylinder', 'cone', 'torus', 'circle']
+/** The one axis of round elements that were turned together, by the scan under all of them. */
+const oneAxis = (list) => ({ label: t('One axis of all'), icon: 'refLine', run: () => madeOf(ofElements('line-turned-axis', list, free(t('Axis of {name}', { name: list.map((e) => e.name).join(', ') })))).then((e) => show(sayGuess(e)), fail) })
 /** What is made of just these elements: [{ label, icon, run }]. */
 export function madeOfThese(ids) {
   const list = ids.map(byId).filter(Boolean)
@@ -296,7 +279,9 @@ export function madeOfThese(ids) {
   if (only(1, 1, 0)) return [make(t('Point where they meet'), 'point-line-plane', ['line', 'plane']), make(t('Plane square to it'), 'plane-line-plane', ['line', 'plane'])]
   if (only(1, 0, 1)) return [make(t('Parallel plane'), 'plane-offset-point', ['plane', 'point']), make(t('Line square to it'), 'line-plane-point', ['plane', 'point'])]
   if (only(0, 1, 1)) return [make(t('Plane square to it'), 'plane-line-point', ['line', 'point']), { label: t('Parallel line'), icon: 'refLine', run: () => parallelLine(list).catch(fail) }]
-  if (list.length === 2 && n(...ROUND) === 2) return [{ label: t('Both axes'), icon: 'refLine', run: async () => {
+  const round = list.length > 1 && n(...ROUND.slice(0, 3)) === list.length
+  if (round && list.length > 2) return [oneAxis(list)]
+  if (list.length === 2 && n(...ROUND) === 2) return [...(round ? [oneAxis(list)] : []), { label: t('Both axes'), icon: 'refLine', run: async () => {
     try {
       for (const e of list) await axisOf(e)
     } catch (err) {

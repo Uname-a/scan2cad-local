@@ -14,6 +14,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   black over the part. A reference the scan was laid on goes along too; one that
   was not stays, and the box says which.
 
+- **Axes and directions that say how sure they are.** The axis a region is turned
+  about, the direction walls are pulled along and a plane drawn across the view
+  now go along when the scan is aligned again, and read closer: within 0.07° on
+  every bench scan. Where the scan shows too little, the line is marked *a guess*,
+  with how far it may be off and what to add, and so is everything made on it.
+  *One axis of all* takes several round elements picked with Shift.
+
 - **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
   of axes, at a hole or square to a face, and moves nothing. It stands under
   Reference and in the view, goes along when the part is aligned again, and a

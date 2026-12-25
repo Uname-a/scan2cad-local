@@ -57,7 +57,8 @@ import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
 import { copyForm } from './copyform.js'
-import { repeatForm, repeated } from './repeatform.js'
+import { repeatForm } from './repeatform.js'
+import { howOf } from './repeatmaths.js'
 import { stepBox } from './stepbox.js'
 import { holding, waitWith, waitingFor } from './waiting.js'
 
@@ -99,7 +100,7 @@ const OWN = {
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
-  repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: (r) => (joinSteps(r.from, session.state.steps), repeated(r)) },
+  repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: () => refreshShape() },
   step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
   'thin-wall': { form: thinForm, ok: mark('OK'), wait: mark('There is no line to put a wall on yet'), then: (r) => (joinSteps(r.from, session.state.steps), wallMade(r), refreshShape()) },
@@ -166,6 +167,11 @@ export async function editFeature(id) {
   if (!row) return
   // Changing what stands is no tool used: not among the last.
   if (row.kind === 'sketch') return (await settle()) ? editSketch(id) : undefined
+  // A pattern of features: its copies on the part, to be left out by a click, as it was made.
+  if (row.kind === 'pattern') {
+    const full = await featureFull(id).catch(() => null)
+    if (full && howOf(full)) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'repeatFeature', entry: { ...commandOf('repeat-features'), ok: mark('OK') } }, { editing: full })
+  }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
   const like = COMMANDS.find((c) => c.kind === row.kind)
   await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen }, kind: row.kind, editing: id })
@@ -371,7 +377,16 @@ async function makeOwn(now) {
   if (!r || box !== now) return
   if (r.why) return say(plainly(r.why), { bad: true })
   const { mark: before } = now
-  shut()
+  if (r.warn) {
+    // Worth reading before the box goes, as for the engine's own tools (run).
+    now.own.dispose()
+    now.own = null
+    now.done = true
+    now.el.form.replaceChildren()
+    say([t('Done.'), r.warn].join(' '), { warn: true })
+    buttons()
+    now.el.foot.querySelector('button')?.focus()
+  } else shut()
   OWN[now.entry.action].then?.(r, { before })
 }
 
@@ -543,7 +558,7 @@ function buttons() {
     foot.append(make('span', { class: 'tb-gap' }))
     add('cancel', t('Cancel'), () => closeTool())
     const { ok, wait } = OWN[now.entry.action]
-    add('ok', t(ok), () => run('ok'), { off: session.busy || Boolean(session.ended) || !now.own.ready(), primary: true, title: now.own.ready() ? undefined : t(wait) })
+    add('ok', t(now.entry.ok ?? ok), () => run('ok'), { off: session.busy || Boolean(session.ended) || !now.own.ready(), primary: true, title: now.own.ready() ? undefined : t(wait) })
   } else if (now.entry?.action || !now.form) add('cancel', t('Close'), () => closeTool())
   else {
     // Something else is being built (an undo, a feature suppressed in the History): the box waits for it.

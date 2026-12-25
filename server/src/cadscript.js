@@ -38,6 +38,9 @@ export const FUSION_DIR = path.resolve(import.meta.dirname, '..', 'integrations'
 /** The feature kinds the scripts rebuild. */
 export const SCRIPTED = new Set(['sketch', 'extrude', 'revolve', 'boolean', 'fillet', 'chamfer', 'hole', 'pattern', 'draft', 'shell', 'cutPlane', 'mirror'])
 
+/** A kind no script builds, in words; one not here by its own name. */
+const KIND_WORDS = { replaceFace: 'a face put in another’s place', splitFace: 'a face split in two', extend: 'a surface carried on past its edges', fill: 'an opening filled', sheet: 'a sheet' }
+
 /** What the scripts are built from, read off the engine: { features, parameters, elements }. */
 export async function readTree(call) {
   // A long tree is written to a file past the engine's answer limit (spilled.js).
@@ -342,7 +345,7 @@ const turnAbout = (p, at, dir, t) => {
 }
 
 /**
- * A pattern's copies as moves of a point (the original left out): linear, along
+ * A pattern's copies as moves of a point (the original and those skipped left out): linear, along
  * its axis by its step and along its second by step2; circular, turned about
  * its axis — a full turn shared out among its count, an open span among one
  * fewer. axis, axis2: { at, dir }. Returns [{ move(p), turn (radians) }].
@@ -352,17 +355,19 @@ export function patternMoves(f, axis, axis2) {
   const d = unit3(axis.dir)
   if (!d) return out
   const n = Math.max(1, Math.round(f.count))
+  // Left out by number: a row's 1, 2, …, the next row's from n on.
+  const gone = new Set(f.skip ?? [])
   if (f.mode === 'circular') {
     const full = Math.abs(Math.abs(f.step) - 360) < 1e-6
     const pitch = ((f.step / (full ? n : n - 1)) * Math.PI) / 180
-    for (let k = 1; k < n; k++) out.push({ move: (p) => turnAbout(p, axis.at, d, k * pitch), turn: k * pitch, about: d })
+    for (let k = 1; k < n; k++) if (!gone.has(k)) out.push({ move: (p) => turnAbout(p, axis.at, d, k * pitch), turn: k * pitch, about: d })
     return out
   }
   const d2 = axis2 ? unit3(axis2.dir) : null
   const n2 = d2 ? Math.max(1, Math.round(f.count2 ?? 1)) : 1
   for (let j = 0; j < n2; j++) {
     for (let i = 0; i < n; i++) {
-      if (!i && !j) continue
+      if ((!i && !j) || gone.has(j * n + i)) continue
       const by = add(mul(d, i * f.step), d2 ? mul(d2, j * (f.step2 ?? 0)) : [0, 0, 0])
       out.push({ move: (p) => add(p, by), turn: 0 })
     }
@@ -376,6 +381,8 @@ export function patternMoves(f, axis, axis2) {
  * not, or null once drawn.
  */
 function patternCopies(f, { features, steps, elements }) {
+  // Of features, not of the body: what each took and put on, which no copy of a sketch is.
+  if (f.features?.length) return `of ${f.features.map((id) => features.find((x) => x.id === id || x.name === id)?.name ?? id).join(', ')}, ${f.count * (f.axis2 ? (f.count2 ?? 1) : 1) - (f.skip?.length ?? 0)} in all`
   const src = features.find((x) => x.id === f.body || x.name === f.body)
   if (src?.kind !== 'extrude') return 'its body is not extruded from a sketch'
   const sk = sketchOf(features, src.sketchId)
@@ -576,6 +583,11 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       missed.push(`${f.name}: made on ${metBodies(f).length} bodies at once`)
       return
     }
+    // Made on a body no script makes (surfaces sewn into a solid, a sheet trimmed): there is nothing to make it on.
+    if (SCRIPTED.has(f.kind) && [f.body, f.op && f.op !== 'new' ? f.target : null].some((ref) => ref != null && unmade(features, ref, made))) {
+      missed.push(`${f.name}: ${f.kind === 'boolean' && f.solid ? 'surfaces sewn into a solid' : `the body it ${f.kind === 'cutPlane' ? 'cuts' : 'is made on'} is not here`}`)
+      return
+    }
     if (f.kind === 'sketch') {
       if (!f.frame?.basisU) {
         missed.push(`${f.name}: its plane is not given`)
@@ -736,10 +748,6 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
         missed.push(`${f.name}: its plane is not given`)
         return
       }
-      if (unmade(features, f.body, made)) {
-        missed.push(`${f.name}: the body it cuts is not here`)
-        return
-      }
       const R = reach()
       const c = [[-R, -R], [R, -R], [R, R], [-R, R]]
       const sketch = `${f.name} side`
@@ -758,7 +766,7 @@ export function scriptPlan({ features = [], parameters = [], elements = [], sect
       if (gear) (steps.push(gear), made.add(f.id))
       else missed.push(`${f.name}: ${gearLine(f)} — make it with the CAD program's own gear tool and join it to the part`)
     }
-    else missed.push(`${f.name}: a ${f.kind}`)
+    else missed.push(`${f.name}: ${KIND_WORDS[f.kind] ?? `a ${f.kind}`}`)
   }
   // Of no solid by themselves: said as missing only where nothing brought in after them holds them.
   let waiting = []

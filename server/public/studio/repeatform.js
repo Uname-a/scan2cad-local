@@ -4,15 +4,15 @@
 // drawn on the part as they will lie, each with a number; a click on its
 // number, there or in the box, leaves it out. How well the scan shows each is
 // read off the scan, and one it does not show is red. Nothing stands on the
-// part until "Make the pattern", one step of undo.
+// part until "Make the pattern", one step of undo. A pattern of features made
+// so opens here again to be changed (host.preset.editing: it whole).
 
 import { t, tn } from '../i18n.js'
 import { focused } from '../windows.js'
 import { line, quietly } from './closeform.js'
 import { alongList, askedFeatures, call, wholeFeatures } from './copyform.js'
-import { familyOf } from './featurecopy.js'
-import { groupThese } from './history.js'
-import { between, bodyOf, copiesOf, fitOf, missing, motionOf, readingFor, repeatFeatures, samplesOf } from './repeatmaths.js'
+import { familyOf, nameFor } from './featurecopy.js'
+import { beside, changedIn, copiesOf, fitOf, howOf, missing, motionOf, notRepeated, ownFaces, patternFor, readingFor, refusedSaid, samplesOf } from './repeatmaths.js'
 import { hasTriangles, offTheScan } from './scan.js'
 import { session } from './session.js'
 import { $, make } from './shell-ui.js'
@@ -45,15 +45,20 @@ function outlineOf({ positions, index }, tris) {
 /** toolbox.js OWN. */
 export function repeatForm(el, host) {
   const said = make('p', { class: 'cut-said', role: 'status' })
-  const asked = askedFeatures(host.preset?.features)
+  const was = host.preset?.editing ?? null
+  const before = was && howOf(was)
+  const asked = was ? was.features : askedFeatures(host.preset?.features)
   const reading = host.preset?.reading ?? null
-  const rows = session.state.features
+  // What a pattern repeats stands above it.
+  const rows = was ? session.state.features.slice(0, session.state.features.findIndex((f) => f.id === was.id)) : session.state.features
   const gone = new AbortController()
   let along = null
   let fulls = null
   let axes = null
+  // The faces of the part as the engine tells them, where a pattern stands on it already: which are copies.
+  let told = []
   let copies = []
-  const leftOut = new Set()
+  const leftOut = new Set(before?.out)
   let seen = null
   let fits = new Map()
   let turn = 0
@@ -66,13 +71,14 @@ export function repeatForm(el, host) {
     return s
   }
   const mode = make('select', { id: 'rp-mode' }, make('option', { value: 'round', text: t('Round an axis') }), make('option', { value: 'row', text: t('In a row') }), make('option', { value: 'grid', text: t('In a grid') }))
-  const axis = choice('rp-axis', reading?.ref ?? 'z')
-  const axis2 = choice('rp-axis2', 'y')
-  const count = field('rp-count', reading ? 2 : 6, { min: '2', max: '500', step: '1' })
-  const span = field('rp-span', 360, { step: '15' })
-  const step = field('rp-step', 10, { step: '1', 'data-mm': '' })
-  const count2 = field('rp-count2', 2, { min: '1', max: '200', step: '1' })
-  const step2 = field('rp-step2', 10, { step: '1', 'data-mm': '' })
+  const axis = choice('rp-axis', before?.axis ?? reading?.ref ?? 'z')
+  const axis2 = choice('rp-axis2', before?.axis2 ?? 'y')
+  const count = field('rp-count', before?.count ?? (reading ? 2 : 6), { min: '2', max: '500', step: '1' })
+  const span = field('rp-span', before?.span ?? 360, { min: '1', max: '360', step: '15' })
+  const step = field('rp-step', before?.step ?? 10, { step: '1', 'data-mm': '' })
+  const count2 = field('rp-count2', before?.count2 ?? 2, { min: '1', max: '200', step: '1' })
+  const step2 = field('rp-step2', before?.step2 ?? 10, { step: '1', 'data-mm': '' })
+  if (before) mode.value = before.mode
   const read = make('button', { class: 'small', id: 'rp-read', text: t('Count them on the scan'), title: t('Reads how often the scan repeats round this axis, at the height of what is picked'), click: () => countThem() })
   const label = (of, words) => make('label', { for: of.id, text: words })
   const deg = make('span', { class: 'dim', text: '°' })
@@ -96,14 +102,14 @@ export function repeatForm(el, host) {
     if (!f?.basisV) throw new Error(t('The axis of that element is not known.'))
     return { origin: f.origin, dir: f.basisV, ref: { kind: 'element', id } }
   }
-  const how = () => ({ mode: mode.value, axis: axes[0], axis2: axes[1], count: Math.max(1, Math.min(500, Math.round(Number(count.value)) || 1)), span: Number(span.value) || 360, step: Number(step.value) || 0, count2: Math.max(1, Math.min(200, Math.round(Number(count2.value)) || 1)), step2: Number(step2.value) || 0 })
+  const how = () => ({ mode: mode.value, axis: axes[0], axis2: axes[1], count: Math.max(1, Math.min(500, Math.round(Number(count.value)) || 1)), span: Number(span.value), step: Number(step.value) || 0, count2: Math.max(1, Math.min(200, Math.round(Number(count2.value)) || 1)), step2: Number(step2.value) || 0 })
 
   /** The faces of what is repeated as the view has them: a place of theirs, their outline, and places on them to hold against the scan. */
   function look() {
     const mine = new Set(ids())
-    const tris = (viewer()?.faces() ?? []).filter((f) => mine.has(f.by)).map((f) => f.tris)
     const surface = viewer()?.surface()
-    if (!tris.length || !surface) return (seen = null)
+    const tris = surface ? ownFaces(surface, (viewer().faces() ?? []).filter((f) => mine.has(f.by)).map((f) => f.tris), told) : []
+    if (!tris.length) return (seen = null)
     const s = samplesOf(surface, tris)
     const n = s.P.length / 3
     seen = { ...s, ends: outlineOf(surface, tris), middle: [0, 1, 2].map((k) => s.P.reduce((sum, x, i) => (i % 3 === k ? sum + x : sum), 0) / n) }
@@ -150,10 +156,10 @@ export function repeatForm(el, host) {
       const next = [await axisOf(axis.value), await axisOf(axis2.value)]
       if (mine !== turn) return
       axes = next
-      const body = bodyOf(whole(), rows)
-      const mixed = between(rows, ids())
-      if (body.why) throw new Error(body.why)
-      if (mixed.length) throw new Error(t('{names} stands between them in the History and would be repeated too: take it as well, or move it first.', { names: mixed.map((f) => f.name).join(', ') }))
+      const why = notRepeated(whole(), rows)
+      if (why) throw new Error(why)
+      const h = how()
+      if (h.mode === 'round' ? !(h.span > 0 && h.span <= 360) : !(h.step > 0) || (h.mode === 'grid' && !(h.step2 > 0))) throw new Error(h.mode === 'round' ? t('Over an angle above 0°, up to 360°.') : t('The spacing has to be above 0. The other way along the axis: pick the last one and count from there.'))
       host.say('')
     } catch (err) {
       if (mine !== turn) return
@@ -222,9 +228,10 @@ export function repeatForm(el, host) {
 
   if (asked.length) {
     wholeFeatures().then(async (all) => {
+      if (session.state.features.some((f) => f.kind === 'pattern')) told = ((await quietly('reverse_body_describe', { edges: false })).json?.bodies ?? []).flatMap((b) => b.faceList ?? [])
       if (gone.signal.aborted) return
       fulls = all
-      along = alongList(asked, rows, familyOf(rows, all), () => lay())
+      along = alongList(asked, rows, familyOf(rows, all), () => lay(), was && new Set(was.features))
       holder.append(along.el)
       await lay()
       if (reading && seen) take(reading.heights)
@@ -235,12 +242,28 @@ export function repeatForm(el, host) {
     enter: () => lay(),
     focus: () => (asked.length ? count : el).focus(),
     async make() {
-      const from = session.state.steps
-      const list = whole()
-      const main = list.find((f) => f.kind !== 'sketch') ?? list[0]
-      const size = Math.max(...session.state.bodies.flatMap((b) => b.bounds?.size ?? [0]), 100)
-      const r = await repeatFeatures({ ids: ids(), body: bodyOf(list, rows), how: how(), wanted: wanted(), name: main.name }, { call, rows: () => session.state.features, bodies: () => session.state.bodies, far: 10 * size })
-      return { ok: true, json: null, from, group: { ids: [...ids(), ...r.ids], name: t('{name}, {n} in all', { name: main.name, n: wanted().size + 1 }) } }
+      const pattern = patternFor({ ids: ids(), rows, how: how(), wanted: wanted() })
+      const all = session.state.features
+      const main = all.find((f) => f.id === pattern.features[0])
+      const taken = new Set(all.map((f) => f.name))
+      const free = (name) => (taken.has(name) ? nameFor(name, taken) : name)
+      const named = (n) => t('{name}, {n} in all', { name: main.name, n })
+      const n = wanted().size + 1
+      let r
+      if (was) {
+        const set = changedIn(was, pattern)
+        if (!Object.keys(set).length) return { ok: true, json: null }
+        // Named by how many there were: by how many there are.
+        const had = before.count * (before.mode === 'grid' ? before.count2 : 1) - before.out.length
+        if (had !== n && was.name === named(had)) set.name = free(named(n))
+        r = await call('reverse_feature_update', { feature: was.id, set })
+      } else {
+        const last = pattern.features.at(-1)
+        // Straight after what it repeats, so that what stands on that goes on standing on it.
+        r = await call('reverse_feature_add', { feature: { kind: 'pattern', name: free(named(n)), ...pattern }, ...(all.at(-1).id === last ? {} : { after: last }) })
+      }
+      const why = r.ok ? r.json?.result?.status === 'failed' && r.json.result.message : r.error
+      return why ? { ok: false, error: refusedSaid(why) } : { ...r, warn: beside(r.json) }
     },
     dispose() {
       gone.abort()
@@ -249,6 +272,3 @@ export function repeatForm(el, host) {
     },
   }
 }
-
-/** After it is made: its steps folded away in the History under one name. */
-export const repeated = ({ group }) => groupThese(group.ids, group.name)

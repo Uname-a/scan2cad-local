@@ -2541,6 +2541,14 @@
   "Nowhere more than {limit} mm, a third of the tolerance.": "Nowhere more than {limit} mm, a third of the tolerance.",
   "Number": "Number",
   "Number or name": "Number or name",
+  "Number {names} lies beside the body and takes nothing from it: leave it out.": {
+    "one": "Number {names} lies beside the body and takes nothing from it: leave it out.",
+    "other": "Numbers {names} lie beside the body and take nothing from it: leave them out."
+  },
+  "Number {names} of “{name}” would stand apart from the body: leave it out, or change the count or the spacing.": {
+    "one": "Number {names} of “{name}” would stand apart from the body: leave it out, or change the count or the spacing.",
+    "other": "Numbers {names} of “{name}” would stand apart from the body: leave them out, or change the count or the spacing."
+  },
   "Numbers": "Numbers",
   "OBJ": "OBJ",
   "OK": "OK",
@@ -2733,6 +2741,7 @@
   "Outside its limit: {limit}.": "Outside its limit: {limit}.",
   "Outside Ø": "Outside Ø",
   "Over": "Over",
+  "Over an angle above 0°, up to 360°.": "Over an angle above 0°, up to 360°.",
   "Over gaps to": "Over gaps to",
   "Over the view": "Over the view",
   "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.": "Over the view: Measure it, Prepare it (a box to keep, a brush for what is not the part, smoothing), and Hints for what the scan cannot say. All of it goes with the run.",
@@ -3640,7 +3649,6 @@
   "Take it from the top": "Take it from the top",
   "Take it into the app": "Take it into the app",
   "Take off": "Take off",
-  "Take one copy or more.": "Take one copy or more.",
   "Take out": "Take out",
   "Take out of {name}": "Take out of {name}",
   "Take out what is picked": "Take out what is picked",
@@ -3715,6 +3723,10 @@
   "That is the cut, inside the part. Click a face of the part, or move the cut.": "That is the cut, inside the part. Click a face of the part, or move the cut.",
   "That makes about {turns} turns. Building them can take minutes.": "That makes about {turns} turns. Building them can take minutes.",
   "That makes {copies} copies. Building and showing them can take minutes.": "That makes {copies} copies. Building and showing them can take minutes.",
+  "That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of these at most.": {
+    "one": "That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of these at most.",
+    "other": "That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copies of these at most."
+  },
   "That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of this body at most.": {
     "one": "That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copy of this body at most.",
     "other": "That makes {copies} copies. The engine could run out of memory and build nothing more: {n} copies of this body at most."
@@ -3806,6 +3818,7 @@
   "The cleaned points, as a PLY: the mesh is made of them": "The cleaned points, as a PLY: the mesh is made of them",
   "The colours’ limits, ± mm": "The colours’ limits, ± mm",
   "The command:": "The command:",
+  "The copies left out, by number: 0 is the first, which stays.": "The copies left out, by number: 0 is the first, which stays.",
   "The copies: press one to leave it out": "The copies: press one to leave it out",
   "The copy is saved: {name}": "The copy is saved: {name}",
   "The cut at the plane": "The cut at the plane",
@@ -3848,6 +3861,7 @@
   "The faces to take away: all of the round, the hole or the boss. Press Pick and click them in the view.": "The faces to take away: all of the round, the hole or the boss. Press Pick and click them in the view.",
   "The faint marks on the sheet, all of them: how the pieces nearly lie, within the scan’s own scatter": "The faint marks on the sheet, all of them: how the pieces nearly lie, within the scan’s own scatter",
   "The fault report is in your downloads. Read it, then send it as you choose.": "The fault report is in your downloads. Read it, then send it as you choose.",
+  "The features to repeat, in place of the whole body: Pattern of features does it with the copies shown.": "The features to repeat, in place of the whole body: Pattern of features does it with the copies shown.",
   "The file could not be read as a scan.": "The file could not be read as a scan.",
   "The files are being made": "The files are being made",
   "The finished part opens on the faces of its STEP file. “Faces” under Edit (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.": "The finished part opens on the faces of its STEP file. “Faces” under Edit (Engineer) lets you click faces and delete them, or combine ones that touch into one: each edit is tried at once with its fit against the scan, and kept with “Update the part”.",
@@ -4187,6 +4201,7 @@
   "The slicer has no process or filament for this printer.": "The slicer has no process or filament for this printer.",
   "The small holes shut, those round under the size given; larger openings and bores’ ends left open": "The small holes shut, those round under the size given; larger openings and bores’ ends left open",
   "The smallest": "The smallest",
+  "The spacing has to be above 0. The other way along the axis: pick the last one and count from there.": "The spacing has to be above 0. The other way along the axis: pick the last one and count from there.",
   "The step that took it cannot be taken back without much else coming back: change its numbers, or switch it off, in the list": "The step that took it cannot be taken back without much else coming back: change its numbers, or switch it off, in the list",
   "The steps as they were kept by a name; Undo has these back": "The steps as they were kept by a name; Undo has these back",
   "The study as CSV": "The study as CSV",
@@ -4275,7 +4290,6 @@
   "There was no time to try {sizes}.": "There was no time to try {sizes}.",
   "These are building already.": "These are building already.",
   "These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.": "These are the pieces of {name}. Place them here, by shape, marker dots or three points, then keep their places for the part.",
-  "These change nothing of the body.": "These change nothing of the body.",
   "These change the scan: what the part is measured against in this session.": "These change the scan: what the part is measured against in this session.",
   "These faces are not pulled one way: leave out those that lean another way, or pick a flat top.": "These faces are not pulled one way: leave out those that lean another way, or pick a flat top.",
   "These faces are not turned about one axis: leave out those that are not.": "These faces are not turned about one axis: leave out those that are not.",
@@ -5863,7 +5877,6 @@
     "one": "{names} and {n} more",
     "other": "{names} and {n} more"
   },
-  "{names} stands between them in the History and would be repeated too: take it as well, or move it first.": "{names} stands between them in the History and would be repeated too: take it as well, or move it first.",
   "{name} and {n} more piece": {
     "one": "{name} and {n} more piece",
     "other": "{name} and {n} more pieces"
@@ -5916,22 +5929,13 @@
   "{name} — inspection report": "{name} — inspection report",
   "{name} — scan checked against its CAD part": "{name} — scan checked against its CAD part",
   "{name} — scan to CAD report": "{name} — scan to CAD report",
-  "{name}, after it": "{name}, after it",
-  "{name}, before it": "{name}, before it",
-  "{name}, before it, back": "{name}, before it, back",
   "{name}, bore": "{name}, bore",
-  "{name}, copy {n}": "{name}, copy {n}",
-  "{name}, cut {n} times": "{name}, cut {n} times",
   "{name}, head": "{name}, head",
-  "{name}, joined {n} times": "{name}, joined {n} times",
   "{name}, outline": "{name}, outline",
   "{name}, part by part: {n} values, the last {value}": "{name}, part by part: {n} values, the last {value}",
   "{name}, part {n}": "{name}, part {n}",
   "{name}, read only: off by {at}.": "{name}, read only: off by {at}.",
   "{name}, thread": "{name}, thread",
-  "{name}, what it puts on": "{name}, what it puts on",
-  "{name}, what it takes out": "{name}, what it takes out",
-  "{name}, {n} copies": "{name}, {n} copies",
   "{name}, {n} in all": "{name}, {n} in all",
   "{name}: changed as asked — {pct} % of the scan within ±{T} mm. The STEP is ready.": "{name}: changed as asked — {pct} % of the scan within ±{T} mm. The STEP is ready.",
   "{name}: met — {pct} % within ±{T} mm. The STEP is ready.": "{name}: met — {pct} % within ±{T} mm. The STEP is ready.",

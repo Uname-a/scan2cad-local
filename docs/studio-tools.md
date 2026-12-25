@@ -177,8 +177,8 @@ page and in the search.
 
 *Pattern of features* (X20) was tried in the window on a disc whose scan lacks
 one of six holes, from "Repeats round an axis" to the pattern, the missing one
-red and left out by a click in the view; on that pocket, round an axis; and on a
-boss with a hole, in a grid.
+red and left out by a click in the view, and opened again to leave out another;
+about a line pointing down; and on a pocket with its rounds, round an axis.
 
 "Fit a surface" (X23) and "Draw a patch network" (X26) were tried on the bench
 housing: a surface through its roof's region, the net and the reach dragged; six

@@ -258,6 +258,15 @@ test('a pattern of a body extruded from a sketch: its copies drawn in that sketc
   assert.equal(c.length, 4)
   assert.deepEqual(c.map(([u, v]) => Number(Math.hypot(u - 40, v - 25).toFixed(6))), [Math.hypot(32, 17), Math.hypot(32, 17), Math.hypot(32, 17), Math.hypot(32, 17)].map((v) => Number(v.toFixed(6))))
   assert.deepEqual(c[2], [72, 42], 'half a turn: the opposite side')
+  // Copies left out by number are not drawn: 1 the next along the first way, 2 the first of the next row.
+  const some = scriptPlan({ features: features({ mode: 'linear', axis: { kind: 'element', id: 7 }, count: 2, step: 64, axis2: { kind: 'element', id: 8 }, count2: 2, step2: 34, skip: [2] }), elements })
+  assert.deepEqual(circles(some), [[8, 8], [72, 8], [72, 42]])
+  const less = circles(scriptPlan({ features: features({ mode: 'circular', axis: { kind: 'element', id: 9 }, count: 4, step: 360, skip: [2] }), elements }))
+  assert.deepEqual(less, [c[0], c[1], c[3]])
+  // Of features, not of the body: no copy of its sketch.
+  const holes = scriptPlan({ features: features({ mode: 'circular', axis: { kind: 'element', id: 9 }, count: 4, step: 360, skip: [2], features: [4] }), elements })
+  assert.deepEqual(holes.missed, ['Hole pattern: a pattern — of Hole pattern tool, 3 in all'])
+  assert.equal(circles(holes).length, 1)
   // An axis that would take the copies off the sketch's plane: named, the rest kept.
   const off = scriptPlan({ features: features({ mode: 'linear', axis: { kind: 'element', id: 9 }, count: 2, step: 5 }), elements })
   assert.deepEqual(off.missed, ['Hole pattern: a pattern — its copies leave the sketch’s plane'])

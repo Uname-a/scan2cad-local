@@ -97,6 +97,8 @@ const HELPS = {
     axis2: mark('A second direction, for rows side by side. Only for copies in a row.'),
     count2: mark('How many rows, with the first one counted.'),
     step2: mark('From one row to the next.'),
+    features: mark('The features to repeat, in place of the whole body: Pattern of features does it with the copies shown.'),
+    skip: mark('The copies left out, by number: 0 is the first, which stays.'),
   },
   mirror: { name: NAME, body: mark('The body to mirror.'), plane: mark('The plane to mirror it across.'), join: mark('Makes one body of the two. Off, the mirrored one is a body of its own.') },
   'move-face': { name: NAME, body: BODY, faces: FACES, offset: mark('How far the faces move out; a minus moves them in. On a round face it changes the radius.') },

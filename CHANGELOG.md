@@ -13,6 +13,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   or a plane, so that one half can be moved or leaned alone. Both stand beside a
   face picked in the view too.
 
+- **A pattern of features is one step.** What Studio's *Pattern of features* makes
+  stands in the History as one feature now, not seven, and is made at once.
+  Double-click it to have its copies on the part again: click one to leave it out
+  or bring it back, change how many. The view shows the pattern as soon as it is
+  made, which it did not. In the CAD scripts it comes into FreeCAD and Fusion as
+  its body, copies left out of a pattern are no longer drawn, and a step made on a
+  body that is not in the script is named instead of written.
+
 - **The pieces of a cut shown before one is kept.** *Cut and sew* and *Cut, keep a
   side* draw every piece the cut makes, those that stay in colour, and you click
   any of them to keep it or drop it, several if you like. Surfaces are sewn over

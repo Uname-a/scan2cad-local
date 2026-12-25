@@ -26,9 +26,9 @@ export const call = async (tool, args) => {
 
 /**
  * The features that go along, ticked: { el, ids() }. ids: those asked for; their sketches and what is made on them stand
- * in the list too. onChange(): a tick changed.
+ * in the list too. onChange(): a tick changed. only: those ticked at first, all with none given.
  */
-export function alongList(ids, rows, family, onChange) {
+export function alongList(ids, rows, family, onChange, only = null) {
   const sketches = new Set()
   const up = (id) => {
     for (const p of family.get(id)?.on ?? []) if (rows.find((f) => f.id === p)?.kind === 'sketch') sketches.add(p)
@@ -39,7 +39,7 @@ export function alongList(ids, rows, family, onChange) {
   const ticks = new Map()
   const el = make('div', { class: 'cp-along' }, ...list.map((f) => {
     const tick = make('input', { type: 'checkbox', 'data-along': f.id })
-    tick.checked = true
+    tick.checked = !only || only.has(f.id) || sketches.has(f.id)
     tick.onchange = () => {
       // What is made on one left out cannot go without it, nor one without what it is made on.
       const others = tick.checked ? list.filter((x) => family.get(f.id)?.on.includes(x.id)).map((x) => x.id) : withChildren([f.id], rows, family)

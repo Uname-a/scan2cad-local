@@ -199,7 +199,7 @@ async function settle() {
   if (!box) return true
   if (box.running) return false
   const now = box
-  if (now.made && !now.made.failed && (await ask(t('“{name}” is only previewed. Keep it?', { name: now.title }), { ok: t('Keep it'), cancel: t('Take it back') }))) {
+  if (now.made && !now.made.untouched && !now.made.failed && (await ask(t('“{name}” is only previewed. Keep it?', { name: now.title }), { ok: t('Keep it'), cancel: t('Take it back') }))) {
     if (box === now) shut()
     return true
   }

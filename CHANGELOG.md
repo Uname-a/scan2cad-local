@@ -15,6 +15,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   takes how many you want, and other parts of the same group, on one plate.
   Once sliced, the job is shown as it will be printed, supports in orange,
   before you send it.
+- **Hexagons are read off a clean scan.** Six flats round one axis, a nut's
+  shape or a key's socket, are listed under *Scan faces* as one hexagon with
+  its size across flats, to make with a click.
 - **A Revo Scan point cloud is known by its file as a raw capture.** With "Clean
   the scan before modelling" on, it takes the whole cleaning, also where only
   a few specks stand apart from the part. The setting stays off by default.

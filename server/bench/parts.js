@@ -46,6 +46,18 @@ const hexSlab = (deg, a = 8) => {
   return [plane([a * n[0], a * n[1], 0], n), plane([-a * n[0], -a * n[1], 0], n.map((c) => -c))]
 }
 
+// The leaning hexagons' axis, 25° off upright toward X, and one of them: a flats' distance from the axis through at, two flats facing Y.
+const LEAN = [Math.sin((25 * Math.PI) / 180), 0, Math.cos((25 * Math.PI) / 180)]
+const leaningHex = (at, a, from, to) => {
+  const on = (t) => at.map((v, k) => v + t * LEAN[k])
+  const flats = [0, 60, 120, 180, 240, 300].map((deg) => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+    const n = [s * LEAN[2], c, -s * LEAN[0]]
+    return plane(at.map((v, k) => v + a * n[k]), n)
+  })
+  return inter(...flats, plane(on(from), LEAN.map((v) => -v)), plane(on(to), LEAN))
+}
+
 const down = { normal: [0, 0, -1], minDot: 0.9 }
 const z = [0, 0, 1]
 // The wedge's slope (the plane's outward normal) and the lump on it: an ellipsoid 22 × 14 mm on the slope, 6 mm high, sunk 2 mm.
@@ -205,6 +217,26 @@ export const PARTS = {
       { name: 'Centre bore Ø', kind: 'diameter', side: 'inner', at: [0, 0, 2.5], axis: z, value: 12 },
       { name: 'Eye spacing', kind: 'spacing', a: { at: [-22, 0, 2.5], axis: z }, b: { at: [22, 0, 2.5], axis: z }, value: 44 },
       { name: 'Overall length', kind: 'extent', at: [0, 0, 2.5], dir: [1, 0, 0], value: 68 },
+    ],
+  },
+
+  hexes: {
+    title: 'Plate with a leaning hex boss and a leaning hex socket',
+    why: 'A hexagon standing 13 across and one let in 8 across, both leaning 25°, so that no profile along the part\'s axes makes them: only their faces do (SCANRULER-0.15.md SR7).',
+    part: diff(union(box([-35, -22, 0], [35, 22, 10]), leaningHex([-18, 0, 10], 6.5, -6, 12)), leaningHex([18, 0, 10], 4, -5, 9)),
+    bounds: [[-35, -22, 0], [35, 22, 25]],
+    cell: 0.3,
+    hidden: [down],
+    markers: [{ at: [0, 15, 10], normal: z, d: 6 }],
+    pose: { rotate: [12, -18, 33], move: [15, -40, 220] },
+    seed: 91,
+    dims: [
+      { name: 'Thickness', kind: 'thickness', at: [0, -15, 5], dir: z, value: 10 },
+      { name: 'Length', kind: 'extent', at: [0, 15, 5], dir: [1, 0, 0], value: 70 },
+      { name: 'Boss, across flats', kind: 'thickness', at: [-18 + 8 * LEAN[0], 0, 10 + 8 * LEAN[2]], dir: [0, 1, 0], value: 13 },
+      { name: 'Boss, across corners', kind: 'thickness', at: [-18 + 8 * LEAN[0], 0, 10 + 8 * LEAN[2]], dir: [LEAN[2], 0, -LEAN[0]], value: 13 / Math.cos(Math.PI / 6) },
+      { name: 'Socket, across flats', kind: 'gap', at: [18 - 3 * LEAN[0], 0, 10 - 3 * LEAN[2]], dir: [0, 1, 0], value: 8 },
+      { name: 'Socket, across corners', kind: 'gap', at: [18 - 3 * LEAN[0], 0, 10 - 3 * LEAN[2]], dir: [LEAN[2], 0, -LEAN[0]], value: 8 / Math.cos(Math.PI / 6) },
     ],
   },
 

@@ -3,8 +3,9 @@
 // round ones from scan_segment's answer, and each scan point given its face.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBePrism, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, flatsIn, hexagonFace, mostlyFreeform, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
+import { MIN_ROUND_AREA, conesAndSpheres, couldBeCone, couldBePrism, couldBeSphere, cylinderAxis, facetedRounds, fittedFace, flatsIn, hexagonFace, hexagonsOfFlats, mostlyFreeform, roundOnCone, readRegions, regionsNote, regionsOf, roundWords } from '../src/regions.js'
 import { listedOf, regionList, regionLabels, labelCounts } from '../public/regions.js'
+import { checkFace } from '../src/facefeature.js'
 import { applyEdits, planEdits } from '../src/model.js'
 
 // A strip of a round surface: its middle on the cylinder at angle a, its normal out (a boss) or in (a bore).
@@ -395,4 +396,39 @@ test('the faces listed are made only of the part as it stands: after a change th
   assert.equal(listedOf(listed, { id: 'b', finished: '2026-12-23T10:00:00Z' }), 'other')
   assert.equal(listedOf(null, { id: 'a' }), 'other')
   assert.equal(listedOf(listed, undefined), 'other')
+})
+
+test('six flat faces that stand as one are a hexagon: a clean scan’s nut and socket, leaning ones too; five, or one out of place, none (SR7)', () => {
+  const planes = (flats) => flats.map((s) => ({ ...s, id: `p${s.id}`, kind: 'plane', tol: 0.06 }))
+  const cap = { id: 'p90', kind: 'plane', normal: [0, 0, 1], point: [10, 20, 14.1], tol: 0.06, area: 80, box: { min: [5, 15, 14], max: [15, 25, 14.2] } }
+  const floor = { id: 'p91', kind: 'plane', normal: [0, 0, 1], point: [40, 20, 0.9], tol: 0.06, area: 50, box: { min: [36, 16, 0.8], max: [44, 24, 1] } }
+  const found = hexagonsOfFlats([...planes(HEX_BOSS), ...planes(HEX_SOCKET), cap, floor])
+  assert.deepEqual(found.map((f) => [f.side, f.across, f.flats.length]), [['boss', 10, 6], ['bore', 8, 6]])
+  // The boss's top its cap; the socket from its floor on past its mouth.
+  const span = (f) => f.ends.map((t) => f.centre[2] + t * f.axis[2]).sort((a, b) => a - b).map((x) => Math.round(100 * x) / 100)
+  assert.deepEqual(span(found[0]), [6.2, 14.1])
+  assert.deepEqual(span(found[1]), [0.9, 6.3])
+  assert.equal(hexagonsOfFlats(planes(HEX_BOSS.slice(0, 5))).length, 0)
+  assert.equal(hexagonsOfFlats(planes(HEX_BOSS.map((s, i) => (i === 4 ? { ...s, point: s.point.map((v, k) => v + 0.3 * s.normal[k]) } : s)))).length, 0)
+  // A plate's own six walls are its outline.
+  assert.equal(hexagonsOfFlats(planes([0, 1, 2, 3, 4, 5].map((k) => hexFlat(60 + k, [0, 0], 60, (k * Math.PI) / 3, 'boss', [0, 5])))).length, 0)
+  // Turned any way, the same size: its ends from its flats' own reach, not from their boxes' corners.
+  const [c, s] = [Math.cos(0.4), Math.sin(0.4)]
+  const lean = ([x, y, z]) => [c * x + s * z, y, c * z - s * x]
+  const leaning = [0, 1, 2, 3, 4, 5].map((k) => {
+    const a = (k * Math.PI) / 3
+    const at = (r, w, z) => lean([r * Math.cos(a) - w * Math.sin(a), r * Math.sin(a) + w * Math.cos(a), z])
+    const corners = [[-2.88, 0], [2.88, 0], [-2.88, 8], [2.88, 8]].map(([w, z]) => at(5, w, z))
+    return { id: `q${k}`, kind: 'plane', normal: lean([Math.cos(a), Math.sin(a), 0]), point: at(5, 0, 4), tol: 0.06, area: 46, box: { min: [0, 1, 2].map((i) => Math.min(...corners.map((p) => p[i]))), max: [0, 1, 2].map((i) => Math.max(...corners.map((p) => p[i]))) } }
+  })
+  const [one] = hexagonsOfFlats(leaning)
+  assert.ok(one.side === 'boss' && one.across === 10 && Math.abs(Math.abs(one.axis[0] * s + one.axis[2] * c) - 1) < 1e-3)
+  assert.ok(one.ends[1] - one.ends[0] > 7.9 && one.ends[1] - one.ends[0] < 12, `${one.ends}`)
+
+  // Read so by the app: the flats stay for the outlines, and are one face in the list. Made with its own ends.
+  const list = regionList({ faces: [...planes(HEX_BOSS), cap], rounds: [{ id: 'c1', ...found[0] }], freeform: [] })
+  assert.deepEqual(list.map((f) => f.id), ['c1', 'p90'])
+  const sent = checkFace(found[1])
+  assert.deepEqual([sent.kind, sent.ends], ['hexagon', found[1].ends])
+  assert.equal(checkFace({ ...found[1], ends: [3, 1] }).ends, undefined)
 })

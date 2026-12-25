@@ -148,7 +148,7 @@ Cleared, with no change needed:
   by a review with a 30 s volume compare); (3) the report's rows, one a
   region, the short ones in bold, in all ten languages. Left: the real-model
   run on the lock part (with SR13).
-- [ ] **SR7 · P3 · read · A hexagon is built as a round, or passed over.**
+- [x] **SR7 · P3 · run · A hexagon is built as a round, or passed over.**
   `element_fit` now refuses a hexagon as *not round: 6 flats round the axis*,
   with its size across flats, its corners and its axis
   (`engine/src/core/fit/fitCylinderFromSeed.ts:165`). `regions.js:413` passes
@@ -168,6 +168,18 @@ Cleared, with no change needed:
   with the engine's answers faked. Not run: the engine. The test part built
   within T is left, and the polygon's arguments are read off the engine's
   schema, not tried.
+  **Run 24 Dec** on a bench part of its own (`hexes`: a boss 13 across flats
+  and a socket 8 across, both leaning 25°). On a clean scan the refusal never
+  comes: each flat is a flat face of its own, and no hexagon was read. So six
+  flat faces a sixth of a turn apart round one axis, as far from it, are read
+  as the hexagon too (`regions.js` `hexagonsOfFlats`), its ends off the
+  flats, a cap or a floor. Read: 13.0 and 8.0 across. Both built on a plain
+  plate as the Regions tool builds them: 99.8 % of the scan's points within
+  ±0.1 mm, the one place over it the marker dot. The tool's own button tried
+  in the page for the socket. Left: the built-in route does not build
+  them by itself (it drills the socket as a round hole and makes the boss a freeform
+  piece, 3 of 6 sizes); the refusal's route, for a worn hexagon read as
+  a round run, still has not met the real engine.
 
 ## New outputs
 

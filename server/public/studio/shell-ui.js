@@ -62,6 +62,10 @@ const FEATURES = {
   fill: [mark('fill'), 'fillOpening'],
   replaceFace: [mark('replace face'), 'replaceFace'],
   splitFace: [mark('split face'), 'splitFace'],
+  curve: [mark('curve'), 'curve'],
+  rib: [mark('rib'), 'rib'],
+  refitBody: [mark('refit body'), 'refitBody'],
+  untrim: [mark('untrim'), 'untrim'],
   network: [mark('freeform'), 'freeform'],
   trim: [mark('trim'), 'trim'],
 }

@@ -506,7 +506,7 @@ F7 to F10 (`AUDIT-2026-11-30.md`); W75, W76, W80, and W86 but a scanner's own P3
 file, which waits for one; K91 to K94; the 3MF's colours (K48, K53, K63).
 K80 is in, switched off: its "Done
 when" is not met. K90's is met but for the thinnest places: 2.0 % of the moulded
-cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `7d8cde7` since that night, `365280f` and `7300ac9` before it: Y45, Y46, Y47 and the virtual caliper in
+cap's hollow reads under its wall, where the part itself is thin. The engine's pin is `1aa1b48` since 25 December, `7d8cde7`, `365280f` and `7300ac9` before it: Y45, Y46, Y47 and the virtual caliper in
 Studio; in a check they are left (`CAPTURE.md`). W90 and W91, the gears and
 splines (`ec7bc08`).
 

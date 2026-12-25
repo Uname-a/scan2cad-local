@@ -21,7 +21,7 @@ mended. The repair of a large mesh, which never ended, takes a minute and a
 half (GP25), by asking the engine once instead of once a hole.
 
 `engine.json` pinned Banana Scan `e9fc3e7` (23 December, its 0.15.11), and
-`7300ac9`, `365280f`, then `7d8cde7`, since 24 December (tolerances and alignment, `CAPTURE.md` Y45 and
+`7300ac9`, `365280f`, `7d8cde7`, then `1aa1b48`, since 24 December (tolerances and alignment, `CAPTURE.md` Y45 and
 Y47, one search tree for thickness and deviation, slots and the virtual
 caliper; then Extend, four ways to make an element and what a fit rests on;
 then surfaces, faces and patterns by hand; nothing of the card in any). All hold that mend (`5ab8a13`) and the

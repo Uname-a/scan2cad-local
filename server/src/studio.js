@@ -72,7 +72,7 @@ import { failuresOf, keepRefusals } from './studiorefusals.js'
 import { checkOver, elementsIn, named, rewriteReadings } from './pinned.js'
 import { checkPick, dropPinDraft, hasPinDraft, keepPins, pin, pinnedIn, repin } from './readings.js'
 import { dropDraft, hasDraft, keepDraft, readStudioRegions, writeDraft } from './studioregions.js'
-import { besideFaces, besideTold, entryOf, isUnit, keepBeside, openBeside, openCopy, rescaleBeside, takeUpBeside } from './studiobeside.js'
+import { besideFaces, besideTold, countBesideBy, entryOf, isUnit, keepBeside, openBeside, openCopy, rescaleBeside, takeUpBeside } from './studiobeside.js'
 import { compareBeside, layOnBeside } from './studiolay.js'
 import { refusedOf, togetherArgs } from './studiogroups.js'
 import { poseIn, poseOf, wholeScan } from './studioscan.js'
@@ -480,7 +480,7 @@ export class Studio {
     }
     const { deviation, scan } = (await call('session_state'))?.json ?? {}
     try {
-      await takeUpBeside({ dir: s.dir, tmp: path.join(s.dir, STUDIO_DIR), project: s.project, beside: deviation?.beside ?? null, scan: poseOf(scan), saved: s.saved, call, read: (args) => this.steps.readReference(args, { signal }) })
+      await takeUpBeside({ dir: s.dir, tmp: path.join(s.dir, STUDIO_DIR), project: s.project, beside: deviation?.beside ?? null, scan: poseOf(scan), saved: s.saved, tol: s.T, call, read: (args) => this.steps.readReference(args, { signal }) })
     } catch (err) {
       if (isGone(err)) throw err
       this.log(`Studio: the reference beside ${s.name} could not be brought back: ${plain(err)}`)
@@ -1345,7 +1345,8 @@ export class Studio {
       if (!['scan', 'part'].includes(compare)) throw new StudioError('bad', 'Compare the scan, or the part.')
       return this.#then(s, 'reference', async ({ call }) => {
         try {
-          return { compared: await compareBeside({ of: compare, call }), state: s.state }
+          // Its colours are put away again though it was stopped: not with the step's own signal.
+          return { compared: await compareBeside({ of: compare, call, back: this.#calls(s.abort.signal).tryCall }), state: s.state }
         } catch (err) {
           throw isGone(err) ? err : new StudioError('bad', plain(err))
         }
@@ -1355,7 +1356,7 @@ export class Studio {
     if (remove) return this.#onReference(s, `Reference ${there.name} taken away`, ({ call }) => call('deviation_remove_beside').then(() => ({})))
     if (home) return this.#onReference(s, `Reference ${there.name} back where its file has it`, ({ call }) => openCopy({ ...at, e: there, call }).then(() => ({})))
     if (units !== null) {
-      if (!isUnit(units) || !there.units) throw new StudioError('bad', there.units ? 'The unit is mm, cm, m or in.' : 'A STEP file says its unit itself.')
+      if (!isUnit(units) || !there.units) throw new StudioError('bad', there.units ? 'The unit is mm, cm, m or in.' : 'That file says its unit itself.')
       return this.#onReference(s, `Reference ${there.name} read in ${units}`, ({ call, read }) => rescaleBeside({ ...at, e: there, units, call, read }).then(() => ({})))
     }
     const { how = 'best', pairs = [], faces = [], close = true, moves = 'scan' } = lay ?? {}
@@ -1375,12 +1376,15 @@ export class Studio {
       let got
       try {
         got = await fn({ call, signal, read: (args) => this.steps.readReference(args, { signal }) })
+        await countBesideBy(s.T, call)
         // The engine turns to its deviation for it: a picture taken after would show that map.
         await call('workspace_set', { workspace: 'reverse' })
       } catch (err) {
         if (err.code === 'page_lost') throw err
         // Not with the step's own signal: a Stop too leaves the part as it was.
-        const back = await this.#calls(s.abort.signal).tryCall('history_restore', { checkpoint })
+        const { tryCall } = this.#calls(s.abort.signal)
+        const back = await tryCall('history_restore', { checkpoint })
+        await tryCall('workspace_set', { workspace: 'reverse' })
         // What was undone before it cannot be done again: the engine's history went another way.
         if (back?.json?.undone?.length) Object.assign(s, { undone: [], putBack: true })
         await this.#refresh(s, { how: 'restore', n: 0 })

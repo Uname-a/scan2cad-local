@@ -31,7 +31,7 @@ function cornersBy(bounds, move) {
  * want: { how: 'best' | 'points' | 'datums', pairs: [{ scan, reference }] as they are seen, faces: three numbers, close:
  * false leaves the pairs' own fit, moves: 'scan' | 'reference' }. lay, lie: studioref.js layOnReference and
  * lieOnReference, off the service's thread; places(pose): the scan's, where it lies then; modelled: whether there is a
- * part, which goes with the scan; tol: ± mm. Answers how it lies: { near, within, rms (readLie), mirrored, ambiguous,
+ * part, which goes with the scan; tol: ± mm. Answers how it lies: { near, within, rms (readLie), mirrored, either, ambiguous,
  * unsure (only the engine found it), pairs: how far each is left apart, moved }. Steps of the engine's history: at the
  * most three; one that fails leaves them made, for the caller to take back.
  */
@@ -108,10 +108,10 @@ export async function layOnBeside({ how = 'best', pairs = [], faces = [], close 
 const VIEWS = ['iso', 'iso-rear-left']
 /**
  * The scan (of: 'scan') or the part read against the reference where they stand, by the engine and in its colours, and its own
- * comparison of the part put back: { of, near (% of it read, the rest too far off), within (% within ±tolerance), tolerance,
+ * comparison of the part put back (back: a call no Stop of this one ends): { of, near (% of it read, the rest too far off), within (% within ±tolerance), tolerance,
  * rms, mean, min, max, range: { low, high } the colours go over, image: { mime, data } }. No step of the history.
  */
-export async function compareBeside({ of = 'scan', call }) {
+export async function compareBeside({ of = 'scan', call, back = call }) {
   const { workspace = 'reverse' } = (await call('session_state')).json
   try {
     const { stats, range, withinTolerancePct } = (await call('deviation_measure', { against: 'beside', of, show: true })).json
@@ -120,7 +120,7 @@ export async function compareBeside({ of = 'scan', call }) {
     const { tolerance, rms, mean, min, max } = stats
     return { of, near: share(stats.measured), within: withinTolerancePct ?? share(stats.withinTolerance), tolerance, rms, mean, min, max, range, image }
   } finally {
-    await call('deviation_measure', { against: 'beside', show: false }).catch(() => {})
-    await call('workspace_set', { workspace }).catch(() => {})
+    await back('deviation_measure', { against: 'beside', show: false }).catch(() => {})
+    await back('workspace_set', { workspace }).catch(() => {})
   }
 }

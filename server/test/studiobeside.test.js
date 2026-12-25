@@ -44,7 +44,7 @@ const LIES = turn(40, [120, -35, 18])
 
 /** An engine that holds a scan somewhere, a reference beside it and a history, as Banana Scan's own answers have them. */
 function engineWith({ bounds }) {
-  const e = { scan: null, beside: null, painted: null, workspace: 'reverse', features: [], past: [], future: [], refuse: null, calls: [], auto: null }
+  const e = { scan: null, beside: null, painted: null, workspace: 'reverse', features: [], past: [], future: [], refuse: null, stopAt: null, tolerance: 0.1, calls: [], auto: null }
   const snap = () => ({ scan: e.scan, beside: e.beside, features: e.features })
   const step = (fn) => { const was = snap(); fn(); e.past.push({ was, now: snap() }); e.future = [] }
   const moveBy = (m, { carry, onto }) => step(() => { e.scan = then(m, e.scan); if (e.beside && carry && !onto) e.beside = { ...e.beside, pose: then(m, e.beside.pose) } })
@@ -53,12 +53,13 @@ function engineWith({ bounds }) {
   const told = () => e.beside && { fileName: e.beside.name, triangles: e.beside.soup.length / 9, shown: e.beside.shown, pose: json(e.beside.pose), fit: null }
   const refused = (message) => Object.assign(new Error(message), { code: 'invalid_state' })
   const TOOLS = {
-    session_state: () => ({ workspace: e.workspace, history: { undo: e.past.length ? 'a step' : null, redo: e.future.length ? 'a step' : null }, scan: { fileName: 'scan.stl', triangles: 0, vertices: 0, bounds: box(), appliedAlignment: e.scan && json(e.scan) }, deviation: { ...(e.beside ? { beside: told() } : {}) }, plugins: { reverse: { bodies: [] } } }),
+    session_state: () => ({ workspace: e.workspace, history: { undo: e.past.length ? 'a step' : null, redo: e.future.length ? 'a step' : null }, scan: { fileName: 'scan.stl', triangles: 0, vertices: 0, bounds: box(), appliedAlignment: e.scan && json(e.scan) }, deviation: { ...(e.beside ? { beside: told() } : {}), settings: { tolerance: e.tolerance } }, plugins: { reverse: { bodies: [] } } }),
     history_checkpoint: () => ({ checkpoint: `c${e.past.length}`, steps: e.past.length }),
     history_restore: ({ checkpoint }) => { const undone = []; while (e.past.length > Number(checkpoint.slice(1))) (undone.push('a step'), undo()); return { undone } },
     history_undo: () => { if (!e.past.length) throw refused('There is nothing to undo.'); undo(); return {} },
     history_redo: () => { const s = e.future.pop(); if (!s) throw refused('There is nothing to redo.'); Object.assign(e, s.now); e.past.push(s); return {} },
     deviation_open_reference: ({ path: file, beside, units }) => { assert.equal(beside, true); const soup = /\.stl$/.test(file) ? stlCorners(fs.readFileSync(file)) : new Float32Array(9); step(() => (e.beside = { name: path.basename(file), soup, units, pose: null, shown: true })); e.workspace = 'deviation'; return { beside: told() } },
+    deviation_settings: ({ tolerance }) => { step(() => (e.tolerance = tolerance)); return {} },
     deviation_remove_beside: () => { step(() => (e.beside = null)); return {} },
     view_set: ({ show }) => { e.beside = { ...e.beside, shown: show.beside }; return {} },
     deviation_align: ({ mode, pairs, carry }) => {
@@ -79,7 +80,7 @@ function engineWith({ bounds }) {
       moveBy(m, { carry })
       return {}
     },
-    deviation_measure: ({ show, of }) => { if (of === 'part') throw refused('There is no part to measure.'); e.painted = show ? of : null; e.workspace = 'deviation'; return { stats: { measured: 90, total: 100, withinTolerance: 80, tolerance: 0.1, rms: 0.02, mean: 0, min: -0.3, max: 0.4 }, range: { low: -0.2, high: 0.2 } } },
+    deviation_measure: ({ show, of }) => { if (of === 'part') throw refused('There is no part to measure.'); e.painted = show ? of : null; e.workspace = 'deviation'; return { stats: { measured: 90, total: 100, withinTolerance: 80, tolerance: e.tolerance, rms: 0.02, mean: 0, min: -0.3, max: 0.4 }, range: { low: -0.2, high: 0.2 } } },
     workspace_set: ({ workspace }) => { e.workspace = workspace; return {} },
     view_render: () => ({}),
     reverse_feature_list: () => ({ features: e.features, build: 'built' }),
@@ -95,20 +96,22 @@ function engineWith({ bounds }) {
       call: async (name, args = {}, { signal } = {}) => {
         if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'cancelled' })
         e.calls.push(name)
-        if (e.refuse === name) throw refused('The engine will not.')
+        // Refused or not, it has turned to its deviation for it.
+        if (e.refuse === name) { if (name.startsWith('deviation_')) e.workspace = 'deviation'; throw refused('The engine will not.') }
         const made = TOOLS[name]?.(args) ?? {}
+        if (e.stopAt === name) { e.stopAt = null; e.stop(); throw Object.assign(new Error('Cancelled'), { code: 'cancelled' }) }
         return { json: made, text: '{}', images: name === 'view_render' ? [{ mime: 'image/png', data: 'AA' }] : [] }
       },
     },
   }
 }
 
-function rig({ scale = 1 } = {}) {
+function rig({ scale = 1, T = 0.1 } = {}) {
   const root = tempDir('s2c-beside-')
   const dir = path.join(root, 'j1')
   fs.mkdirSync(path.join(dir, 'out'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'out', 'Part.bananascan'), 'x')
-  fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ tolerance: { T: 0.1 } }))
+  fs.writeFileSync(path.join(dir, 'result.json'), JSON.stringify({ tolerance: { T } }))
   const scan = writeStl(path.join(root, 'scan.stl'), trianglesOf(LIES, scale))
   const P = stlCorners(fs.readFileSync(scan))
   const bounds = [0, 1].map((side) => [0, 1, 2].map((a) => { let v = side ? -Infinity : Infinity; for (let i = a; i < P.length; i += 3) v = side ? Math.max(v, P[i]) : Math.min(v, P[i]); return v }))
@@ -122,6 +125,7 @@ function rig({ scale = 1 } = {}) {
   const from = (o) => ({ ...o, scan: { stl: scan, move: o.scan.move } })
   const steps = { waitForBodies: async () => ({ solids: 1 }), measure: async () => ({}), readFaces: async () => null, readReference, layOnReference: async (o) => (o.how === 'rough' ? roughly(o) : layOnReference(from(o))), lieOnReference: async (o) => lieOnReference(from(o)) }
   const studio = new Studio({ engine, jobs, steps, log: (l) => logs.push(l) })
+  e.stop = () => studio.stop('j1')
   const send = (name, move = null, k = 1, units) => {
     const file = studio.uploadTo('j1', `reference-${name}`)
     writeStl(file, trianglesOf(move, k))
@@ -217,7 +221,11 @@ test('what goes wrong leaves the part as it was: a scan not found, pairs in a li
   await assert.rejects(studio.changeReference('j1', { lay: { how: 'points', close: false, pairs: [0, 1, 2].map((i) => ({ scan: [i, 0, 0], reference: [i, 0, 0] })) } }), /line/)
   e.refuse = 'deviation_align'
   await assert.rejects(studio.changeReference('j1', { lay: { how: 'points', pairs: pairsAt(null) } }), /will not/)
+  assert.equal(e.workspace, 'reverse', 'a picture of the part taken next is no picture of a deviation')
+  e.refuse = 'deviation_open_reference'
+  await assert.rejects(send('no.stl'), /will not/)
   e.refuse = null
+  assert.equal(e.workspace, 'reverse')
   assert.equal(JSON.stringify([e.scan, e.beside.pose, e.past.length]), was)
   assert.equal(studio.view('j1').state.steps, 1)
   for (const lay of [{ how: 'near' }, { how: 'points', pairs: [] }, { how: 'points', pairs: [{ scan: [0, 0], reference: [0, 0, 0] }] }, { how: 'datums', faces: ['a'] }, { moves: 'part' }]) await assert.rejects(studio.changeReference('j1', { lay }), code('bad'))
@@ -257,6 +265,68 @@ test('compared by the engine, its own comparison and workspace put back, no step
   await assert.rejects(studio.changeReference('j1', { compare: 'both' }), code('bad'))
   assert.deepEqual([e.painted, e.workspace], [null, 'reverse'])
   await studio.discard('j1')
+})
+
+test('stopped midway: the scan and the reference as they were, no colours left painted', async () => {
+  const { studio, e, send } = rig()
+  await studio.open('j1')
+  await send('other.stl')
+  for (const [at, ask] of [['deviation_measure', { compare: 'scan' }], ['view_render', { compare: 'scan' }], ['deviation_align', { lay: { how: 'points', pairs: pairsAt(null) } }], ['deviation_open_reference', { lay: { how: 'points', pairs: pairsAt(null), moves: 'reference' } }]]) {
+    e.stopAt = at
+    await assert.rejects(studio.changeReference('j1', ask), code('stopped'), at)
+    assert.deepEqual([e.painted, e.workspace, e.scan, e.beside.name, e.past.length], [null, 'reverse', null, 'other.stl', 1], at)
+    assert.deepEqual([studio.view('j1').state.steps, studio.view('j1').state.reference.laid], [1, false], at)
+  }
+  await studio.discard('j1')
+})
+
+test('what is compared is counted by the part’s own tolerance, in the same step as the reference', async () => {
+  const { studio, send } = rig({ T: 0.25 })
+  await studio.open('j1')
+  await send('other.stl')
+  assert.equal((await studio.changeReference('j1', { compare: 'scan' })).compared.tolerance, 0.25)
+  await studio.discard('j1')
+})
+
+test('a 3MF is read in the unit it says, whatever is asked: as large here as in the engine', async () => {
+  const { studio } = rig()
+  await studio.open('j1')
+  const file = studio.uploadTo('j1', 'reference-inch.3mf')
+  const model = '<model unit="inch"><resources><object id="1" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="2" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object></resources><build><item objectid="1"/></build></model>'
+  fs.writeFileSync(file, zip([{ name: '3D/3dmodel.model', data: Buffer.from(model) }]))
+  const { state } = await studio.setReference('j1', file, 'inch.3mf', 'in')
+  assert.deepEqual([state.reference.size, state.reference.units], [[25.4, 50.8, 0], null])
+  await assert.rejects(studio.changeReference('j1', { units: 'cm' }), code('bad'))
+  await studio.discard('j1')
+})
+
+test('a file itself called "part (2)" is not taken for the second one opened', async () => {
+  const { studio, send } = rig()
+  await studio.open('j1')
+  await send('part (2).stl')
+  const { state } = await send('part.stl', null, 2)
+  assert.deepEqual([state.reference.name, state.reference.size], ['part.stl', [120, 80, 40]])
+  await studio.discard('j1')
+})
+
+test('gone back to a version kept with another reference: that one, under its name and laid as it was', async () => {
+  const { studio, e, dir, list, send } = rig()
+  await studio.open('j1')
+  await send('first.stl')
+  await studio.changeReference('j1', { lay: { how: 'points', pairs: pairsAt(null), moves: 'reference' } })
+  await studio.keep('j1')
+  const { kept } = e
+  list.j1.status = 'done'
+  await studio.open('j1')
+  await send('other.stl')
+  await studio.keep('j1')
+  list.j1.status = 'done'
+  e.kept = kept
+  const { state } = await studio.open('j1')
+  assert.deepEqual([state.reference.name, state.reference.laid], ['first.stl', true])
+  near(state.reference.pose, LIES)
+  await studio.discard('j1')
+  assert.equal(files(dir).length, 3)
 })
 
 test('kept with the part and opened again; what no session goes back to is let go of', async () => {

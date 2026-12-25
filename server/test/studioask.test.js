@@ -110,6 +110,7 @@ test('a change of three steps: each a step of the history with the fit after it,
     done({ assumptions: ['The top edge was meant.'] }),
   ])
   await studio.call('j1', 'reverse_feature_add', { feature: { kind: 'fillet', name: 'Mine' } })
+  studio.session.state.reference = { name: 'old.step' }
   const begun = ask.start('j1', { text: ' Round the edge \u0007', about: 'feature 1 "Plate"', agreed: true })
   assert.deepEqual([begun.running, begun.runs[0].status, begun.runs[0].text], [true, 'running', 'Round the edge'])
   // The person's own changes wait for it, and so does the end.
@@ -125,6 +126,7 @@ test('a change of three steps: each a step of the history with the fit after it,
   const told = model.seen[0].messages[1].content[0]?.text ?? model.seen[0].messages[1].content
   assert.match(told, /Add a feature: Mine/)
   assert.match(told, /feature 1 "Plate"/)
+  assert.match(told, /Beside the part stands "old\.step".*still judged against the scan/)
   assert.match(told, /The person asks: "Round the edge"/)
   assert.doesNotMatch(told, /12 % of the scan/)
   // Paid once, and held on the record meanwhile.

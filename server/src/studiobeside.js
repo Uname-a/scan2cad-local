@@ -27,6 +27,8 @@ const SAME = { r: 5e-5, t: 0.01 }
 const UNITS = { mm: 1, cm: 10, m: 1000, in: 25.4 }
 export const isUnit = (u) => typeof u === 'string' && Object.hasOwn(UNITS, u)
 const isStep = (name) => /\.(step|stp)$/i.test(name)
+/** A STEP and a 3MF say their unit themselves: nobody is asked for it, and the engine reads them by it whatever it is told. */
+const saysUnit = (name) => isStep(name) || /\.3mf$/i.test(name)
 
 const readJson = (file) => {
   try {
@@ -42,8 +44,12 @@ const facesOf = (dir, e) => path.join(dir, e.old ? OLD_FACES : `studio-reference
 
 /** The next one opened: its number, and a name none had. ext: other than its file's own. */
 function nextOf(dir, name, ext = path.extname(name)) {
-  const n = listIn(dir).n + 1
-  return { n, file: `${path.basename(name, path.extname(name))}${n > 1 ? ` (${n})` : ''}${ext}` }
+  const { n, list } = listIn(dir)
+  const as = (k) => `${path.basename(name, path.extname(name))}${k > 1 ? ` (${k})` : ''}${ext}`
+  let k = n + 1
+  // A file may itself be called "part (2).stl".
+  while (list.some((e) => e.file === as(k))) k++
+  return { n: n + 1, file: as(k) }
 }
 const add = (dir, n, e) => (keepList(dir, n, [...listIn(dir).list, e]), e)
 
@@ -67,7 +73,7 @@ export function standsAt(e, beside) {
 }
 /**
  * The reference as the window is told it, or null: { name, seq (another number, other faces), faces, flat (whether it has
- * faces to pick), triangles, size, units (a mesh's; null for a STEP, which says so itself), pose (where it stands: whole
+ * faces to pick), triangles, size, units (a mesh's; null for a STEP or a 3MF, which says so itself), pose (where it stands: whole
  * above), laid (whether the scan, lying at scan, was laid on it) }.
  */
 export function besideTold(dir, beside, scan) {
@@ -108,20 +114,23 @@ async function give(call, file, args) {
   await call('view_set', { show: { beside: false } })
 }
 
-/**
- * A file opened beside the part: from (used up), under its name; units, a mesh's; read, studioref.js readReference. One
- * step of the history. A mesh the engine reads no such file of (or not so many triangles) goes to it as the app read it.
- */
+/** What is compared with it is counted by the part's own tolerance, tol: a step of the history where the engine counts by another. */
+export async function countBesideBy(tol, call) {
+  const { deviation } = (await call('session_state'))?.json ?? {}
+  if (tol > 0 && deviation?.beside && deviation.settings && Math.abs(deviation.settings.tolerance - tol) > 1e-9) await call('deviation_settings', { tolerance: tol })
+}
+
+/** A file opened beside the part: from (used up), under its name; units, a mesh's; read, studioref.js readReference. One step of the history. */
 export async function openBeside({ dir, tmp, from, name, units = 'mm', call, read }) {
-  const step = isStep(name)
+  const own = saysUnit(name)
   const { n, file } = nextOf(dir, name)
-  const e = { seq: n, name, file, units: step ? null : units, base: null, lies: [] }
+  const e = { seq: n, name, file, units: own ? null : units, base: null, lies: [] }
   const faces = facesOf(dir, e)
   try {
-    Object.assign(e, await read({ from, file: faces, scale: step ? 1 : UNITS[units] }))
+    Object.assign(e, await read({ from, file: faces, scale: own ? 1 : UNITS[units] }))
     const at = path.join(tmp, file)
     fs.renameSync(from, at)
-    await give(call, at, step ? {} : { units })
+    await give(call, at, own ? {} : { units })
     return add(dir, n, e)
   } catch (err) {
     fs.rmSync(faces, { force: true })
@@ -159,16 +168,25 @@ export async function rescaleBeside({ dir, tmp, e, units, call, read }) {
   }
 }
 
-/** What no session goes back to is let go of: all but the one the engine holds. */
+/** So many the part was once kept with stay known beside the one it has: a version gone back to (versions.js) brings its own. */
+const KEPT = 3
+/** What no session goes back to is let go of: all but the one the engine holds, and the last few the part was kept with. */
 export function pruneBeside(dir, beside) {
   const { n, list } = listIn(dir)
   if (!list.length) return
   const now = entryOf(dir, beside)
-  for (const e of list) if (!e.old && e.seq !== now?.seq) fs.rmSync(facesOf(dir, e), { force: true })
-  keepList(dir, n, now ? [now] : [])
+  const before = list.filter((e) => e.kept && e.file !== now?.file).slice(-KEPT)
+  const stays = [...before, ...(now ? [now] : [])]
+  for (const e of list) if (!e.old && !stays.some((x) => x.seq === e.seq)) fs.rmSync(facesOf(dir, e), { force: true })
+  keepList(dir, n, stays)
 }
 /** The part is kept as the engine has it: what is left of the time before the engine held one goes too. */
 export function keepBeside(dir, beside) {
+  const now = entryOf(dir, beside)
+  if (now && !now.old) {
+    const { n, list } = listIn(dir)
+    keepList(dir, n, list.map((e) => (e.file === now.file ? { ...e, kept: true } : e)))
+  }
   pruneBeside(dir, beside)
   fs.rmSync(path.join(dir, OLD_NOTE), { force: true })
   if (!entryOf(dir, beside)?.old) fs.rmSync(path.join(dir, OLD_FACES), { force: true })
@@ -176,10 +194,10 @@ export function keepBeside(dir, beside) {
 
 /**
  * A part opened in the engine: beside, what it holds then; scan, where the scan lies; project, its file; saved: a session
- * is picked up, not the part as kept. A reference of before the engine held one is opened in it as it stood; one the
+ * is picked up, not the part as kept; tol: the part's, ± mm. A reference of before the engine held one is opened in it as it stood; one the
  * project brought and nobody here knows (a copy of the part, a version gone back to) is read out of the project.
  */
-export async function takeUpBeside({ dir, tmp, project, beside, scan = null, saved = false, call, read }) {
+export async function takeUpBeside({ dir, tmp, project, beside, scan = null, saved = false, tol = null, call, read }) {
   const known = fs.existsSync(path.join(dir, LIST))
   if (!saved) pruneBeside(dir, beside)
   if (!beside) {
@@ -188,6 +206,7 @@ export async function takeUpBeside({ dir, tmp, project, beside, scan = null, sav
     if (!old?.name || !fs.existsSync(path.join(dir, OLD_FACES)) || (saved && known)) return
     const { name, faces, flat, triangles, size, pose = null, laid = pose !== null } = old
     await openCopy({ dir, tmp, e: { old: true, seq: listIn(dir).n + 1, name, faces, flat, triangles, size, units: null, lies: laid ? [lieOf(pose, scan)] : [] }, base: pose, call })
+    await countBesideBy(tol, call)
     return
   }
   if (entryOf(dir, beside)) return
@@ -195,7 +214,7 @@ export async function takeUpBeside({ dir, tmp, project, beside, scan = null, sav
   const said = JSON.parse(files.find((f) => f.name === 'project.json')?.data.toString('utf8') ?? '{}').beside
   const member = files.find((f) => f.name === said?.member)
   if (!member) throw new Error('its file is not in the project')
-  const e = { seq: listIn(dir).n + 1, name: said.fileName, file: said.fileName, units: isStep(said.fileName) ? null : (said.units ?? 'mm'), base: null, lies: said.fit ? [lieOf(poseOf(beside.pose), scan)] : [] }
+  const e = { seq: listIn(dir).n + 1, name: said.fileName, file: said.fileName, units: saysUnit(said.fileName) ? null : (said.units ?? 'mm'), base: null, lies: said.fit ? [lieOf(poseOf(beside.pose), scan)] : [] }
   fs.mkdirSync(tmp, { recursive: true })
   const from = path.join(tmp, member.name)
   fs.writeFileSync(from, member.data)

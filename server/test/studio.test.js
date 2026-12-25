@@ -336,7 +336,7 @@ test('the part’s shape: its files, faces, colours and fit; the latest two kept
   const { studio, dir, saves, names } = rig({ steps: { waitForBodies: async () => { if (!solid) throw Object.assign(new Error('none'), { code: 'no_solid' }); return SOLID } } })
   await studio.open('j1')
   const first = await studio.shape('j1')
-  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [], unbuilt: [] })
+  assert.deepEqual(first, { seq: 1, solid: true, faces: true, colours: true, fit: { withinT: 98, rms: 0.04 }, before: { withinT: 98, rms: 0.04 }, failed: [], unbuilt: [], loose: {} })
   assert.ok(['stl', 'faces', 'scan', 'reference'].every((w) => studio.file('j1', 1, w)))
   assert.deepEqual([studio.file('j1', 1, 'x'), studio.file('j2', 1, 'stl'), studio.file('j1', 9, 'stl')], [null, null, null])
   assert.equal((await studio.shape('j1')).seq, 1)
@@ -720,6 +720,34 @@ test('a variant is built, written under its name, and the part put back, also wh
   await assert.rejects(async () => studio.variant('j1', { name: ' ' }, how('x')), code('bad'))
 })
 
+test('the part is read as it stood before a feature, and put back, also where that is refused or stopped (PARITY.md X18, X19)', async () => {
+  let refuse = null
+  const answer = (name, args, { e }) => {
+    if (name === 'reverse_feature_rollback') return e.past.push(`bar ${args.to}`), { json: {} }
+    if (name === 'reverse_body_probe') return refuse ? refuse() : { json: { rays: args.rays.map(() => ({ hits: [{ t: e.past.length, way: 'enter' }] })) } }
+  }
+  const { studio, calls, e } = rig({ answer })
+  await studio.open('j1')
+  await studio.call('j1', 'reverse_feature_add', add('A'))
+  await studio.call('j1', 'reverse_feature_add', add('B'))
+  const { seq } = studio.view('j1').state
+  const rays = [{ from: [0, 0, 0], dir: [1, 0, 0] }]
+  const r = await studio.before('j1', { feature: 12, rays })
+  // Read with the bar above B, the second made: the plate and A stand.
+  assert.deepEqual(calls.findLast(([n]) => n === 'reverse_feature_rollback')[1], { to: 2, detail: 'none' })
+  assert.deepEqual(r.hits, [[{ t: 3, way: 'enter' }]])
+  // No step of the part's: the same count, and the bar is nothing to do again.
+  assert.deepEqual([e.past, r.state.seq, r.state.steps, r.state.canRedo], [['A', 'B'], seq, 2, false])
+  refuse = () => { throw refusal('invalid', 'No body there.') }
+  assert.match((await studio.before('j1', { feature: 12, rays })).error, /No body there/)
+  assert.deepEqual(e.past, ['A', 'B'])
+  refuse = () => { studio.stop('j1'); throw refusal('cancelled', 'Cancelled') }
+  await assert.rejects(studio.before('j1', { feature: 12, rays }), code('stopped'))
+  assert.deepEqual(e.past, ['A', 'B'])
+  await assert.rejects(studio.before('j1', { feature: 99, rays }), code('bad'))
+  await assert.rejects(studio.before('j1', { feature: 12 }), code('bad'))
+})
+
 test('a variant’s files keep all of its name, and one that comes to no solid says which feature failed', async () => {
   assert.deepEqual(['M8/B', 'M10/B', 'Größe 1.5', 'a\\b'].map((n) => stemFor('Plate', n)), ['Plate_M8_B', 'Plate_M10_B', 'Plate_Größe_1_5', 'Plate_a_b'])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'variants-'))
@@ -778,10 +806,16 @@ test('the engine’s tools as the window lists them', () => {
   assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview: true }), false, 'the pieces of a cut only looked at')
   for (const preview of [false, null, undefined, 1, 'true', 'brief', {}, []]) assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview }), true, `preview: ${JSON.stringify(preview)} is no look`)
   assert.equal(toolChanges({ name: 'reverse_feature_remove' }, { preview: true }), true, 'nor is it on another tool')
+  assert.equal(toolChanges({ name: 'reverse_plane_along_path' }, { create: false }), false, 'where a curve runs, only read')
+  assert.equal(toolChanges({ name: 'reverse_plane_along_path' }, { path: { curve: 1 } }), true, 'planes made across it')
   assert.equal(toolList(new Map([['a_b', { name: 'a_b', description: 'Does it. Well.' }]])).tools[0].title, 'Does it.')
   const s = { features: [{ id: 3, name: 'Lug pad' }], parameters: [{ id: 1, name: 'width' }] }
   assert.equal(didLine({ title: 'Suppress features' }, { features: [3, 'Hole 1'] }, {}, s), 'Suppress features: Lug pad, Hole 1')
   assert.equal(didLine({ title: 'Set a parameter' }, { parameter: 1, expression: '12 mm' }, {}, s), 'Set a parameter: width = 12 mm')
+  // A line the scan tells only weakly, and what is turned about it: the report has these lines (PARITY.md X10).
+  const weak = { id: 4, name: 'Axis 1', source: { type: 'constructed', method: 'line-turned-axis', refs: [], found: { guess: true } } }
+  assert.equal(didLine({ title: 'Construct an element' }, { kind: 'line' }, { element: weak }, s), 'Construct an element: Axis 1 (a guess)')
+  assert.equal(didLine({ title: 'Add a feature' }, { feature: { kind: 'revolve', name: 'Turned', axis: { kind: 'element', id: 4 } } }, { feature: { id: 9, name: 'Turned' } }, { ...s, elements: [weak] }), 'Add a feature: Turned (on a guess: Axis 1)')
 })
 
 test('what the engine refuses or cannot build is counted beside the part, once; what the app did not send is not (PARITY.md X2)', async () => {

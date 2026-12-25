@@ -100,10 +100,18 @@ export function makersOf(dir, faces) {
   return { by: sampledMakers(faces, { provenance: get('provenance.json'), angles: get('angles.json'), tree: get('model.json'), bodies: get('result.json')?.bodyCheck?.length }), all: false }
 }
 
-/** What a feature is made from, of those that need not have a face of their own on the part: its sketches, and the surfaces a split cuts with. */
+/** What a feature is made from, of those that need not have a face of their own on the part: its sketches, the curves that lead it, and the surfaces a split cuts with. */
 export function madeFrom(f) {
   const id = (x) => Math.floor(Number(typeof x === 'object' && x ? x.id : x))
-  return [f.sketchId, ...(f.sketches ?? []), ...(f.kind === 'sweep' ? [f.profile, f.path] : []), ...(f.kind === 'split' ? (f.tools ?? []) : [])].map(id).filter((n) => Number.isInteger(n) && n > 0)
+  const led = {
+    sweep: () => [f.profile, f.path, ...(f.sections ?? []), ...(f.guides ?? [])],
+    loft: () => f.guides ?? [],
+    pattern: () => (f.mode === 'curve' ? [f.path] : []),
+    split: () => f.tools ?? [],
+    splitFace: () => [f.sheet],
+    curve: () => [f.source?.sketchId, f.source?.curve],
+  }
+  return [f.sketchId, ...(f.sketches ?? []), ...(led[f.kind]?.() ?? [])].map(id).filter((n) => Number.isInteger(n) && n > 0)
 }
 
 /** The tree with each feature's from (madeFrom), where the part was made before the tree kept it: from cad-tree.json. */

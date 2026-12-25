@@ -34,12 +34,11 @@ const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWit
 const base = (process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'http://localhost:7410').replace(/\/$/, '')
 const token = process.env.SCANLOCAL_API_TOKEN
 
-/** An answer of the service, however long it takes: fetch gives up after five minutes. */
+/** An answer of the service, however long it takes: fetch gives up after five minutes. A connection for each: one kept from the call before may be closed by the service just as the next goes out. */
 function ask(where, body, method = body === undefined ? 'GET' : 'POST') {
   const raw = Buffer.isBuffer(body)
   const headers = { ...(token && token !== 'none' ? { 'x-scan2cad-token': token } : {}), ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }) }
   return new Promise((resolve, reject) => {
-    // A connection of its own: one kept open is closed by the service while a part is made here.
     const req = http.request(base + where, { method, headers, agent: false }, (res) => {
       const parts = []
       res.on('data', (d) => parts.push(d))
@@ -202,7 +201,7 @@ const PATCH = [[22, 14], [42, 14], [42, 30], [22, 30]].map((p) => [...p, 8])
 /**
  * By the ribbon's id: on (what it is tried on, for the table), box (what a person gives it in its box, after the steps
  * it needs), said (what is right about the answer, or a throw where it is not), part ('plate' unless said), run (in
- * place of box, for a tool with no form of a schema), page (it is the page's alone: why).
+ * place of box, for a tool with no form of a schema), page (it is the page's alone: why), more (the same again, for another way of the tool's).
  */
 const TRIED = {
   // Scan
@@ -251,6 +250,12 @@ const TRIED = {
   line: { on: 'two fitted points', box: async () => ({ refs: [await fitted('point', [-50, 0, 8]), await fitted('point', [50, 0, 8])] }), said: (j) => j.element.name },
   'fit-point': { on: 'the plate’s top', box: () => ({ at: TOP }), said: (j) => j.element.name },
   'fit-patch': { on: 'the lump', box: () => ({ box: LUMP }), said: (j) => isTrue(j.best === 'quadric', 'read as a dome') },
+  curve: {
+    on: 'the middle of the bent bar, from two clicks',
+    // As curveform.js sends it: the start under the wall clicked, the way to the second click.
+    run: () => call('reverse_feature_add', { feature: { kind: 'curve', source: { by: 'tube', start: [12, 26, 14], dir: [0, 0, 1], both: true } } }),
+    said: (j) => `${near(j.result.curve.tubeSize, 6, 0.05, 'tube’s size')}, ${near(j.result.curve.length, 14 + 5 * Math.PI + 28, 6, 'length')}`,
+  },
   system: { on: 'a name, zero at the fitted ball', box: async () => ({ name: 'Jig', origin: { element: await fitted('sphere', [-45, 20, 24]) } }), said: (j) => near(j.system.origin[0], -45, 0.05, 'zero along X in mm') },
   construct: { on: 'a fitted plane', box: async () => ({ refs: [await fitted('plane', TOP)], params: [5] }), said: (j) => j.element.name },
   // The one that asks the most of its box: three datums and a place. The bore is drawn 45 and 57 mm from the two sides.
@@ -285,6 +290,15 @@ const TRIED = {
 
   // Solid
   extrude: { on: 'a circle on XY', box: async () => ({ sketchId: await drawn('XY', circle([40, 20], 5)), extent: { kind: 'distance', from: 8, to: 20 }, op: 'join' }), said: () => volume(state.bodies[0], PLATE + Math.PI * 25 * 12) },
+  'thin-wall': { on: 'two lines at a corner on the plate’s top', box: async () => ({ sketchId: (await add({ kind: 'sketch', plane: level(8), sketch: { entities: [{ kind: 'line', a: [20, 16], b: [40, 16] }, { kind: 'line', a: [40, 16], b: [40, 30] }] } })).id, thin: { thickness: 2, side: 'both' }, extent: { kind: 'distance', from: 0, to: 10 }, op: 'join' }), said: () => volume(state.bodies[0], PLATE + 34 * 2 * 10, 0.0001) },
+  rib: {
+    on: 'a line from a block down to the plate',
+    box: async () => {
+      await solid(rectangle([20, 14], [44, 32]), 8, 22, 'join')
+      return { sketchId: (await add({ kind: 'sketch', plane: upright(23), sketch: { entities: [{ kind: 'line', a: [20, 44], b: [8, 56] }] } })).id, thickness: 2 }
+    },
+    said: () => volume(state.bodies[0], PLATE + 24 * 18 * 14 + (12 * 12) / 2 * 2, 0.0001),
+  },
   revolve: { on: 'a rectangle beside Z', box: async () => ({ sketchId: await drawn('XZ', rectangle([12, 3], [20, 6])), axis: { kind: 'world', axis: 'z' }, op: 'new' }), said: () => volume(last(), Math.PI * (36 - 9) * 8) },
   sweep: {
     on: 'the bent bar: a circle and its path',
@@ -318,11 +332,32 @@ const TRIED = {
     },
     said: () => volume(others()[0], PLATE),
   },
+  'refit-body': {
+    on: 'the plate with a side 0.3 mm too far out',
+    run: async () => {
+      await add({ kind: 'moveFace', body: own(), faces: [await face(...SIDE)], offset: 0.3 })
+      return call('reverse_feature_add', { feature: { kind: 'refitBody', body: own() } })
+    },
+    said: (j) => `${near(Math.max(...j.result.refit.faces.map((f) => f.shift)), 0.3, 0.1, 'the farthest face moved, mm')}, ${volume(state.bodies[0], PLATE, 0.002)}`,
+  },
 
   // Modify
-  round: { on: 'an upright edge of the plate', box: async () => ({ body: own(), edges: [await edge(60, 35, 4)], radius: 5 }), said: () => volume(state.bodies[0], PLATE - (25 - (Math.PI * 25) / 4) * 8, 0.0001) },
+  round: {
+    on: 'an upright edge of the plate',
+    box: async () => ({ body: own(), edges: [await edge(60, 35, 4)], radius: 5 }),
+    said: () => volume(state.bodies[0], PLATE - (25 - (Math.PI * 25) / 4) * 8, 0.0001),
+    more: [
+      { on: 'a wall’s top, whole: 2 mm wide', box: async () => ({ body: await solid(rectangle([20, 14], [44, 16]), 8, 20), full: [await face(32, 15, 20)] }), said: () => volume(last(), 24 * (2 * 12 - (2 - Math.PI / 2)), 0.0001) },
+      { on: 'where a block’s top meets two of its sides', box: async () => ({ body: await block(), between: [[await face(32, 23, 22)], [await face(20, 23, 15), await face(44, 23, 15)]], radius: 2 }), said: () => volume(last(), 24 * 18 * 14 - 2 * 18 * (4 - Math.PI), 0.0001) },
+    ],
+  },
   chamfer: { on: 'an upright edge of the plate', box: async () => ({ body: own(), edges: [await edge(60, 35, 4)], distance: 5 }), said: () => volume(state.bodies[0], PLATE - 12.5 * 8, 0.0001) },
-  shell: { on: 'a block, open at its top', box: async () => ({ body: await block(), faces: [await face(32, 23, 22)], thickness: 1.5 }), said: () => volume(last(), 24 * 18 * 14 - 21 * 15 * 12.5) },
+  shell: {
+    on: 'a block, open at its top',
+    box: async () => ({ body: await block(), faces: [await face(32, 23, 22)], thickness: 1.5 }),
+    said: () => volume(last(), 24 * 18 * 14 - 21 * 15 * 12.5),
+    more: [{ on: 'the same with a floor of 4 mm and a side of 3', box: async () => ({ body: await block(), faces: [await face(32, 23, 22)], thickness: 1.5, walls: [{ faces: [await face(32, 23, 8)], thickness: 4 }, { faces: [await face(44, 23, 15)], thickness: 3 }] }), said: () => volume(last(), 24 * 18 * 14 - 19.5 * 15 * 10, 0.0001) }],
+  },
   draft: { on: 'a side of a block', box: async () => ({ body: await block(0), faces: [await face(44, 25, 12)], angleDeg: 3 }), said: () => volume(last(), 24 * 18 * 14 - (18 * 14 * 14 * Math.tan(Math.PI / 60)) / 2) },
   thicken: { on: 'a surface fitted to the lump', box: async () => ({ sheet: await lumpSurface(), thickness: 1 }), said: () => isTrue(last().closed && last().volume > 50, 'a closed wall') },
   'offset-body': { on: 'a block', box: async () => ({ body: await block(), distance: 1, keep: false }), said: () => isTrue(last().volume > 24 * 18 * 14 * 1.2, 'a larger block') },
@@ -391,6 +426,11 @@ const TRIED = {
     },
     said: () => near(last().bounds.max[2], 25, 0.001, 'top in mm'),
   },
+  untrim: {
+    on: 'the plate’s top, its bores closed, 5 mm past it',
+    box: async () => ({ body: own(), faces: [await face(...TOP)], by: 5 }),
+    said: (j) => `${near(j.result.untrimmed.area, 130 * 80, 1, 'area in mm²')}, ${near(j.result.untrimmed.holes, 0, 99, 'holes closed')}`,
+  },
   extract: { on: 'the ball’s fitted sphere', box: async () => ({ element: await fitted('sphere', [-45, 20, 24]) }), said: () => volume(last(), (4 / 3) * Math.PI * 729) },
   wrap: {
     on: 'a rectangle on the bent bar’s cylinder',
@@ -427,7 +467,9 @@ async function throughItsForm(entry, given, tools) {
   const schema = schemaFor(entry, schemas.get(entry.id))
   let defs = schema.$defs ?? {}
   if (!entry.kind && Object.keys(schema.properties).some((k) => k.includes('plane'))) defs = { ...defs, ...(planes ??= await sharedDefs(schemaTold, ['plane'])) }
-  const fields = fieldsOf(schema, { defs, hints: hintsFor(entry, (s) => s) })
+  const hints = hintsFor(entry, (s) => s)
+  const without = hints.choose?.of.find((x) => given[x.key])?.without ?? []
+  const fields = fieldsOf(schema, { defs, hints }).filter((f) => !without.includes(f.key))
   const known = new Set(fields.map((f) => f.key))
   const raw = { ...startOf(fields), ...rawOf(fields, { ...startFor(entry), ...given }) }
   const missing = Object.keys(given).filter((k) => !known.has(k) || fields.find((f) => f.key === k).hidden)
@@ -475,11 +517,13 @@ for (const part of Object.keys(PARTS)) {
     const { tools } = await ask(`/api/jobs/${id}/studio/tools`)
     engine ||= (await ask('/api/state')).engine?.version ?? ''
     for (const entry of mine) {
-      const how = TRIED[entry.id]
-      const row = how ? { on: how.on, ...(await tryOne(entry, how, tools)) } : { on: '', ok: false, said: 'Nothing here tries it.' }
-      rows.set(entry.id, row)
-      console.error(`${row.ok ? 'ok    ' : 'FAILED'} ${entry.id}${row.ms ? ` (${(row.ms / 1000).toFixed(1)} s)` : ''}: ${row.said}`)
-      if (!how?.page) await studio('reset')
+      const first = TRIED[entry.id]
+      for (const how of first ? [first, ...(first.more ?? [])] : [null]) {
+        const row = how ? { on: how.on, ...(await tryOne(entry, how, tools)) } : { on: '', ok: false, said: 'Nothing here tries it.' }
+        rows.set(entry.id, [...(rows.get(entry.id) ?? []), row])
+        console.error(`${row.ok ? 'ok    ' : 'FAILED'} ${entry.id}${row.ms ? ` (${(row.ms / 1000).toFixed(1)} s)` : ''}: ${row.said}`)
+        if (!how?.page) await studio('reset')
+      }
     }
   } finally {
     await studio('discard').catch(() => {})
@@ -490,9 +534,9 @@ for (const part of Object.keys(PARTS)) {
 const cell = (s) => String(s).replaceAll('|', '\\|').replace(/\s+/g, ' ')
 console.log(`| Tab | Tool | Engine tool or kind | Tried on | Answer |\n|---|---|---|---|---|`)
 for (const c of wanted) {
-  const row = rows.get(c.id)
-  console.log(`| ${c.tab[0].toUpperCase()}${c.tab.slice(1)} | ${cell(c.label)} | ${c.tool ? `\`${c.tool}\`` : c.kind ? `kind \`${c.kind}\`` : 'the page’s own'} | ${cell(row.on)} | ${row.ok ? '' : '**Refused.** '}${cell(row.said)} |`)
+  for (const row of rows.get(c.id)) console.log(`| ${c.tab[0].toUpperCase()}${c.tab.slice(1)} | ${cell(c.label)} | ${c.tool ? `\`${c.tool}\`` : c.kind ? `kind \`${c.kind}\`` : 'the page’s own'} | ${cell(row.on)} | ${row.ok ? '' : '**Refused.** '}${cell(row.said)} |`)
 }
-const failed = [...rows.values()].filter((r) => !r.ok).length
-console.log(`\n${rows.size - failed} of ${rows.size} answered${engine ? `, on Banana Scan ${engine}` : ''}.`)
+const all = [...rows.values()].flat()
+const failed = all.filter((r) => !r.ok).length
+console.log(`\n${all.length - failed} of ${all.length} answered${engine ? `, on Banana Scan ${engine}` : ''}.`)
 process.exitCode = failed ? 1 : 0

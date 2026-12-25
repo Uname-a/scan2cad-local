@@ -42,9 +42,9 @@ const middle = (b) => b.min.map((v, i) => (v + b.max[i]) / 2)
 
 const boundsNow = () => session.state?.scan?.bounds ?? viewer()?.bounds() ?? { min: [-50, -50, -50], max: [50, 50, 50] }
 
-/** An empty sketch's first pieces, for the engine keeps none without: two construction lines crossing by the part's middle. */
-export async function crossOn(plane) {
-  const r = await read('reverse_plane_describe', { plane, point: middle(boundsNow()) })
+/** An empty sketch's first pieces, for the engine keeps none without: two construction lines crossing by the part's middle, or by the place given. */
+export async function crossOn(plane, by = middle(boundsNow())) {
+  const r = await read('reverse_plane_describe', { plane, point: by })
   const [u, v] = (r.json?.point?.at ?? [0, 0]).map(r3)
   return {
     entities: [

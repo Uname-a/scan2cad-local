@@ -2504,7 +2504,7 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         return send(res, err.status ?? 400, { error: err.message, code: err.code ?? null })
       }
     }
-    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|variant|shape|body|scan|regions|trust|readings|views|reference))?$/)
+    mm = p.match(/^\/api\/jobs\/([\w-]+)\/studio(?:\/(tools|call|together|variant|before|shape|body|scan|regions|trust|readings|views|reference))?$/)
     if (mm && (m === 'GET' || m === 'POST')) {
       const [, id, part] = mm
       if (!jobs.get(id)) return send(res, 404, { error: 'No such job' })
@@ -2519,10 +2519,11 @@ export async function startService({ pageHost = null, pageName = null, cardPage 
         // While the AI model works there, the person's own changes wait; Stop stops it as well.
         if (b.action === 'stop') studioAsk.stop(id)
         else if (b.action === 'beat') studioAsk.seen(id)
-        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || (part === 'call' && studio.changes(b.tool, b.args))) studioAsk.hold(id)
+        else if (['undo', 'redo', 'reset', 'sketch', 'keep'].includes(b.action) || part === 'together' || part === 'variant' || part === 'before' || (part === 'call' && studio.changes(b.tool, b.args))) studioAsk.hold(id)
         if (part === 'call') return send(res, 200, await studio.call(id, b.tool, b.args ?? {}, { step: b.step === true }))
         if (part === 'together') return send(res, 200, await studio.together(id, b.calls))
         if (part === 'variant') return send(res, 200, await studio.variant(id, b, { stem: stemFor(jobs.get(id).name, String(b.name)), schema: settings.get().pipeline.stepSchema }))
+        if (part === 'before') return send(res, 200, await studio.before(id, b))
         if (part === 'shape') return send(res, 200, await studio.shape(id))
         if (part === 'body') return send(res, 200, await studio.body(id, b))
         if (part === 'trust') return send(res, 200, { trust: await studio.trust(id, b) })

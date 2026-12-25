@@ -7,6 +7,7 @@
 
 import { curvePoints } from '../sketchmath.js'
 import { placed, pointed, rigidOf } from './rigid.js'
+import { movedBy, runsOf, sidesOf } from './thinmaths.js'
 
 const add = (p, d, k = 1) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k]
 const sub = (p, q) => add(p, q, -1)
@@ -127,11 +128,26 @@ function faceAt(face, frame) {
 function profileOf({ value, sketch, faces }) {
   if (value.face) return faceAt(value.face.face, faces?.face)
   if (!sketch?.frame) return null
+  if (value.thin) return bandOf(value.thin, sketch)
   const regions = regionsOf(sketch, value.regions)
   const rim = rimOf(sketch, regions)
   if (!rim.length) return null
   const main = regions.reduce((a, b) => (a && a.area >= b.area ? a : b), null)
   return { at: main?.inside ? inPlane(sketch.frame, main.inside) : middleOf(rim), normal: sketch.frame.normal, rim }
+}
+
+/** The wall along a sketch's lines, in place of its regions: the band's two sides, and its ends where the line is open. */
+function bandOf({ thickness, side = 'both' }, { sketch, frame }) {
+  const runs = runsOf(sketch?.entities ?? [])
+  if (!runs.length || !(thickness > 0)) return null
+  const place = (run) => run.map((p) => inPlane(frame, p))
+  const rim = runs.flatMap((r) => {
+    const [one, two] = sidesOf(thickness, side).map((by) => place(movedBy(r, by)))
+    return r.closed ? [one, two] : [[...one, ...two.reverse(), one[0]]]
+  })
+  const [first] = runs
+  const middle = place(first.run)
+  return { at: middle.length > 2 ? middle[middle.length >> 1] : middleOf([middle]), normal: frame.normal, rim }
 }
 
 /** Where a plane an extrude goes up to lies with no offset, { at, normal }; null for one that takes none, or that is not known here. */
@@ -241,7 +257,7 @@ function revolveHandle({ value, given, sketch, elements }) {
 /** edge: the place picked on it, { at, sides: [a, b] }, the ways square to the edge into its two faces (shell-stage.js edgeFrame). */
 function roundHandle({ value, given, edge }) {
   const now = numberAt(value, 'radius', given)
-  if (!edge || !value.edges?.length || now === null) return null
+  if (!edge || !(value.edges?.length || value.between?.every((x) => x?.length)) || now === null) return null
   const [a, b] = edge.sides
   const half = Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) / 2
   // Faces that all but run on into each other, or lie on each other, have no round to read a radius off.

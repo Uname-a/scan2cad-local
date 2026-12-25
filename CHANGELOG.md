@@ -7,6 +7,59 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A shell with walls of their own.** Under *Walls of their own* in *Shell*, pick the
+  floor or a side and give it its thickness, or press *Read the wall off the scan*
+  under it: the scan is read over those faces alone. Each stands marked in the view,
+  and can follow a parameter.
+
+- **Rib, and a thin wall that follows its line.** *Rib* on Studio's Solid tab fills an
+  open line of a sketch down to the part. *Thin wall* is one feature now: change its
+  line and the wall goes along. In both, *Read it off the scan* gives the wall's
+  thickness at the line and its draft, and for a wall that leans to one side as a
+  whole, a press that makes it lean so. When the part is changed and the wall's ends
+  no longer reach it, the History says *ends free*, and one press carries them on
+  anew. Thin walls made before stay as they are.
+
+- **More to round.** *Round* takes a whole face, the top of a wall closed by one round
+  from side to side, and two sets of faces, rounded wherever they meet. *Read the
+  radius off the scan* stands under the radius, also once the round is made.
+
+- **More numbers to change in the main window.** A rib's and a thin wall's thickness,
+  a shell's walls of their own and the radius of a round between faces stand in the
+  part's list of features, for *Change in words* too.
+
+- **Curves in 3D.** *Curve* on Studio's Reference tab reads a line off the scan: through
+  places you click, along a sharp edge, a face's rim, where two faces would meet under
+  a round, a sketch projected, a tube's middle, or beside another curve. Drag its
+  places; its length and how far it lies off the scan stand beside it. A curve leads
+  a sweep, a loft, a pattern or a cut. It is no body and is not in the STEP: the CAD
+  scripts name it with what it leads. How far it lies beside another curve, and a
+  sweep's twist, can be changed on the Features tab too.
+
+- **Sweep and loft do more.** A sweep takes a curve as its path, further sections, one
+  or two guides and a twist, and can keep one side up. A loft takes guides, leaves its
+  ends square or tangent, and can close on itself. Sections picked out of their order
+  and a guide that does not touch the section are pointed out.
+
+- **A pattern along a curve.** *Pattern of features* and *Pattern* stand their copies along
+  a curve or a sketch's line, so far apart or evenly to its end. Click a copy to
+  leave it out, as in the other patterns.
+
+- **Cut along a curve.** *Split*, *Split a face* and *Cut, keep a side* take a curve that
+  lies on the surface or the face.
+
+- **A turned part open on one side makes up less.** Built without an AI model, a
+  part turned on a lathe whose inside or end was not scanned is now closed the
+  way that adds the least surface no one scanned, and a core seen inside a sleeve
+  is part of it. Before, a wall seen for a millimetre could be carried on for 25.
+  The log says how much of the surface was made up.
+
+- **Scans no longer laid wrong by their shape.** Aligning several scans by their
+  shape alone now and then laid one wrong without a word: a round part turned
+  about its axis (Revo's cup, 2 runs in 36), a plate turned over (1 in 36). The
+  round one is now left in doubt and offered, or placed by its markers, the
+  plate found the right way round, in each of 36 runs.
+
 - **Aligned again, the part goes along.** Once something is modelled in Studio,
   *Align the scan* and the other ways to align turn the part with the scan: it
   fits as before, and one undo takes all of it back. Until now the scan moved and
@@ -22,6 +75,13 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   say so. It tells you too when the reference looks like the part of the other
   hand. Parts saved before open as they were.
 
+- **Axes and directions that say how sure they are.** The axis a region is turned
+  about, the direction walls are pulled along and a plane drawn across the view
+  now go along when the scan is aligned again, and read closer: within 0.07° on
+  every bench scan. Where the scan shows too little, the line is marked *a guess*,
+  with how far it may be off and what to add, and so is everything made on it.
+  *One axis of all* takes several round elements picked with Shift.
+
 - **Coordinate systems.** *Coordinate system* on Studio's Reference tab names a set
   of axes, at a hole or square to a face, and moves nothing. It stands under
   Reference and in the view, goes along when the part is aligned again, and a
@@ -29,6 +89,29 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   or in the scanner's own coordinates. The file is read back and held to where the
   part should lie before you get it, and the CAD scripts say so where the STEP
   beside them lies in the scanner's coordinates and not in the part's.
+
+- **A STEP moved onto the scan.** *Move onto the scan* on Studio's Solid tab takes a
+  body brought in from a STEP file and moves, turns and resizes its faces until they
+  lie on the scan. Each face can be held tight, loosely or left where it is. Every
+  face is then held against the scan again and wears the colour of what became of it:
+  its row says how far it went, or why it stayed, and which faces still stand off
+  because the part has a shape there that the file lacks. It takes some seconds, up to
+  two minutes for a hard one, with a Stop. Where the faces cannot all be moved, the box
+  offers to leave the ones it breaks at with those beside them.
+
+- **Studio's ribbon in a narrow window.** Groups of tools that do not fit are one button
+  each, with their tools in its menu. They were out of sight behind a scrollbar before.
+
+- **Undo after a box opened again and left as it was** no longer takes the whole session
+  back with it (Move onto the scan, copies, sewn surfaces and the other tools that try
+  their work on the part first).
+
+- **Studio no longer slows the engine down while it waits for it** on a computer that draws
+  without a graphics card: long steps took up to twice as long there.
+
+- **A face untrimmed.** *Untrim a face* on the Surface tab makes a surface of its own
+  of a face of the body: whole, its holes closed and its sides carried on, or past
+  the edges you pick alone. To split, sew or replace a face with.
 
 - **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
   a flat roof the dome fitted to the scan there, in one step that holds when
@@ -510,9 +593,10 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   the app.
 - **A patch network's time limit counts laying out the scan too,** which on a
   large scan takes longer than the patches. Past the limit it now ends.
-- **The engine is Banana Scan `1aa1b48`.** The above is in it, with slots and
+- **The engine is Banana Scan `a37e1fa`.** The above is in it, with slots and
   the virtual caliper, since `7d8cde7` curves, ribs, walls of a thickness each, a
-  reference beside the part and a STEP body moved onto its scan, and since `365280f` what a surface, a face, a pattern and an
+  reference beside the part, a STEP body moved onto its scan and shorter waits on
+  scans of millions of triangles, and since `365280f` what a surface, a face, a pattern and an
   alignment can do by themselves; its wall thickness and deviation share one search tree,
   with the same readings. What a flatness, a profile and the deviation's fit
   read is now the very points the surface was fitted on, so these can shift a

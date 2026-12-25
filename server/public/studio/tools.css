@@ -26,7 +26,7 @@
 .tb-foot button { min-height: 28px; }
 .tb-gap { flex: 1; }
 .tb-busy { flex: 1; display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
-.tb-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: tb-spin .8s linear infinite; }
+.tb-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: tb-spin 1.2s steps(8) infinite; }
 @keyframes tb-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .tb-spin { animation-duration: 4s; } }
 

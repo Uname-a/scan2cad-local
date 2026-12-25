@@ -18,7 +18,7 @@ const COLOURS = { missing: '#c62828', excess: '#1e4fd8', carried: '#8a5a00' }
 export const leavePlaces = () => viewer()?.setMarks([])
 
 /** How far right of the view's middle the part of it is that the tool's box leaves free, px. */
-function freeOf(el) {
+export function freeOf(el) {
   const box = el.closest('#st-toolbox')?.getBoundingClientRect()
   const all = viewer().canvas.getBoundingClientRect()
   if (!box) return 0

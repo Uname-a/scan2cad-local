@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The box that repeats features (PARITY.md X20; repeatmaths.js has the places
-// and the steps): how many, round an axis, in a row or a grid. The copies are
+// and the steps): how many, round an axis, in a row, a grid or along a curve. The copies are
 // drawn on the part as they will lie, each with a number; a click on its
 // number, there or in the box, leaves it out. How well the scan shows each is
 // read off the scan, and one it does not show is red. Nothing stands on the
@@ -8,12 +8,14 @@
 // so opens here again to be changed (host.preset.editing: it whole).
 
 import { t, tn } from '../i18n.js'
+import { lenText } from '../lengths.js'
 import { focused } from '../windows.js'
 import { line, quietly } from './closeform.js'
 import { placed, pointed, rigidOf } from './rigid.js'
+import { standsAlong } from './curveline.js'
 import { alongList, askedFeatures, call, wholeFeatures } from './copyform.js'
 import { familyOf, nameFor } from './featurecopy.js'
-import { beside, changedIn, copiesOf, fitOf, howOf, missing, motionOf, notRepeated, ownFaces, patternFor, readingFor, refusedSaid, samplesOf } from './repeatmaths.js'
+import { beside, changedIn, copiesOf, fitOf, howOf, missing, motionOf, notRepeated, ownFaces, patternFor, placeAfter, readingFor, refusedSaid, samplesOf } from './repeatmaths.js'
 import { hasTriangles, offTheScan } from './scan.js'
 import { session } from './session.js'
 import { $, make } from './shell-ui.js'
@@ -53,6 +55,11 @@ export function repeatForm(el, host) {
   // What a pattern repeats stands above it.
   const rows = was ? session.state.features.slice(0, session.state.features.findIndex((f) => f.id === was.id)) : session.state.features
   const gone = new AbortController()
+  /** A line a pattern can stand along: a curve's, or a sketch's one chain. */
+  const leads = (f) => ['curve', 'sketch'].includes(f.kind) && !f.suppressed && !f.rolledBack
+  /** Along a curve: the planes across it where the copies stand, and so far from one to the next. */
+  let frames = null
+  let spacing = 0
   let along = null
   let fulls = null
   let axes = null
@@ -71,26 +78,38 @@ export function repeatForm(el, host) {
     if (!s.value) s.value = 'z'
     return s
   }
-  const mode = make('select', { id: 'rp-mode' }, make('option', { value: 'round', text: t('Round an axis') }), make('option', { value: 'row', text: t('In a row') }), make('option', { value: 'grid', text: t('In a grid') }))
+  const mode = make('select', { id: 'rp-mode' }, make('option', { value: 'round', text: t('Round an axis') }), make('option', { value: 'row', text: t('In a row') }), make('option', { value: 'grid', text: t('In a grid') }), ...(rows.some(leads) ? [make('option', { value: 'curve', text: t('Along a curve') })] : []))
   // An axis of the coordinates the part had before it was aligned again.
   const old = (which) => (before?.[which]?.startsWith('was') ? [make('option', { value: before[which], text: t('{axis} as it was then', { axis: was[which].axis.toUpperCase() }) })] : [])
   const axis = choice('rp-axis', before?.axis ?? reading?.ref ?? 'z', old('axis'))
   const axis2 = choice('rp-axis2', before?.axis2 ?? 'y', old('axis2'))
   const count = field('rp-count', before?.count ?? (reading ? 2 : 6), { min: '2', max: '500', step: '1' })
   const span = field('rp-span', before?.span ?? 360, { min: '1', max: '360', step: '15' })
-  const step = field('rp-step', before?.step ?? 10, { step: '1', 'data-mm': '' })
+  const step = field('rp-step', before?.step || 10, { step: '1', 'data-mm': '' })
   const count2 = field('rp-count2', before?.count2 ?? 2, { min: '1', max: '200', step: '1' })
   const step2 = field('rp-step2', before?.step2 ?? 10, { step: '1', 'data-mm': '' })
+  // A curve read off the scan, or a sketch's line; the last there is, as it was made for this.
+  const path = make('select', { id: 'rp-path' }, ...rows.filter(leads).map((f) => make('option', { value: String(f.id), text: f.name })))
+  path.value = String(before?.path ?? rows.findLast((f) => f.kind === 'curve' && leads(f))?.id ?? path.value)
+  const even = make('input', { type: 'checkbox', id: 'rp-even' })
+  even.checked = before?.mode === 'curve' && !before.step
+  const turns = make('input', { type: 'checkbox', id: 'rp-turn' })
+  turns.checked = before?.turn === true
   if (before) mode.value = before.mode
   const read = make('button', { class: 'small', id: 'rp-read', text: t('Count them on the scan'), title: t('Reads how often the scan repeats round this axis, at the height of what is picked'), click: () => countThem() })
   const label = (of, words) => make('label', { for: of.id, text: words })
   const deg = make('span', { class: 'dim', text: '°' })
   const roundOnly = [line(label(span, t('Over')), span, deg), line(read)]
   const rowOnly = [line(label(step, t('Spacing')), step)]
+  const tick = (box, words, title) => make('label', { class: 'cut-tick', title }, box, make('span', { text: words }))
+  const axisOnly = [line(label(axis, t('Axis')), axis)]
+  const curveOnly = [line(label(path, t('Curve')), path), tick(even, t('Evenly to its end'), t('Round a closed one, evenly round')), tick(turns, t('Turn with the curve'), t('Each copy turns as the curve does, and leans with it too: on a rough scan a hole can come out a degree or two off square. Off, each is only moved.'))]
   const gridOnly = [line(label(axis2, t('And along')), axis2), line(label(count2, t('Rows')), count2), line(label(step2, t('Row spacing')), step2)]
   const numbers = make('div', { class: 'rp-copies', role: 'group', 'aria-label': t('The copies: press one to leave it out') })
   const holder = make('div')
-  if (asked.length) el.append(make('div', { class: 'cut-form cl-form' }, holder, line(label(mode, t('Repeat')), mode), line(label(axis, t('Axis')), axis), line(label(count, t('How many')), count), ...roundOnly, ...rowOnly, ...gridOnly, numbers, said))
+  // Said where it is chosen, and only of a line read off the scan: a sketch's does not lean.
+  const leans = make('p', { class: 'dim small', id: 'rp-leans', text: t('On a rough scan the copies can lean by a degree or two. Off, they all stand as the first does.') })
+  if (asked.length) el.append(make('div', { class: 'cut-form cl-form' }, holder, line(label(mode, t('Repeat')), mode), ...axisOnly, ...curveOnly, leans, line(label(count, t('How many')), count), ...roundOnly, ...rowOnly, ...gridOnly, numbers, said))
   else host.say(t('Pick a feature in the History first: a hole, a pocket, a boss.'), { bad: true })
 
   const ids = () => along?.ids() ?? []
@@ -110,7 +129,7 @@ export function repeatForm(el, host) {
     if (!f?.basisV) throw new Error(t('The axis of that element is not known.'))
     return { origin: f.origin, dir: f.basisV, ref: { kind: 'element', id } }
   }
-  const how = () => ({ mode: mode.value, axis: axes[0], axis2: axes[1], count: Math.max(1, Math.min(500, Math.round(Number(count.value)) || 1)), span: Number(span.value), step: Number(step.value) || 0, count2: Math.max(1, Math.min(200, Math.round(Number(count2.value)) || 1)), step2: Number(step2.value) || 0 })
+  const how = () => ({ mode: mode.value, ...(mode.value === 'curve' ? { path: Number(path.value), turn: turns.checked, frames: frames ?? [] } : {}), axis: axes[0], axis2: axes[1], count: Math.max(1, Math.min(500, Math.round(Number(count.value)) || 1)), span: Number(span.value), step: (mode.value !== 'curve' || !even.checked) && Number(step.value) || 0, count2: Math.max(1, Math.min(200, Math.round(Number(count2.value)) || 1)), step2: Number(step2.value) || 0 })
 
   /** The faces of what is repeated as the view has them: a place of theirs, their outline, and places on them to hold against the scan. */
   function look() {
@@ -144,9 +163,11 @@ export function repeatForm(el, host) {
     }))
     if (held) numbers.querySelector(`[data-copy="${held}"]`)?.focus()
     const bad = copies.filter((c) => c.k && state(c) === 'bad')
-    said.textContent = !copies.length ? '' : [tn(wanted().size, 'One copy.', '{n} copies.'), bad.length ? tn(bad.length, 'The scan does not show number {names}: leave it out, or look there.', 'The scan does not show numbers {names}: leave them out, or look there.', { names: bad.map((c) => c.k + 1).join(', ') }) : fits.size ? t('The scan shows each of them.') : hasTriangles() ? '' : t('How well each fits is not known: this scan has no triangles.')].filter(Boolean).join(' ')
+    said.textContent = !copies.length ? '' : [tn(wanted().size, 'One copy.', '{n} copies.'), apart(), bad.length ? tn(bad.length, 'The scan does not show number {names}: leave it out, or look there.', 'The scan does not show numbers {names}: leave them out, or look there.', { names: bad.map((c) => c.k + 1).join(', ') }) : fits.size ? t('The scan shows each of them.') : hasTriangles() ? '' : t('How well each fits is not known: this scan has no triangles.')].filter(Boolean).join(' ')
     host.sync()
   }
+  /** So far apart they stand, where that is not what was typed. */
+  const apart = () => (mode.value === 'curve' && even.checked && copies.length ? t('{far} from one to the next.', { far: lenText(spacing, 2) }) : '')
   function toggle(k) {
     if (!k) return
     if (!leftOut.delete(k)) leftOut.add(k)
@@ -157,7 +178,10 @@ export function repeatForm(el, host) {
   async function lay() {
     const mine = ++turn
     for (const x of roundOnly) x.hidden = mode.value !== 'round'
-    for (const x of rowOnly) x.hidden = mode.value === 'round'
+    for (const x of rowOnly) x.hidden = mode.value === 'round' || (mode.value === 'curve' && even.checked)
+    for (const x of axisOnly) x.hidden = mode.value === 'curve'
+    for (const x of curveOnly) x.hidden = mode.value !== 'curve'
+    leans.hidden = mode.value !== 'curve' || !turns.checked || rows.find((f) => f.id === Number(path.value))?.kind !== 'curve'
     for (const x of gridOnly) x.hidden = mode.value !== 'grid'
     if (!along) return
     try {
@@ -166,8 +190,20 @@ export function repeatForm(el, host) {
       axes = next
       const why = notRepeated(whole(), rows)
       if (why) throw new Error(why)
+      if (mode.value === 'curve') {
+        frames = null
+        const h = how()
+        // The engine measures from the middle of what the features change; here, of their faces.
+        const at = look()?.middle
+        if (!at) throw new Error(t('The faces of what is repeated are not on the part.'))
+        if (!(h.step > 0) && !even.checked) throw new Error(t('The spacing has to be above 0, or tick “Evenly to its end”.'))
+        const got = await standsAlong(rows.find((f) => f.id === h.path), at, h.count, h.step)
+        if (mine !== turn) return
+        frames = got.frames
+        spacing = got.step
+      }
       const h = how()
-      if (h.mode === 'round' ? !(h.span > 0 && h.span <= 360) : !(h.step > 0) || (h.mode === 'grid' && !(h.step2 > 0))) throw new Error(h.mode === 'round' ? t('Over an angle above 0°, up to 360°.') : t('The spacing has to be above 0. The other way along the axis: pick the last one and count from there.'))
+      if (h.mode !== 'curve' && (h.mode === 'round' ? !(h.span > 0 && h.span <= 360) : !(h.step > 0) || (h.mode === 'grid' && !(h.step2 > 0)))) throw new Error(h.mode === 'round' ? t('Over an angle above 0°, up to 360°.') : t('The spacing has to be above 0. The other way along the axis: pick the last one and count from there.'))
       host.say('')
     } catch (err) {
       if (mine !== turn) return
@@ -218,7 +254,7 @@ export function repeatForm(el, host) {
     return lay()
   }
 
-  for (const x of [mode, axis, axis2, count, span, step, count2, step2]) x.onchange = () => lay()
+  for (const x of [mode, axis, axis2, count, span, step, count2, step2, path, even, turns]) x.onchange = () => lay()
   $('#st-canvas').addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !copies.length || !seen) return
     let best = null
@@ -266,9 +302,8 @@ export function repeatForm(el, host) {
         if (had !== n && was.name === named(had)) set.name = free(named(n))
         r = await call('reverse_feature_update', { feature: was.id, set })
       } else {
-        const last = pattern.features.at(-1)
-        // Straight after what it repeats, so that what stands on that goes on standing on it.
-        r = await call('reverse_feature_add', { feature: { kind: 'pattern', name: free(named(n)), ...pattern }, ...(all.at(-1).id === last ? {} : { after: last }) })
+        const after = placeAfter(all, pattern)
+        r = await call('reverse_feature_add', { feature: { kind: 'pattern', name: free(named(n)), ...pattern }, ...(after === null ? {} : { after }) })
       }
       const why = r.ok ? r.json?.result?.status === 'failed' && r.json.result.message : r.error
       return why ? { ok: false, error: refusedSaid(why) } : { ...r, warn: beside(r.json) }

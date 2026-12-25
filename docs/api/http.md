@@ -1105,6 +1105,10 @@ The part's feature tree (`model.json`): `{ tree, edits, canRevert }`. `tree`
 has `parameters` (`id`, `name`, `expression`, `value`, `unit`) and `features`
 (`id`, `name`, `kind`, `status`, `label`, `value`, `unit`, `editable`, and a
 sketch's `dimensions`, a pattern's `pattern`: its counts and what drives them).
+A feature with more sizes than its one has them in `dimensions` too, their `id`
+the field's name: a thin wall's `thin.thickness`, a draft's `draftDeg`, a
+shell's own walls' `walls.0.thickness`. `loose` on a thin wall is how many of
+its ends no longer reach the part they were carried on to.
 A part with a pattern has `bodies` too (`id`, `name`, `faces`). `edits` are the changes made so far. `canRevert` says
 whether the part as first built can be returned to. `404` when the part has
 no tree.
@@ -1501,7 +1505,9 @@ shapes of this session (not the state's `seq`); with nothing changed since the
 last, the last is answered again. `bodies`: as they are now, given where the
 state was read before the engine had built them. `solid: false`: no closed
 solid, so no files and no `fit`. `faces` and `colours` say whether those files are there. `failed`:
-`{ id, name, message }[]`, the features that did not build. The session is saved
+`{ id, name, message }[]`, the features that did not build. `loose`:
+`{ [feature]: n }`, the thin walls of which n ends no longer reach the part they
+were carried on to (`looseends.js`). The session is saved
 beside the part after each new shape, so an engine page lost costs little.
 
 #### `POST /api/jobs/{id}/studio/body`
@@ -1558,6 +1564,16 @@ refused: none of them is done then.
 with `stl: true`, and the part put back as it was, also where the step is
 stopped. Answers `{ name, files, volume, size, state }`, mm³ and mm, or
 `{ name, error, state }` where it could not be built.
+
+#### `POST /api/jobs/{id}/studio/before`
+
+`{ feature, round: { body, between } }` or `{ feature, rays: { from, dir }[] }`:
+read on the part as it stood before that feature (`beforefeature.js`), and the
+part put back as it was, also where the reading fails or is stopped. Answers
+`{ read, state }` (the engine's `reverse_body_fillet_read` of the edges where the
+two sets of faces meet; `null` where they were not found), `{ hits, state }`
+(`reverse_body_probe`'s, ray by ray), or `{ error, state }`. No step of the
+history, but nothing undone before can be done again after it.
 
 #### `GET /api/jobs/{id}/studio/variants`, `POST …`
 

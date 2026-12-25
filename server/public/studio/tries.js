@@ -20,11 +20,12 @@ export const through = (call) => ({
 /**
  * What a box tries on the part: run(fn) lays fn's work on it as it stood before the box, undo() takes it back. fn is given the
  * engine's calls to make it by (and closing.js's io): left in the middle, or asked for otherwise, it gets no further than the
- * call under way. Asked for while one is worked out, another is let go, or with last comes in its place.
+ * call under way; stop, where given, ends that too, for one that is long. Asked for while one is worked out, another is let go,
+ * or with last comes in its place.
  */
-export function tries(host, said, { call, leave }) {
-  /** seen: the view shows what was tried; leaving: it is being taken back; work: what is under way. */
-  const now = { steps: 0, mark: null, laid: false, busy: false, gone: false, seen: false, leaving: false, work: null }
+export function tries(host, said, { call, leave, stop = null }) {
+  /** top: the steps with what was laid; seen: the view shows what was tried; leaving: it is being taken back; work: what is under way. */
+  const now = { steps: 0, top: 0, mark: null, laid: false, busy: false, gone: false, seen: false, leaving: false, work: null }
   let next = null
   /** The Stops there had been when this began. */
   let stops = 0
@@ -78,24 +79,30 @@ export function tries(host, said, { call, leave }) {
       if (halted()) throw new Error('left')
       now.laid = r.stands
       if (!r.stands) await back()
-      joinSteps(now.steps, session.state.steps)
+      now.top = session.state.steps
+      joinSteps(now.steps, now.top)
       said.textContent = r.text
     } catch (err) {
       said.textContent = ''
       // Started afresh, the engine holds the part as it was last saved: there is nothing to go back to.
       if (err.lost) now.mark = null
-      if (err.stopped || !halted()) host.say(err.message, err.stopped ? { warn: true } : { bad: true })
+      if (!now.leaving && (err.stopped || !halted())) host.say(err.message, err.stopped ? { warn: true } : { bad: true })
       await back().catch(() => {})
     }
   }
+  /** What was laid is on the part still: Undo in the window's head takes it off under the box, Redo puts it back. */
+  const stands = () => now.laid && session.state.steps >= now.top
   return {
     now,
     run,
+    stands,
     form: {
-      ready: () => now.laid && !now.busy,
-      make: async () => ({ ok: true, json: null, from: now.steps }),
+      ready: () => stands() && !now.busy,
+      // Nothing laid (a feature opened again and left as it is): no step of the box's to be one with others.
+      make: async () => ({ ok: true, json: null, from: stands() ? now.steps : session.state.steps }),
       async undo() {
         now.leaving = true
+        if (now.busy) stop?.().catch(() => {})
         try {
           await now.work
           await back()

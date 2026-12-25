@@ -8,8 +8,9 @@
 // feature like any others in the History, and one press of Undo.
 
 import { num } from '../format.js'
-import { t } from '../i18n.js'
+import { t, tn } from '../i18n.js'
 import { len, lenAsIs, tnu, tu, unitWord } from '../lengths.js'
+import { boxOf, cornersAt, oddBox } from './boxmaths.js'
 import { CLOSE_GAPS } from './cutmaths.js'
 import { showHandle } from './handle.js'
 import { elementOf, lineAt } from './regionpick.js'
@@ -373,13 +374,14 @@ const LOFT = {
 // ---- Primitive
 
 const PRIMITIVE = {
-  hint: () => t('Click a round, coned, ball or ring face'),
-  what: () => t('A round, coned, ball or ring face'),
-  kinds: ['round', 'cone', 'ball', 'ring'],
+  hint: () => t('Click a round, coned, ball or ring face, or a flat one of a box'),
+  what: () => t('A round, coned, ball or ring face, or a box’s flat one'),
+  kinds: ['round', 'cone', 'ball', 'ring', 'flat'],
   fields: [],
   op: true,
   async build(list, held) {
-    if (list.some((r) => !['round', 'cone', 'ball', 'ring'].includes(r.kind))) throw new Error(t('A solid of its own is made from a round, coned, ball or ring face.'))
+    if (list.length === 1 && list[0].kind === 'flat') return box(lying(list[0]), held)
+    if (list.some((r) => !['round', 'cone', 'ball', 'ring'].includes(r.kind))) throw new Error(t('A solid of its own is made from a round, coned, ball or ring face, or one flat face of a box.'))
     const r = lying(list[0])
     const places = await placesOf([r.id])
     const out = r.out ?? (r.axis ? looksOut(places.P, places.N, { at: r.at, dir: r.axis }) : true)
@@ -388,6 +390,39 @@ const PRIMITIVE = {
     await add({ kind: 'extract', element: e.id, op: cut ? 'cut' : adding() })
     return { values: { op: cut ? 'cut' : 'add' }, said: [e.fit?.radius ? tu('Ø {n} mm, as long as it was scanned.', { n: lenAsIs(r3(2 * e.fit.radius)) }) : t('As large as it was scanned.')] }
   },
+}
+
+/** A box from its flat face and the walls beside it, or a pocket from its floor: a sketch of its outline, pulled. */
+async function box(face, held) {
+  const caps = regions.list.regions.filter((r) => r.kind === 'flat').map(lying)
+  const b = await boxOf(face, { regionOf: (id) => regionOf(id) && lying(regionOf(id)), placesOf, caps, bounds: session.state.scan.bounds, reach: Math.max(4 * held.tolerance, 0.03 * span(session.state.scan.bounds)) })
+  if (b.why) throw new Error(t('No flat wall was found beside this face: a box needs one at least.'))
+  const cut = held.op ? held.op === 'cut' : b.cut
+  const [lo, hi] = [b.min[2], b.max[2]].map(r3)
+  const size = [0, 1].map((k) => r3(b.max[k] - b.min[k]))
+  if (!(Math.min(...size, hi - lo) > 0.05)) throw new Error(t('These faces enclose no box: use Extrude instead.'))
+  const plane = b.axis === null ? { kind: 'oriented', point: b.dir.map((v) => v * lo), normal: b.dir } : { kind: 'world', axis: AXES[b.axis], offset: r3(b.dir[b.axis] * lo) }
+  const f = await frameOf(plane)
+  const c = cornersAt(b, lo).map((p) => [f.basisU, f.basisV].map((d) => dot(p.map((v, i) => v - f.origin[i]), d)))
+  // Along the sheet's own ways a rectangle, which keeps its sizes as dimensions; askew on it four lines.
+  const level = Math.abs(dot(b.u, f.basisU)) > 1 - 1e-9 || Math.abs(dot(b.u, f.basisV)) > 1 - 1e-9
+  const ends = [0, 1].map((k) => c.map((p) => p[k]))
+  const shape = level ? { shapes: [{ kind: 'rectangle', from: ends.map((l) => r3(Math.min(...l))), to: ends.map((l) => r3(Math.max(...l))) }] } : { entities: c.map((a, i) => ({ kind: 'line', a, b: c[(i + 1) % 4] })) }
+  const sketch = await add({ kind: 'sketch', plane, sketch: shape })
+  const way = Math.sign(dot(f.normal ?? b.dir, b.dir)) || 1
+  const deep = hi - lo + (cut && b.through ? OPENS_MM : 0)
+  await add({ kind: 'extrude', sketchId: sketch, extent: { kind: 'distance', from: 0, to: r3(way * deep) }, op: cut ? 'cut' : adding() })
+  return {
+    values: { op: cut ? 'cut' : 'add' },
+    said: [
+      tu('A box of {a} × {b} × {c} mm.', { a: len(size[0], 2), b: len(size[1], 2), c: len(hi - lo, 2) }),
+      b.unseen ? tn(b.unseen, 'On {n} side no wall was scanned: it ends where the face does.', 'On {n} sides no wall was scanned: they end where the face does.') : '',
+      b.endOn ? '' : t('No face was scanned at its far end: it ends where the walls do.'),
+      b.leans ? t('The walls lean {deg}°, which a box leaves out: Extrude keeps it.', { deg: num(b.leans, 1) }) : '',
+      oddBox(b) ? t('The face fills {share} % of the box’s side: Extrude follows its outline.', { share: num(100 * b.fills, 0) }) : '',
+      cut && b.through ? tu('Cut {n} mm on where it opens.', { n: len(OPENS_MM, 0) }) : '',
+    ],
+  }
 }
 
 export const WIZARDS = { extrude: EXTRUDE, revolve: REVOLVE, pipe: PIPE, loft: LOFT, primitive: PRIMITIVE }

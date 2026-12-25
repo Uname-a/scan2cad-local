@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PARTS, makeScan } from '../bench/parts.js'
 import { pickMesh } from '../public/mesh/meshpick.js'
+import { edgeFeature, edgeTries } from '../public/studio/edgemaths.js'
 import { firstTries, isMade, leftTo, madeOf, nextTries, offPart, shareIn, worthIt } from '../public/studio/everymaths.js'
 import { RegionWork } from '../public/studio/regionwork.js'
 
@@ -63,6 +64,12 @@ test('what stands along an edge, and what has no shape, is not tried', () => {
   const near = (...angles) => angles.map((angleDeg, i) => ({ id: 10 + i, length: 20, angleDeg }))
   assert.equal(leftTo({ kind: 'round', near: near(2, -3) }), 'round')
   assert.equal(leftTo({ kind: 'round', near: near(90, 88) }), null)
+  // A small round's faces, a corner where three meet, and a ball at the end of a bar.
+  assert.equal(leftTo({ kind: 'round', r: 3, area: 45, triangles: 1000, near: near(16, 17) }, true), 'round')
+  assert.equal(leftTo({ kind: 'round', r: 30, area: 45, triangles: 1000, near: near(16, 17) }, true), null)
+  assert.equal(leftTo({ kind: 'round', r: 3, area: 45, triangles: 1000, near: near(16, 17) }), null)
+  assert.equal(leftTo({ kind: 'ball', near: near(3, 4, 6) }, true), 'round')
+  assert.equal(leftTo({ kind: 'ball', near: near(3) }, true), null)
   assert.equal(leftTo({ kind: 'flat', near: near(45, 44) }), 'chamfer')
   assert.equal(leftTo({ kind: 'flat', near: near(90, 90, 90, 90) }), null)
   assert.equal(leftTo({ kind: 'free', near: [] }), 'free')
@@ -90,4 +97,21 @@ test('a try is kept only where the scan fits better by a fair part of what it is
   assert.equal(shareIn({ within: 80, read: 90, far: { count: 10 } }), 0.8)
   assert.equal(shareIn({ within: 80, read: 90, far: { inside: 4, outside: { count: 6 } } }), 0.8)
   assert.equal(shareIn(null), 0)
+})
+
+test('rounds and bevels go on the edges a region stands along, those of one size as one', () => {
+  const strip = (x, z) => Float32Array.from({ length: 30 }, (_, i) => [x, Math.floor(i / 3), z][i % 3])
+  const left = [
+    { id: 1, area: 40, why: 'round', P: strip(0.8, 9.2) },
+    { id: 2, area: 30, why: 'round', P: strip(19.2, 9.2) },
+    { id: 3, area: 20, why: 'chamfer', P: strip(40.5, 9.5) },
+  ]
+  const at = (x) => [x, 5, 10]
+  const rounds = [{ mid: at(0), round: true, radius: 2.98, sigma: 0.02 }, { mid: at(20), round: true, radius: 3.04 }, { mid: at(41), round: true, radius: 1.1 }, { mid: at(80), round: true, radius: 3 }, { mid: at(0), radius: 3 }]
+  const bevels = [{ mid: at(0), chamfer: true, distance: 2 }, { mid: at(41), chamfer: true, distance: 1.02 }]
+  const got = edgeTries([{ body: 'b1', which: 'fillet', edges: rounds }, { body: 'b1', which: 'chamfer', edges: bevels }], left)
+  assert.deepEqual(got.map((g) => [g.which, g.size, g.ids, g.mids.length, g.area]), [['fillet', 3, [1, 2], 2, 70], ['chamfer', 1, [3], 1, 20]])
+  assert.deepEqual(edgeFeature(got[1]), { kind: 'chamfer', body: 'b1', edges: [{ through: { at: at(41) } }], distance: 1, skipFailing: true })
+  assert.equal(edgeFeature(got[0]).radius, 3)
+  assert.deepEqual(edgeTries([], left), [])
 })

@@ -13,6 +13,14 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
   or a plane, so that one half can be moved or leaned alone. Both stand beside a
   face picked in the view too.
 
+- **The pieces of a cut shown before one is kept.** *Cut and sew* and *Cut, keep a
+  side* draw every piece the cut makes, those that stay in colour, and you click
+  any of them to keep it or drop it, several if you like. Surfaces are sewn over
+  gaps up to a length you type, and it says how many were joined, the widest gap
+  and what is still open. *Fill an opening* can draw its patch from the edges
+  alone where the scan shows nothing, and takes any number of edges then.
+  *Offset the body* takes a surface too.
+
 - **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
   cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
   as the body it made, at its place in the history, and the steps after it are

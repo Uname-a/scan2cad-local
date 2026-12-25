@@ -756,6 +756,9 @@ test('the engine’s tools as the window lists them', () => {
   assert.deepEqual(kinds, ['sketch', 'fillet'])
   // An engine that says nothing of its tools: by their names; when unsure, it may change the part.
   assert.deepEqual(['scan_qa', 'reverse_body_check', 'reverse_feature_add', 'new_thing'].map((name) => toolChanges({ name })), [false, false, true, true])
+  assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview: true }), false, 'the pieces of a cut only looked at')
+  for (const preview of [false, null, undefined, 1, 'true', 'brief', {}, []]) assert.equal(toolChanges({ name: 'reverse_feature_add' }, { feature: { kind: 'split' }, preview }), true, `preview: ${JSON.stringify(preview)} is no look`)
+  assert.equal(toolChanges({ name: 'reverse_feature_remove' }, { preview: true }), true, 'nor is it on another tool')
   assert.equal(toolList(new Map([['a_b', { name: 'a_b', description: 'Does it. Well.' }]])).tools[0].title, 'Does it.')
   const s = { features: [{ id: 3, name: 'Lug pad' }], parameters: [{ id: 1, name: 'width' }] }
   assert.equal(didLine({ title: 'Suppress features' }, { features: [3, 'Hole 1'] }, {}, s), 'Suppress features: Lug pad, Hole 1')

@@ -138,9 +138,9 @@ const ONLY_WRITES = /^(export_|reverse_export_|mesh_export|deviation_export$|pro
 /** Tools that only read, by their names: for an engine that does not say. */
 const READS = /(_list|_read|_get|_describe|_check|_compare|_review|_probe|_schema|_state|_recent|_query|_nearest|_inspect|_doctor|_candidates|_preview|_hotspots|_evidence)$|^(scan_qa|guide_read|view_render|history_checkpoint|reverse_build)$/
 
-/** Whether a tool may change the part: false only where it is known not to. */
-export function toolChanges(tool) {
-  if (ONLY_WRITES.test(tool.name)) return false
+/** Whether a tool may change the part: false only where it is known not to, as a cut's pieces only looked at (args), by preview: true and nothing like it. */
+export function toolChanges(tool, args = null) {
+  if (ONLY_WRITES.test(tool.name) || (tool.name === 'reverse_feature_add' && args?.preview === true)) return false
   const says = tool.annotations?.readOnlyHint
   return typeof says === 'boolean' ? !says : !READS.test(tool.name)
 }
@@ -876,10 +876,10 @@ export class Studio {
     return this.#of(id).life
   }
 
-  /** Whether a tool of the engine's may change the part, by its name. */
-  changes(tool) {
+  /** Whether a tool of the engine's may change the part, by its name and what it is given. */
+  changes(tool, args) {
     const def = this.engine.tools?.get(tool)
-    return Boolean(def) && toolChanges(def)
+    return Boolean(def) && toolChanges(def, args)
   }
 
   /** The calls under way and waiting are stopped; how many. */
@@ -1015,7 +1015,7 @@ export class Studio {
     if (tool === 'bananascan_batch') return no('Run the tools one at a time.')
     const checked = confineCall(tool, args ?? {}, s.dir, def)
     if (checked.refused) return no(checked.refused)
-    const changes = toolChanges(def)
+    const changes = toolChanges(def, args)
     const how = { history_undo: 'undo', history_redo: 'redo', history_restore: 'restore' }[tool] ?? null
     try {
       return await this.#then(s, tool, async (calls) => {

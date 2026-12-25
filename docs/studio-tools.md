@@ -155,7 +155,10 @@ elements picked together, not through the Construct box.
 window on a made-up part of four planes, a cylinder and a domed top: six fitted
 surfaces closed into a solid in one press, its STEP read back closed; the same
 undone, done again and tried with nothing carried on; its top filled with a
-patch; the solid cut by a surface, each side clicked in turn.
+patch; the solid cut by a surface, each side clicked in turn. Again with the
+pieces shown: kept and dropped by clicks in the view and in the box; two sheets
+sewn over a gap of 0.3 mm; an opening filled from its edges alone, touching and
+tangent; a surface offset through *Offset the body*.
 
 What holds a sketch, and *Size it all* (X14), were tried in Studio's window on an
 outline fitted to the bench bracket: four pieces held by the scan alone, fully

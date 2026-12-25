@@ -356,7 +356,7 @@ all four:
 | | Design X | QuickSurface Pro | Now | Missing |
 |---|---|---|---|---|
 | One fitted surface | Mesh Fit | Fit Surface | Yes, its net seen on the scan | Its flow turned, its edges held (X23, the engine's) |
-| Trim, extend, fill, sew by hand | A full set | Trim by picking pieces | Cut, filled and sewn by hand; the pieces are not shown apart yet | X24 |
+| Trim, extend, fill, sew by hand | A full set | Trim by picking pieces | Cut, filled, offset and sewn by hand; the pieces of a cut shown, each clicked to keep or drop | X24 |
 | Automatic, always closed | Auto Surface | Automatic surface | Closes some parts | X25 |
 | Drawn patch by patch | Exact Surfacing | Free Form | Yes, in Studio's view | A body's edge as a boundary (X26); X27 |
 | Free and prismatic in one part | Hybrid modelling, with the same kernel | Its usual way | Freeform pieces on a base of profiles (`ROADMAP.md` A6) | X28 |
@@ -912,7 +912,7 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   roof is fitted from its region in three clicks, tangent to the wall's
   round along one edge to within 0.5°.
 - **X24 · both · L · P1 · Surfaces trimmed, carried on, filled and sewn by
-  hand.** A **Trim** box in which surfaces and bodies cut each other and
+  hand: built 24 December.** A **Trim** box in which surfaces and bodies cut each other and
   the pieces are shown apart, each clicked to keep or drop, with the result
   previewed and the open edges that remain drawn in red (the engine's
   `trim` decides by itself today and answers "not closed, N open edges").
@@ -948,11 +948,34 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   left two edges open, 60 mm, and said so); the solid cut by a surface, either
   side clicked. The surfaces were fitted by the engine's own calls, not by
   clicks, on a made scan: a real scan and a tutorial followed by hand are left.
-  *Left, for the engine* (the calls are in `FEATURES.md`, engine table, row
-  6): the pieces shown apart before one is kept; a piece that is neither the
-  largest, the smallest nor on the scan; a surface itself drawn, not only its
-  edges; sewing with a tolerance; an offset of a surface; a fill where the scan
-  shows nothing; a solid of faces the scan does not show.
+  *Its second part built 24 December*, with what the engine has gained
+  (`7d8cde7`), in the same boxes (`studio/pieces.js`): **the pieces shown**,
+  every one a cut would make drawn before any is kept (a `split` with
+  `preview: true`), those that stay in colour, the others pale, each clicked in
+  the view or by its size in the box; kept by a place on each (`keep: { at }`),
+  so several may stay, or none, and the surface then only cuts the others. If the
+  others, cut by then, part a surface less than the pieces shown, more of it
+  stays and that is said. **Sewn** by `boolean` with `solid: true`, over gaps up
+  to a length typed (1 mm at most), and said: how many were joined, the widest
+  gap, the edges still open; the surfaces go into the solid, so none has to be
+  put out of sight any more but those of an older Trim. **Fill** from the edges
+  alone too (`fill`), any number of them, also by itself where the scan shows
+  nothing. **Offset the body** takes a surface, and Studio's *Trim* takes the
+  surfaces it closes.
+  *Tried* in the window on the same made-up part: the 31 pieces of its six
+  surfaces shown in 13 to 15 s (most of it carrying the surfaces on), nothing of
+  it left among the features; the right ones chosen already; one press to a valid
+  solid of 21,854 mm³ and 6 faces, all of the scan within 0.1 mm (rms 0.016 mm),
+  its STEP read back closed, one undo. The top left out: 4 edges open, 147.0 mm,
+  said and red; filled on the scan (21,859 mm³) and from its edges (21,851 mm³),
+  valid, the latter's STEP read back closed. A block of 14,400 mm³ cut by two
+  sheets: the two outer of its three pieces kept, 4680 and 3420 mm³. Two sheets
+  0.3 mm apart: not sewn as they are, sewn with 0.5 typed, "the widest gap sewn
+  over is 0.300 mm". A window cut in a round sheet, filled tangent: within 0.001 mm
+  of the round.
+  *Left:* a real scan and a tutorial followed by hand; a surface itself drawn while
+  it is not being cut; tangent over the made part's top, where the walls stand
+  steep to the patch and the kernel lays none (refused and said).
 - **X25 · engine · L · P1 · An automatic surface that always closes.**
   `reverse_network_auto` lays patches along the scan's creases and leaves
   out what it cannot lay out (the bracket: 72 %). From Studio it covered a
@@ -1305,11 +1328,11 @@ Kept, and not traded for parity; some are the reason to move.
 
 What is left of it, as `FEATURES.md` has it (its batches 4, 9, 12 and 13):
 step 1 waits for you but for X2, which is built; steps 2 and 3 are built;
-of step 4 X23 and X26 are but for what the engine lacks, and X24 and X25
-are left; of step 5 X36; then 6 to 8. Two changes: X21's Extend came
+of step 4 X23 and X26 are but for what the engine lacks, X24 is built, X25
+is left; of step 5 X36; then 6 to 8. Two changes: X21's Extend came
 before X24, which needs it (built 24 December), and X30 before X27, whose
-proof uses its zebra. X24's three boxes are built since, but for what the
-engine lacks.
+proof uses its zebra. X24's three boxes are built since, with what the engine
+gained for them.
 X44 orders the P2s alone, so the P1s do not wait for it.
 
 1. **First:** X44 run once as the baseline (yours: your parts, your hand,

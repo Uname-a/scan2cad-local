@@ -7,6 +7,9 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **Parts with free curves are drawn as half too.** A sketch whose curve runs
+  over the part's mirror plane, or whose arc crosses it twice, is cut there and
+  mirrored like the others, so its sizes are one side's.
 - **A copy to send.** *More files* has a line for one file with the part in 3D,
   its deviation colours, the verdict and its numbers. Whoever gets it opens it
   in a browser: no app and no internet needed. Nothing is uploaded; you send

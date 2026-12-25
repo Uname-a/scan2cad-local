@@ -3,6 +3,7 @@
 // best side kept where it fits as well, and a side the scan never saw left out.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { splineCurve } from '../src/splinecut.js'
 import { brokenPlanes, brokenSlices, matchedReach, middlePlane, mirrorPart, sideWords, throughRoundAxis, wholeByMirror, halveSketch, halveSketches, intoHalf } from '../src/mirror.js'
 
 const seen = (lo, hi) => ({ lo, hi, from: ['face', 'face'] })
@@ -265,8 +266,8 @@ test('a sketch cut to its kept half: lines across the plane cut there, pieces pa
   // The −X side kept instead: the mirror image.
   const other = halveSketch(sketch, { n: [1, 0], c: 0, keep: -1 })
   assert.ok(other.sketch.entities.some((e) => e.id === 5) && !other.sketch.entities.some((e) => e.id === 6))
-  // A curve across the plane cannot be cut: left whole.
-  assert.equal(halveSketch({ entities: [...sketch.entities, { id: 20, kind: 'spline', points: [[-2, 8], [0, 9], [2, 8]] }] }, { n: [1, 0], c: 0, keep: 1 }), null)
+  // A piece of a kind not known across the plane cannot be cut: left whole.
+  assert.equal(halveSketch({ entities: [...sketch.entities, { id: 20, kind: 'ellipse', points: [[-2, 8], [0, 9], [2, 8]] }] }, { n: [1, 0], c: 0, keep: 1 }), null)
   // Nothing past the plane: nothing to do.
   assert.equal(halveSketch({ entities: [byId.get(6)] }, { n: [1, 0], c: 0, keep: 1 }), null)
 })
@@ -302,12 +303,75 @@ test('a circle across the mirror plane halved to its arc on the kept side, an ar
   const end = halveSketch({ entities: [{ id: 1, kind: 'arc', c: [0, 0], r: 5, start: 0, sweep: Math.PI }, { id: 2, kind: 'line', a: [-5, 0], b: [5, 0] }] }, { n: [1, 0], c: 0, keep: 1 })
   const quarter = end.sketch.entities.find((e) => e.id === 1)
   assert.ok(near(quarter.start, 0) && near(quarter.sweep, Math.PI / 2))
-  // One crossing the plane twice with its middle past it would be two pieces: left whole.
-  assert.equal(halveSketch({ entities: [{ id: 1, kind: 'arc', c: [3, 0], r: 5, start: Math.PI / 2, sweep: Math.PI }] }, { n: [1, 0], c: 0, keep: 1 }), null)
+  // One crossing the plane twice with its middle past it is two of one centre and one radius, each closed along the plane.
+  const slot = { entities: [{ id: 1, kind: 'arc', c: [3, 0], r: 5, start: Math.PI / 2, sweep: Math.PI }, { id: 2, kind: 'line', a: [3, -5], b: [3, 5] }], constraints: [{ id: 3, kind: 'coincident', p: { entity: 1, at: 'a' }, q: { entity: 2, at: 'b' } }, { id: 4, kind: 'coincident', p: { entity: 1, at: 'b' }, q: { entity: 2, at: 'a' } }, { id: 5, kind: 'radius', entity: 1, value: 5 }, { id: 6, kind: 'pointOn', p: { entity: 1, at: 'center' }, on: { line: 2 } }] }
+  const two = halveSketch(slot, { n: [1, 0], c: 0, keep: 1 })
+  const [upper, lower] = two.sketch.entities.filter((e) => e.kind === 'arc')
+  const off = Math.acos(3 / 5)
+  assert.ok(near(upper.start, Math.PI / 2) && near(upper.sweep, Math.PI / 2 - off))
+  assert.ok(near(lower.start, Math.PI + off) && near(lower.sweep, Math.PI / 2 - off))
+  assert.deepEqual([two.cut, two.closed, upper.id, lower.id !== 1], [1, 1, 1, true])
+  const rel = (kind) => two.sketch.constraints.filter((c) => c.kind === kind)
+  assert.deepEqual(rel('coincident').slice(0, 2).map((c) => [c.p, c.q]), [[{ entity: 1, at: 'a' }, { entity: 2, at: 'b' }], [{ entity: lower.id, at: 'b' }, { entity: 2, at: 'a' }]], 'the far end met by the piece that has it now')
+  assert.deepEqual([rel('concentric'), rel('equal')].map(([c]) => [c.a, c.b]), [[1, lower.id], [1, lower.id]])
+  assert.deepEqual([rel('radius').length, rel('pointOn')[0].p], [1, { entity: 1, at: 'center' }])
+  assert.equal(new Set(two.sketch.entities.concat(two.sketch.constraints).map((x) => x.id)).size, two.sketch.entities.length + two.sketch.constraints.length, 'no id twice')
   // A circle wholly on the kept side is left as it is, and one wholly past it dropped.
   const apart = halveSketch({ entities: [...sketch.entities.slice(0, 4), { id: 5, kind: 'circle', c: [8, 0], r: 2 }, { id: 8, kind: 'circle', c: [-8, 0], r: 2 }] }, { n: [1, 0], c: 0, keep: 1 })
   assert.equal(apart.sketch.entities.find((e) => e.id === 5).kind, 'circle')
   assert.ok(!apart.sketch.entities.some((e) => e.id === 8))
+})
+
+test('a spline across the mirror plane cut there, the curve kept as it lay', () => {
+  const on = { n: [1, 0], c: 0, keep: 1 }
+  /** How far a cut piece strays from the whole curve, mm. */
+  const strays = (whole, piece) => {
+    const [w, c] = [splineCurve(whole), splineCurve(piece)]
+    const line = Array.from({ length: 4001 }, (_, i) => w.at((w.end * i) / 4000))
+    return Math.max(...Array.from({ length: 101 }, (_, i) => c.at((c.end * i) / 100)).map((p) => Math.min(...line.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))))
+  }
+  // A lever's top edge, run into a side tangent at its right end, through a point a dimension names.
+  const top = { id: 1, kind: 'spline', pts: [[-12, 3], [-10, 8], [-4, 11], [3, 12], [9, 9], [12, 3]], endDir: -Math.PI / 2, points: [[-4, 11], [3, 12]] }
+  const sketch = {
+    entities: [top, { id: 2, kind: 'line', a: [12, 3], b: [12, -4] }, { id: 3, kind: 'line', a: [12, -4], b: [-12, -4] }, { id: 4, kind: 'line', a: [-12, -4], b: [-12, 3] }],
+    constraints: [
+      { id: 10, kind: 'coincident', p: { entity: 1, at: 'b' }, q: { entity: 2, at: 'a' } },
+      { id: 11, kind: 'tangent', a: 1, b: 2 },
+      { id: 12, kind: 'coincident', p: { entity: 1, at: 'a' }, q: { entity: 4, at: 'b' } },
+      { id: 13, kind: 'distance', p: { entity: 1, at: 'p4' }, q: { line: 3 }, value: 13 },
+      { id: 14, kind: 'distance', p: { entity: 1, at: 'p1' }, q: { line: 3 }, value: 12 },
+    ],
+  }
+  const h = halveSketch(sketch, on)
+  const half = h.sketch.entities.find((e) => e.kind === 'spline')
+  assert.deepEqual([h.cut, h.dropped, h.closed], [2, 1, 1])
+  assert.ok(Math.abs(half.pts[0][0]) < 1e-9 && half.pts.at(-1)[0] === 12 && half.endDir === top.endDir && half.startDir === undefined)
+  assert.ok(half.pts.length <= 7, `${half.pts.length} points`)
+  assert.ok(strays(top, half) < 0.012)
+  assert.deepEqual(half.points, [[3, 12]], 'settled on its own side of the scan')
+  const by = new Map(h.sketch.constraints.map((c) => [c.id, c]))
+  assert.ok(by.has(10) && by.has(11) && !by.has(12) && !by.has(14), 'its joint and its way there kept, what named the side gone left out')
+  const named = by.get(13).p
+  assert.deepEqual(half.pts[Number(named.at.slice(1))].map((v) => Math.round(v * 1e6) / 1e6), [9, 9], 'the point the dimension names, by its new place')
+  // The other side kept: the joint at its other end, the tangent gone with the end it stood at.
+  const other = halveSketch(sketch, { ...on, keep: -1 }).sketch.constraints.map((c) => c.id)
+  assert.ok(other.includes(12) && other.includes(14) && !other.includes(11))
+
+  // A closed one is open once cut, whichever point it is drawn from; one across the plane twice is two.
+  const oval = { id: 1, kind: 'spline', closed: true, pts: Array.from({ length: 10 }, (_, i) => [15 * Math.cos((i * Math.PI) / 5), 9 * Math.sin((i * Math.PI) / 5)]) }
+  for (const keep of [1, -1]) {
+    const o = halveSketch({ entities: [oval] }, { ...on, keep })
+    const e = o.sketch.entities.find((x) => x.kind === 'spline')
+    assert.ok(!e.closed && o.closed === 1 && strays(oval, e) < 0.012)
+    assert.ok(e.pts.every((p) => p[0] * keep > -1e-6))
+  }
+  const wave = { id: 1, kind: 'spline', pts: [[10, 0], [-4, 3], [-4, 9], [10, 12]] }
+  const w = halveSketch({ entities: [wave, { id: 2, kind: 'line', a: [10, 12], b: [10, 0] }], constraints: [{ id: 5, kind: 'coincident', p: { entity: 1, at: 'b' }, q: { entity: 2, at: 'a' } }] }, on)
+  const parts = w.sketch.entities.filter((e) => e.kind === 'spline')
+  assert.deepEqual([parts.length, w.cut, w.closed], [2, 1, 1])
+  assert.deepEqual(w.sketch.constraints.find((c) => c.id === 5).p, { entity: parts[1].id, at: 'b' })
+  // Wholly to one side, or only touching the plane: as it is.
+  assert.equal(halveSketch({ entities: [{ id: 1, kind: 'spline', pts: [[0, 0], [5, 4], [0, 8]] }] }, on), null)
 })
 
 test('a plate with a centred bore drawn as half: its region picked by key taken by the point inside it, moved onto the kept side', async () => {

@@ -85,9 +85,17 @@ agent tools and the command line. Nothing is taken out of Engineer.
   the third, its pocket across the plane, fits worse as half and stays whole.
   A circle or an arc across the plane is cut to its arc on the kept side, and
   the mirror runs through a bore's axis (not a boss's) since 27 November: the
-  bench plate halves through its bore at 99.4 %, 8 of 8 sizes. Still open: a
-  spline across the plane leaves its sketch whole, as does an arc that crosses
-  it twice.
+  bench plate halves through its bore at 99.4 %, 8 of 8 sizes. **Splines, and
+  an arc that crosses twice, 24 December.** A spline across the plane is cut
+  there (splinecut.js): its own curve, worked out as the engine draws it, taken
+  on the kept side through as many points as hold it within 0.01 mm, its
+  direction at the cut kept. An arc that crosses twice, its middle past the
+  plane, leaves two, about one middle and of one size. Tried in the engine on
+  three drawn sketches, not on a scan: a cam of one closed spline halves to 50.00 % of its
+  volume; a lever with a spline over the plane comes to its whole again within
+  0.005 %, its two halves added up; a slot with such an arc, whose far side
+  alone was built, within 0.012 % with the near one worked out. No bench part
+  has either.
   **A broken part made whole by its mirror (26 November)** on the built-in route
   (mirror.js wholeByMirror): across a plane through a bore or boss, or the
   scan's symmetry plane, kept where it matches the scan of the broken side up

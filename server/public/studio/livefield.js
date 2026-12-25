@@ -12,6 +12,7 @@
 // Plain functions, for the worker (live.worker.js) and the tests.
 
 import { colourOf } from '../deviation.js'
+import { rmsReach } from '../mesh/signed.js'
 
 /** Past this there is no reading, as with the part's own (mesh/signed.js), mm. */
 export const REACH = 2
@@ -218,21 +219,81 @@ export function readings(d0, at, op) {
   return { d, mask }
 }
 
-/** What readings come to: { read, within (share of them within ±T, %), rms, bars: how many in each, the first and last all beyond ±R }; only: a mask. */
-export function tellOf(d, T, R, only = null) {
+/** What readings come to: { read, within (share of them within ±T, %), rms (of those within near, mm), bars: how many in each, the first and last all beyond ±R }; only: a mask. */
+export function tellOf(d, T, R, only = null, near = rmsReach(T)) {
   const bars = new Array(BARS + 2).fill(0)
   let read = 0
   let within = 0
   let sum = 0
+  let summed = 0
   for (let i = 0; i < d.length; i++) {
     const v = d[i]
     if (v !== v || (only && !only[i])) continue
     read++
     if (Math.abs(v) <= T) within++
-    sum += v * v
+    if (Math.abs(v) <= near) (sum += v * v), summed++
     bars[v <= -R ? 0 : v >= R ? BARS + 1 : 1 + Math.min(BARS - 1, Math.floor(((v + R) / (2 * R)) * BARS))]++
   }
-  return { read, within: read ? (100 * within) / read : null, rms: read ? Math.sqrt(sum / read) : null, bars }
+  return { read, within: read ? (100 * within) / read : null, rms: summed ? Math.sqrt(sum / summed) : null, bars }
+}
+
+/** Over this many points a spot is a place, not a stray reading. */
+const PLACE_POINTS = 3
+/**
+ * Where the scan lies over ±T from the part, the largest places first: [{ n, kind: 'missing' (the scan stands out of the part) or
+ * 'excess', maxDepth, mean, at: the point furthest off, points }], as the engine's review has them (public/places.js). P, d: the points and their
+ * readings; far(p): how far a point with none lies, signed. For the scan as opened while the engine holds its mesh edited (dock.js).
+ */
+export function worstPlaces(P, d, { T, far, most = 8 }) {
+  const [lo, hi] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+  for (let i = 0; i < P.length; i++) (lo[i % 3] = Math.min(lo[i % 3], P[i])), (hi[i % 3] = Math.max(hi[i % 3], P[i]))
+  // Cells some three points wide, the scan's surface taken for that of its box.
+  const [x, y, z] = hi.map((v, k) => v - lo[k])
+  const size = Math.max(1e-3, 3 * Math.sqrt((2 * (x * y + y * z + z * x)) / Math.max(1, d.length)))
+  const cells = new Map()
+  const key = (c, side) => `${side}|${c.join()}`
+  for (let i = 0; i < d.length; i++) {
+    let v = d[i]
+    if (Math.abs(v) <= T) continue
+    const p = [P[3 * i], P[3 * i + 1], P[3 * i + 2]]
+    const c = p.map((q, k) => Math.floor((q - lo[k]) / size))
+    if (v !== v) {
+      // One of a cell read for all that have no reading there.
+      const k = key(c, 'far')
+      if (!cells.has(k)) cells.set(k, far(p))
+      v = cells.get(k)
+      if (!(Math.abs(v) > T)) continue
+    }
+    const k = key(c, v > 0 ? '+' : '-')
+    const cell = cells.get(k) ?? { c, side: v > 0 ? '+' : '-', points: 0, sum: 0, worst: 0, at: null }
+    cell.points++
+    cell.sum += v
+    if (Math.abs(v) > Math.abs(cell.worst)) Object.assign(cell, { worst: v, at: p })
+    cells.set(k, cell)
+  }
+  const places = []
+  const seen = new Set()
+  for (const [k, first] of cells) {
+    if (!first?.c || seen.has(k)) continue
+    seen.add(k)
+    const place = { points: 0, sum: 0, worst: 0, at: null }
+    for (const stack = [first]; stack.length;) {
+      const { c, side, points, sum, worst, at } = stack.pop()
+      place.points += points
+      place.sum += sum
+      if (Math.abs(worst) > Math.abs(place.worst)) Object.assign(place, { worst, at })
+      for (let q = 0; q < 27; q++) {
+        const by = key([c[0] + (q % 3) - 1, c[1] + (Math.floor(q / 3) % 3) - 1, c[2] + Math.floor(q / 9) - 1], side)
+        const next = seen.has(by) ? null : cells.get(by)
+        if (next) seen.add(by), stack.push(next)
+      }
+    }
+    if (place.points >= PLACE_POINTS) places.push(place)
+  }
+  return places
+    .sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum))
+    .slice(0, most)
+    .map(({ points, sum, worst, at }, i) => ({ n: i + 1, kind: worst > 0 ? 'missing' : 'excess', maxDepth: Math.abs(worst), mean: sum / points, at, points }))
 }
 
 /** The colours of readings, three numbers each; those outside only as if not read. */

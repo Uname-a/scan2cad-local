@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A wall along an open line of a sketch (PARITY.md X19: a rib, a thin
-// extrude): the lines and arcs of a sketch strung into chains, each chain's
-// outline at a thickness, and how far its ends go on to the part. Plain
-// functions in the sketch's own millimetres: thinform.js asks, and the tests.
+// A wall along the line of a sketch (PARITY.md X19: a rib, a thin extrude),
+// which the engine makes: the lines and arcs of a sketch strung into chains,
+// the band a wall takes up beside each for the view, and how far a chain's ends
+// go on to the part, and whether they still are in it. Plain functions in the
+// sketch's own millimetres, for the window and the service (server looseends.js).
+
+import { curvePoints } from '../sketchmath.js'
 
 const near = (p, q, off = 0.01) => Math.hypot(p[0] - q[0], p[1] - q[1]) < off
 const plus = (p, d, s) => [p[0] + s * d[0], p[1] + s * d[1]]
 const left = (d) => [-d[1], d[0]]
 const on = (c, r, a) => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]
-/** What cannot be walled, by a word thinform.js has the sentence for. */
-export class NoWall extends Error {}
-
 /** A piece's end and its direction there, going from a to b: end 0 or 1. */
 export function endOf(p, end) {
   if (p.kind === 'line') {
@@ -25,7 +25,7 @@ const back = (p) => (p.kind === 'line' ? { ...p, a: p.b, b: p.a } : { ...p, star
 
 /**
  * The chains of a sketch's lines, arcs and circles, construction left out: [{ pieces, closed }]. Where three meet, each goes
- * its own way. curves: how many curves through points there are, which take no wall.
+ * its own way. curves: how many curves through points there are, which stand by themselves.
  */
 export function chainsOf(entities) {
   const drawn = entities.filter((e) => !e.construction)
@@ -51,137 +51,139 @@ export function chainsOf(entities) {
   return { chains, curves: drawn.filter((e) => e.kind === 'spline').length }
 }
 
-/** The chain gone on straight past its ends by so many mm: [at its beginning, at its end]. */
-export function longer({ pieces, closed }, [first, last]) {
-  if (closed) return { pieces, closed }
-  const out = [...pieces]
-  if (last > 0) {
-    const { at, dir } = endOf(out.at(-1), 1)
-    if (out.at(-1).kind === 'line') out[out.length - 1] = { ...out.at(-1), b: plus(at, dir, last) }
-    else out.push({ kind: 'line', a: at, b: plus(at, dir, last) })
+/** Whether a place lies on a piece, ends and middle: [u, v], mm. */
+function onPiece(at, e) {
+  const along = (p, q, off) => {
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]]
+    const s = Math.min(1, Math.max(0, ((at[0] - p[0]) * dx + (at[1] - p[1]) * dy) / (dx * dx + dy * dy || 1)))
+    return near(at, [p[0] + s * dx, p[1] + s * dy], off)
   }
-  if (first > 0) {
-    const { at, dir } = endOf(out[0], 0)
-    if (out[0].kind === 'line') out[0] = { ...out[0], a: plus(at, dir, -first) }
-    else out.unshift({ kind: 'line', a: plus(at, dir, -first), b: at })
-  }
-  return { pieces: out, closed }
+  if (e.kind === 'line') return along(e.a, e.b)
+  if (e.kind === 'spline') return e.pts?.length > 1 && curvePoints(e.pts, e.closed).some((p, i, all) => i > 0 && along(all[i - 1], p, 0.05))
+  if (e.kind !== 'arc' && e.kind !== 'circle') return false
+  if (Math.abs(Math.hypot(at[0] - e.c[0], at[1] - e.c[1]) - e.r) > 0.01) return false
+  if (e.kind === 'circle' || near(endOf(e, 0).at, at) || near(endOf(e, 1).at, at)) return true
+  const turn = (Math.atan2(at[1] - e.c[1], at[0] - e.c[0]) - e.start) * Math.sign(e.sweep)
+  return ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) <= Math.abs(e.sweep)
 }
+/** Whether a line's end is the sketch's too, not on another of its pieces: the foot of a T, or where a curve goes on, ends nothing. */
+const ended = (at, piece, entities) => !entities.some((e) => e !== piece && !e.construction && onPiece(at, e))
 
-/** Where the carriers of two pieces cross: line and line, line and circle, circle and circle. */
-function crossings(p, q) {
-  if (p.kind !== 'line' && q.kind === 'line') return crossings(q, p)
-  if (p.kind === 'line' && q.kind === 'line') {
-    const [d, e] = [endOf(p, 0).dir, endOf(q, 0).dir]
-    const x = d[0] * e[1] - d[1] * e[0]
-    if (Math.abs(x) < 1e-9) return []
-    return [plus(p.a, d, ((q.a[0] - p.a[0]) * e[1] - (q.a[1] - p.a[1]) * e[0]) / x)]
-  }
-  if (p.kind === 'line') {
-    const { dir: d } = endOf(p, 0)
-    const t = (q.c[0] - p.a[0]) * d[0] + (q.c[1] - p.a[1]) * d[1]
-    const foot = plus(p.a, d, t)
-    const h = q.r ** 2 - (foot[0] - q.c[0]) ** 2 - (foot[1] - q.c[1]) ** 2
-    return h < 0 ? [] : [plus(foot, d, Math.sqrt(h)), plus(foot, d, -Math.sqrt(h))]
-  }
-  const l = Math.hypot(q.c[0] - p.c[0], q.c[1] - p.c[1])
-  if (l < 1e-9) return []
-  const d = [(q.c[0] - p.c[0]) / l, (q.c[1] - p.c[1]) / l]
-  const t = (l * l + p.r ** 2 - q.r ** 2) / (2 * l)
-  const h = p.r ** 2 - t * t
-  return h < 0 ? [] : [1, -1].map((s) => plus(plus(p.c, d, t), left(d), s * Math.sqrt(h)))
+/** The two ends of each open chain, those that lie on another piece left out: { at, dir (out of the line), left (the line's own way there), piece (the sketch's), end: 'a' | 'b' }. */
+export function endsOf(entities) {
+  const drawn = entities.filter((e) => !e.construction && (e.kind === 'line' || e.kind === 'arc'))
+  return chainsOf(entities).chains.filter((c) => !c.closed).flatMap((c) => [0, 1].map((last) => {
+    const { at, dir } = endOf(last ? c.pieces.at(-1) : c.pieces[0], last)
+    const piece = drawn.find((e) => near(endOf(e, 0).at, at) || near(endOf(e, 1).at, at))
+    return { at, dir: last ? dir : dir.map((x) => -x), left: dir, piece, end: near(endOf(piece, 0).at, at) ? 'a' : 'b' }
+  })).filter((e) => ended(e.at, e.piece, entities))
 }
-/** A piece with one end moved to a place on its carrier. */
-function trimmed(p, end, at) {
-  if (p.kind === 'line') return { ...p, [end ? 'b' : 'a']: at }
-  const s = Math.sign(p.sweep)
-  const now = Math.atan2(at[1] - p.c[1], at[0] - p.c[0])
-  const was = p.start + (end ? p.sweep : 0)
-  // The turn to it, the short way round from where the end was.
-  const by = Math.atan2(Math.sin(now - was), Math.cos(now - was))
-  const sweep = p.sweep + (end ? by : -by)
-  if (Math.sign(sweep) !== s) throw new NoWall('short')
-  return { ...p, start: end ? p.start : p.start + by, sweep }
-}
+/** The ends of its open curves through points, as endsOf has them, without the piece's end: a straight line on from one is not held to it. */
+export const curveEndsOf = (entities) => entities.filter((e) => e.kind === 'spline' && !e.construction && !e.closed && e.pts?.length > 1).flatMap((piece) => {
+  const run = curvePoints(piece.pts, false)
+  return [[run[1], run[0]], [run.at(-2), run.at(-1)]].map(([p, at], last) => {
+    const l = Math.hypot(at[0] - p[0], at[1] - p[1])
+    const dir = [(at[0] - p[0]) / l, (at[1] - p[1]) / l]
+    return { at, dir, left: last ? dir : dir.map((x) => -x), piece }
+  })
+}).filter((e) => ended(e.at, e.piece, entities))
 
-/** A chain moved to its left by so many mm (less than 0: to its right), its corners sharp. */
-export function beside({ pieces, closed }, by) {
-  if (Math.abs(by) < 1e-9) return pieces
-  const out = pieces.map((p) => {
-    if (p.kind === 'line') {
-      const n = left(endOf(p, 0).dir)
-      return { kind: 'line', a: plus(p.a, n, by), b: plus(p.b, n, by) }
+/**
+ * The pieces that carry a sketch's lines on to the part (thinends.js), by their numbers: a line at an open end that goes straight
+ * on from the piece before it and is held to it there. Drawn so by hand it is no other: the wall is the same with it and without.
+ * Each is { id, on, at }: the piece it goes on from, and that one's end ('a' | 'b').
+ */
+export function tailsOf({ entities, constraints = [] }) {
+  const out = []
+  let left = entities
+  for (let more = true; more; ) {
+    more = false
+    for (const { piece, end } of endsOf(left)) {
+      if (piece.kind !== 'line') continue
+      const inner = endOf(piece, end === 'a' ? 1 : 0)
+      const before = left.find((e) => e !== piece && !e.construction && (e.kind === 'line' || e.kind === 'arc') && [0, 1].some((k) => near(endOf(e, k).at, inner.at)))
+      if (!before) continue
+      const at = near(endOf(before, 0).at, inner.at) ? 0 : 1
+      const [out1, out2] = [endOf(before, at).dir.map((x) => (at ? x : -x)), inner.dir.map((x) => (end === 'a' ? -x : x))]
+      // The newer piece is the one held (thinends.js piecesOn): of two in one line, only that says which was drawn first.
+      const held = (c) => (c.kind === 'parallel' || c.kind === 'tangent') && c.a === piece.id && c.b === before.id
+      if (out1[0] * out2[0] + out1[1] * out2[1] < 0.99999 || !constraints.some(held)) continue
+      out.push({ id: piece.id, on: before.id, at: at ? 'b' : 'a' })
+      left = left.filter((e) => e !== piece)
+      more = true
+      break
     }
-    const r = p.r - Math.sign(p.sweep) * by
-    if (r < 1e-3) throw new NoWall('round')
-    return { kind: 'arc', c: p.c, r, start: p.start, sweep: p.sweep }
-  })
-  if (closed && pieces.length === 1) return out
-  for (let i = closed ? 0 : 1; i < pieces.length; i++) {
-    const j = (i + pieces.length - 1) % pieces.length
-    const [end, begin] = [endOf(pieces[j], 1), endOf(pieces[i], 0)]
-    const same = end.dir[0] * begin.dir[0] + end.dir[1] * begin.dir[1]
-    // They run into each other, tangent: the moved ends meet as they are.
-    if (same > 1 - 1e-6) continue
-    const want = begin.at
-    const at = crossings(out[j], out[i]).sort((a, b) => Math.hypot(a[0] - want[0], a[1] - want[1]) - Math.hypot(b[0] - want[0], b[1] - want[1]))[0]
-    if (!at || same < -0.999) throw new NoWall('corner')
-    out[j] = trimmed(out[j], 1, at)
-    out[i] = trimmed(out[i], 0, at)
   }
-  out.forEach((p, i) => {
-    if (p.kind !== 'line') return
-    const [was, is] = [endOf(pieces[i], 0).dir, [p.b[0] - p.a[0], p.b[1] - p.a[1]]]
-    if (was[0] * is[0] + was[1] * is[1] < 1e-3) throw new NoWall('short')
-  })
   return out
+}
+
+/** Those of them that carry on one end of what is left without any: { piece, end } as endsOf has it. */
+export function tailsAt(tails, { piece, end }) {
+  const out = []
+  for (let at = tails.find((x) => x.on === piece.id && x.at === end); at; at = tails.find((x) => x.on === at.id)) {
+    if (out.includes(at.id)) break
+    out.push(at.id)
+  }
+  return out
+}
+
+/** So far inside a wall's end the rays begin that look whether the part goes on there, mm, and no nearer to its sides than this. */
+const INSIDE = 0.3
+const EDGE = 0.02
+/** Rays out through the ends of a wall that stands, its foot and half way up, from just inside: { rays: [{ from, dir }], ends: how many ends }. frame: its sketch's; only: through the ends of these pieces alone. */
+export function endRays({ thin, extent, draftDeg = 0 }, { frame, entities }, only = null) {
+  const { origin, basisU, basisV, normal } = frame
+  const [from, to] = extent?.kind === 'distance' ? [extent.from ?? 0, extent.to ?? 0] : [0, extent?.reverse ? -1 : 1]
+  const heights = [0.05, ...(extent?.kind === 'distance' && Math.abs(to - from) > 1 ? [Math.abs(to - from) / 2] : [])]
+  const lean = Math.tan((draftDeg * Math.PI) / 180)
+  const [one, two] = sidesOf(thin.thickness, thin.side ?? 'both')
+  const ends = endsOf(entities).filter((e) => !only || only.includes(e.piece.id))
+  const rays = ends.flatMap(({ at, dir, left }) => heights.flatMap((h) => [one - EDGE - h * lean, two + EDGE + h * lean, (one + two) / 2].map((w) => {
+    const [u, v] = [at[0] - w * left[1] - (INSIDE + h * lean) * dir[0], at[1] + w * left[0] - (INSIDE + h * lean) * dir[1]]
+    const up = from + Math.sign(to - from) * h
+    return { from: origin.map((x, k) => x + u * basisU[k] + v * basisV[k] + up * normal[k]), dir: basisU.map((x, k) => dir[0] * x + dir[1] * basisV[k]) }
+  })))
+  return { rays, ends: ends.length }
+}
+/** How many of those ends the part does not go on from, by what the rays met: out of it where the wall ends. */
+export function freeEnds(hits, ends) {
+  const each = hits.length / Math.max(1, ends)
+  return Array.from({ length: ends }, (_, i) => hits.slice(i * each, (i + 1) * each)).filter((list) => list.some((h) => h[0] && h[0].way !== 'enter' && h[0].t <= INSIDE + 0.05)).length
 }
 
 /** The sides of a thickness, [to the left, to the right] of the line. */
 export const sidesOf = (thick, side) => (side === 'both' ? [thick / 2, -thick / 2] : side === 'left' ? [thick, 0] : [0, -thick])
 
-/** A chain's wall: { loops: closed outlines, each its pieces in order, inside: a place in the wall }. */
-export function wallOf(chain, thick, side) {
-  const [l, r] = sidesOf(thick, side)
-  const [one, two] = [beside(chain, l), beside(chain, r)]
-  const p = chain.pieces[0]
-  const mid = p.kind === 'line' ? { at: [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2], dir: endOf(p, 0).dir } : endOf({ ...p, start: p.start + p.sweep / 2 }, 0)
-  const inside = plus(mid.at, left(mid.dir), (l + r) / 2)
-  if (chain.closed) return { loops: [one, two], inside }
-  const over = [...two].reverse().map(back)
-  const line = (a, b) => ({ kind: 'line', a, b })
-  return { loops: [[...one, line(endOf(one.at(-1), 1).at, endOf(over[0], 0).at), ...over, line(endOf(over.at(-1), 1).at, endOf(one[0], 0).at)]], inside }
-}
-
-/** The walls as pieces for a sketch of the engine's: circles and arcs that run counter-clockwise, numbered. */
-export function entitiesOf(walls) {
-  let id = 0
-  return walls.flatMap((w) => w.loops.flat()).map((p) => {
-    id += 1
-    if (p.kind === 'line') return { kind: 'line', id, a: p.a, b: p.b }
-    if (Math.abs(p.sweep) > 2 * Math.PI - 1e-6) return { kind: 'circle', id, c: p.c, r: p.r }
-    const q = p.sweep > 0 ? p : back(p)
-    return { kind: 'arc', id, c: q.c, r: q.r, start: q.start, sweep: q.sweep }
-  })
-}
-/** A chain's length, mm. */
-export const lengthOf = ({ pieces }) => pieces.reduce((s, p) => s + (p.kind === 'line' ? Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) : p.r * Math.abs(p.sweep)), 0)
-
-/** Places along a loop, for drawing it: [[u, v], …], the first again at the end. */
-export function drawnLoop(loop) {
-  const out = loop.flatMap((p) => {
+/** The lines of a sketch as places in order, the pieces of a chain in one run, a curve through points in its own: [{ run: [[u, v], …], closed }]. */
+export function runsOf(entities) {
+  const along = (p) => {
     if (p.kind === 'line') return [p.a]
     const n = Math.max(2, Math.ceil(Math.abs(p.sweep) / 0.13))
     return Array.from({ length: n }, (_, i) => on(p.c, p.r, p.start + (i / n) * p.sweep))
+  }
+  const { chains } = chainsOf(entities)
+  const curves = entities.filter((e) => e.kind === 'spline' && !e.construction && e.pts?.length > 1)
+  return [...chains.map(({ pieces, closed }) => ({ run: [...pieces.flatMap(along), endOf(pieces.at(-1), 1).at], closed })), ...curves.map((e) => ({ run: curvePoints(e.pts, e.closed), closed: Boolean(e.closed) }))]
+}
+
+/** A run moved to its left by so many mm (less than 0: to its right), its corners sharp, but for one that all but turns back on itself. */
+export function movedBy({ run, closed }, by) {
+  const list = run.filter((p, i) => !i || !near(p, run[i - 1], 1e-6))
+  const ways = list.slice(1).map((q, i) => endOf({ kind: 'line', a: list[i], b: q }, 0).dir)
+  return list.map((p, i) => {
+    const before = ways[i - 1] ?? (closed ? ways.at(-1) : ways[0])
+    const after = ways[i] ?? (closed ? ways[0] : ways.at(-1))
+    const n = left([(before[0] + after[0]) / 2, (before[1] + after[1]) / 2])
+    const long = n[0] * n[0] + n[1] * n[1]
+    return long > 0.05 ? plus(p, n, by / long) : plus(p, left(before), by)
   })
-  return [...out, out[0]]
 }
 
 /**
  * How far an end goes on until all its breadth is in the part, mm, off what rays along it met, each its hits [{ t, way }] in order;
- * 0 where it is in the part already, null where some of it meets nothing. into: how much farther, for the two to be one.
+ * 0 where it is in the part already, null where some of it meets nothing. into: how much farther, for the two to be one, but no more than half through the wall it met.
  */
-export function reachOf(rays, into = 0.2) {
+export function reachOf(rays, into) {
   const firsts = rays.map((hits) => hits.find((h) => h.t > 1e-6))
   if (firsts.every((h) => h && h.way !== 'enter')) return 0
   if (firsts.some((h) => !h)) return null

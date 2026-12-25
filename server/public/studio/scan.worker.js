@@ -6,6 +6,7 @@
 
 import { buildTree } from '../mesh/meshtree.js'
 import { meshWork, serve } from '../mesh/meshwork.js'
+import { acrossAt, looksOf, wallAcross } from './acrossmaths.js'
 import { packed, unpacked } from './labels.js'
 import { cutOf } from './meshcut.js'
 import { lookOf } from './meshlook.js'
@@ -37,7 +38,7 @@ async function cloudOf(at) {
 function seen(answer, labels = false) {
   const picture = region().picture(look)
   const own = labels ? region().label.slice() : null
-  return [{ ...answer, picture, ...(own ? { labels: own } : {}) }, [picture.buffer, ...(own ? [own.buffer] : [])]]
+  return [{ ...answer, picture, ...(own ? { labels: own, meta: region().kept() } : {}) }, [picture.buffer, ...(own ? [own.buffer] : [])]]
 }
 
 serve({
@@ -65,6 +66,16 @@ serve({
     m.tree ??= buildTree(m)
     const all = thicknesses({ P: m.positions, tree: m.tree }, { near })
     return [{ walls: wallsOf(all, { under }), range: rangeOf(all, { under }) }]
+  },
+  /** Its wall along a sketch's line, to the one side of it and to the other (acrossmaths.js): [as wallAcross gives it, or null, …]. */
+  across({ sketch, how, reach, under }) {
+    const m = mesh()
+    m.tree ??= buildTree(m)
+    const scan = { P: m.positions, tree: m.tree }
+    return [[1, -1].map((way) => {
+      const { from, along, d } = looksOf(sketch, { how, way, reach })
+      return wallAcross(d, acrossAt(scan, from, along), { under })
+    })]
   },
   /** What the first cut into regions needs, made while nobody waits for it. */
   ready() {
@@ -106,20 +117,27 @@ serve({
     return got ? seen(got, true) : [null]
   },
   /** The regions kept with the part (studioregions.js) taken up; fits: false where they are of another mesh. */
-  async take({ doc }) {
-    if (!region().take(doc, await unpacked(doc.labels))) return [{ fits: false }]
+  async take({ doc, pose }) {
+    const labels = await unpacked(doc.labels)
+    // Of a mesh that was edited: its triangles come in another order each time it is opened (regionwork.js carry()).
+    if (!region().take(doc, labels) && !(doc.middles && region().carry({ meta: doc, labels, middles: Float32Array.from(await unpacked(doc.middles), (v) => v / 100) }, pose))) return [{ fits: false }]
     return seen({ fits: true, ...region().list() }, true)
   },
-  /** The regions as they are kept, their labels packed. pose: from the scan's file to these triangles. */
-  async kept({ pose }) {
-    return [{ ...region().kept(), corrected: region().corrected(pose), labels: await packed(region().label) }]
+  /** After an edit of the mesh (meshform.js): the regions as they were on this very mesh before (had: { meta, labels } each), else those of the mesh before it, last (or null), by the triangles that still stand; fits: false where most are gone. */
+  carry({ had, last, move }) {
+    if (!had.some((h) => region().take(h.meta, h.labels)) && !(last && region().carry(last, move))) return [{ fits: false }]
+    return seen({ fits: true, ...region().list() }, true)
+  },
+  /** The regions as they are kept, their labels packed. pose: from the scan's file to these triangles; edited: of a mesh that was, with where each triangle lies. */
+  async kept({ pose, edited }) {
+    return [{ ...region().kept(), corrected: region().corrected(pose), labels: await packed(region().label), ...(edited ? { middles: await packed(region().middles(pose)) } : {}) }]
   },
   places({ ids, most }) {
     return [region().places(ids, most)]
   },
   /** The engine's numbers of the scan's vertices there, points: where its vertices are read. */
-  async vertices({ ids, points, most }) {
-    return [{ vertices: region().vertices(ids, await cloudOf(points), most) }]
+  async vertices({ ids, points, most, flat }) {
+    return [{ vertices: region().vertices(ids, await cloudOf(points), most, flat) }]
   },
   /** The vertex that carries a region past an edge of its patch (patchmaths.js vertexPast), a list of edges: { place, by, reach }. */
   async past({ edges, points }) {

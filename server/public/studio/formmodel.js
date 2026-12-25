@@ -654,7 +654,9 @@ export function fieldRaw(f, v, formulas = null, path = f.path) {
   if (f.fixed) return same(f.fixed.value, v) ? undefined : new Kept(v)
   if (f.kind === 'json') return f.object && !isObject(v) ? new Kept(v) : JSON.stringify(v, null, 1)
   if (f.kind === 'either') {
-    let i = f.variants.findIndex((x) => fits(x.field, v))
+    // A word of its own ("fit") is that, not an expression of the name.
+    let i = f.variants.findIndex((x) => x.field.fixed && fits(x.field, v))
+    if (i < 0) i = f.variants.findIndex((x) => fits(x.field, v))
     if (i < 0) i = f.variants.findIndex((x) => fitsLoosely(x.field, v))
     if (i < 0) i = f.variants.findIndex((x) => begins(x.field, v))
     return i < 0 ? new Kept(v) : { variant: i, raw: fieldRaw(f.variants[i].field, v, formulas, path) }
@@ -809,7 +811,9 @@ export function changesOf(was, now, names) {
   for (const k of Object.keys(now)) if (!same(now[k], was[k])) put(out, k, now[k])
   for (const k of Object.keys(was)) if (now[k] === undefined) put(out, k, null)
   if (names && Object.keys(out).length && (now[names] || was[names])) {
-    const gone = Object.keys(was[names] ?? {}).filter((k) => now[names]?.[k] === undefined && !blank(now[k.split('.')[0]]))
+    // Of a row that is gone its expression went with it: there is no field to say so of.
+    const there = (k) => k.split('.').slice(0, -1).reduce((v, x) => v?.[x], now)
+    const gone = Object.keys(was[names] ?? {}).filter((k) => now[names]?.[k] === undefined && !blank(now[k.split('.')[0]]) && there(k))
     const all = { ...Object.fromEntries(gone.map((k) => [k, null])), ...now[names] }
     if (Object.keys(all).length) put(out, names, all)
     else delete out[names]

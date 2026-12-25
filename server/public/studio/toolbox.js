@@ -13,27 +13,27 @@ import { studioHelp } from '../guidetopics.js'
 import { mark, t } from '../i18n.js'
 import { saySizes } from '../lengths.js'
 import { tell } from '../say.js'
-import { ask, fail } from '../ui.js'
+import { ask, fail, notify } from '../ui.js'
 import { alignForm } from './align.js'
 import { referenceForm } from './referenceform.js'
 import { drawAnswer } from './answer.js'
 import { jobId } from './api.js'
 import { COMMANDS, commandOf } from './commands.js'
 import { measureForm } from './measure.js'
+import { brushForm, meshForm, MESH_FORMS } from './meshform.js'
 import { networkForm } from './networkform.js'
 import { closeForm, fillForm, sideForm } from './closeform.js'
 import { patchForm } from './patchform.js'
 import { roundForm } from './roundform.js'
 import { folded } from './plaintext.js'
-import { thinForm, wallMade } from './thinform.js'
 import { variantsForm } from './variantsform.js'
 import { pickTaken, schemaForm } from './form.js'
 import { wantsBody } from './needsbody.js'
-import { changesOf, pickResolver, sharedDefs } from './formmodel.js'
+import { pickResolver, sharedDefs } from './formmodel.js'
 import { asMeantForm } from './asmeant.js'
 import { showDock } from './dock.js'
 import { showShape } from './shapepanel.js'
-import { wallLine } from './wallread.js'
+import { aidsFor } from './formaids.js'
 import { showHandle } from './handle.js'
 import { holeForm, holesMade } from './holeform.js'
 import { longText } from './longtext.js'
@@ -52,14 +52,17 @@ import { referMenu } from './refer.js'
 import { hold } from './regiontools.js'
 import { crossOn, cutForm } from './sketch-cut.js'
 import { editSketch, initSketchEdit } from './sketch-edit.js'
-import { allOrNone, argsFor, changesScan, failureOf, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
+import { sketchRefitForm } from './sketchrefit.js'
+import { allOrNone, argsFor, changesFor, changesScan, failureOf, fieldSpokenOf, hintsFor, keepFor, nothingRead, plainly, refusalOf, schemaFor, startFor, titleOf, warningsOf } from './tool-run.js'
 import { endPick, facesOf, pick, picking, viewer } from './view.js'
 import { everyForm } from './everyregion.js'
 import { WIZARDS, wizardForm } from './wizards.js'
 import { dragPanel, standsButton } from './arrange.js'
 import { focusBy, focused } from '../windows.js'
 import { autoForm } from './autoform.js'
+import { toolButton } from './ribbonfold.js'
 import { copyForm } from './copyform.js'
+import { refitForm } from './refitform.js'
 import { curveForm } from './curveform.js'
 import { runOf } from './curveline.js'
 import { repeatForm } from './repeatform.js'
@@ -87,6 +90,8 @@ const host = () => $('#st-toolbox')
 const quietly = (tool, args) => call(tool, args, { quiet: true })
 const schemaPart = async (args) => (await quietly('reverse_feature_schema', args)).json
 
+/** What came of an edit of the mesh, in numbers. */
+const told = (r) => r.said && notify(r.said)
 /**
  * The boxes that draw a form of their own, by their entry's action: form (el, { say, sync, picked }) → { ready(): whether OK
  * can be pressed, enter(): Enter with it not, make(): the engine's answer, focus(), handle?(): its handle in the view,
@@ -95,6 +100,9 @@ const schemaPart = async (args) => (await quietly('reverse_feature_schema', args
 const OWN = {
   cut: { form: cutForm, ok: mark('Make the sketch'), wait: mark('There is no cut of the scan there yet'), then: (r, { before }) => editSketch(r.json.feature?.id ?? r.json.id, { before }) },
   ...Object.fromEntries(Object.keys(WIZARDS).map((k) => [`wizard-${k}`, { form: wizardForm(k), ok: mark('OK'), wait: mark('Nothing is built yet: pick on the scan first'), then: (r) => joinSteps(r.from, session.state.steps) }])),
+  ...Object.fromEntries(MESH_FORMS.map((k) => [`mesh-${k}`, { form: meshForm(k), ok: mark('OK'), wait: mark('Something it needs is missing: a selection on the scan, a place or a size'), then: told }])),
+  'sketch-refit': { form: sketchRefitForm, ok: mark('OK'), wait: mark('There is nothing here to trace again'), then: told },
+  'mesh-brush': { form: brushForm, ok: mark('Done'), wait: mark('Nothing is painted yet'), then: (r) => (told(r), refreshShape()) },
   'wizard-all': { form: everyForm, ok: mark('Keep'), wait: mark('Nothing is made yet'), then: (r) => joinSteps(r.from, session.state.steps) },
   'as-meant': { form: asMeantForm, ok: mark('OK'), wait: mark('Pick faces of the scan first'), then: (r) => joinSteps(r.from, session.state.steps) },
   round: { form: roundForm, ok: mark('OK'), wait: mark('Give its numbers first'), then: () => {} },
@@ -107,11 +115,11 @@ const OWN = {
   measure: { form: measureForm, ok: mark('Pin it'), wait: mark('Click what to measure first'), then: () => {} },
   reference: { form: referenceForm, ok: mark('OK'), wait: mark('Nothing is laid on the reference yet'), then: () => refreshShape() },
   copy: { form: copyForm, ok: mark('Keep'), wait: mark('Click where it goes first'), then: (r) => joinSteps(r.from, session.state.steps) },
+  'refit-body': { form: refitForm, ok: mark('Keep'), wait: mark('Move it first'), then: (r) => joinSteps(r.from, session.state.steps) },
   curve: { form: curveForm, ok: mark('Keep'), wait: mark('There is no curve yet'), then: () => refreshShape() },
   repeat: { form: repeatForm, ok: mark('Make the pattern'), wait: mark('Say how many there are first'), then: () => refreshShape() },
   step: { form: stepBox, ok: mark('Save STEP'), wait: mark('Choose a body first'), then: () => {} },
   'screw-hole': { form: holeForm, ok: mark('OK'), wait: mark('Say where a hole goes first'), then: (r) => (joinSteps(r.from, session.state.steps), holesMade(r), refreshShape()) },
-  'thin-wall': { form: thinForm, ok: mark('OK'), wait: mark('There is no line to put a wall on yet'), then: (r) => (joinSteps(r.from, session.state.steps), wallMade(r), refreshShape()) },
   variants: { form: variantsForm, ok: mark('Done'), wait: mark('The files are being made'), then: () => {} },
   align: { form: alignForm, ok: mark('OK'), wait: mark('Nothing turns the scan yet'), then: () => refreshShape() },
 }
@@ -134,10 +142,10 @@ export function saysFailed(id) {
 
 /** What the Reference tab's buttons fit, which regions and a selection on the scan can be given to whole. */
 const SHAPES = { 'fit-plane': 'plane', 'fit-cylinder': 'cylinder', 'fit-cone': 'cone', 'fit-sphere': 'sphere' }
-const regionButton = async (what) => (what === 'kind' ? kindMenu(document.querySelector('#st-tools [data-command="region-kind"]')) : regionCommand(what))
+const regionButton = async (what) => (what === 'kind' ? kindMenu(toolButton('region-kind')) : regionCommand(what))
 
-/** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it. */
-export async function openCommand(id, preset = {}, from = null) {
+/** Open a ribbon tool's box by its id in COMMANDS; preset: fields from what is picked; from: that itself, as the view has it; seen: its faces and edges, each with its value in the form. */
+export async function openCommand(id, preset = {}, from = null, seen = []) {
   let entry = commandOf(id)
   if (!entry) return
   const { over = null, ...given } = preset
@@ -151,7 +159,7 @@ export async function openCommand(id, preset = {}, from = null) {
   if (entry.action === 'dock') return (noteUsed(`c:${id}`), showDock())
   if (entry.action === 'shape') return (noteUsed(`c:${id}`), showShape(true, preset.look))
   if (entry.action === 'sketch') return (await settle()) ? (noteUsed(`c:${id}`), editSketch(preset.id)) : undefined
-  await openBox({ id, entry, over, given, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, given)
+  await openBox({ id, entry, over, given, seen, edge: from?.type === 'edge' ? edgeOf(from) : null, title: t(entry.label), tip: t(entry.tip), icon: entry.icon, kind: entry.kind, def: entry.tool ? toolDef(entry.tool) : null, wants: wantsBody(entry) }, given)
 }
 
 /** The face an extrude opened again was pulled from, off the end of what it made; null where that is not there to see. */
@@ -180,6 +188,11 @@ export async function editFeature(id) {
     const full = await featureFull(id).catch(() => null)
     if (full && howOf(full)) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'repeatFeature', entry: { ...commandOf('repeat-features'), ok: mark('OK') } }, { editing: full })
   }
+  // A body moved onto the scan: its faces' rows, as it was made.
+  if (row.kind === 'refitBody') {
+    const full = await featureFull(id).catch(() => null)
+    if (full) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'refitBody', entry: { ...commandOf('refit-body'), ok: mark('OK') } }, { editing: full })
+  }
   // A curve: its places on the scan, to be dragged.
   if (row.kind === 'curve') {
     const full = await featureFull(id).catch(() => null)
@@ -192,8 +205,10 @@ export async function editFeature(id) {
     if (laid) return openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: 'network', entry: { ...commandOf('network-auto'), ok: mark('OK') } }, { feature: id, name: row.name, way: laid.even, patches: laid.patches })
   }
   // The words and the picture of the ribbon's tool for its kind; every field is shown, for each may be what is to change.
-  const like = COMMANDS.find((c) => c.kind === row.kind)
-  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen }, kind: row.kind, editing: id })
+  // An extrude along a line is Thin wall's; that is known once it is read whole.
+  const thin = row.kind === 'extrude' && Boolean((await featureFull(id).catch(() => null))?.thin)
+  const like = thin ? commandOf('thin-wall') : COMMANDS.find((c) => c.kind === row.kind)
+  await openBox({ name: `edit:${id}`, title: t('Edit {name}', { name: row.name }), tip: '', icon: like?.icon ?? null, like: like && { id: like.id, tab: like.tab, labels: like.labels, picks: like.picks, lists: like.lists, oneOf: like.oneOf, oneOfWhen: like.oneOfWhen, choose: like.choose, rows: like.rows, off: like.off, anew: like.prepare }, kind: row.kind, editing: id })
 }
 
 /** The view's own cutaway, by the button that opens its controls. */
@@ -247,6 +262,8 @@ async function openBox(spec, preset = {}) {
     if (now.editing) full = await featureFull(now.editing)
     // Pulled from a face, the engine says a sketch 0 with no regions.
     if (full?.face && !full.sketchId) for (const k of ['sketchId', 'regions']) delete full[k]
+    // What is not this use's (Thin wall's outlines) is not shown, where the feature has none of it.
+    if (now.like?.off) now.like.hide = now.like.off
     if (now.editing && !full) throw new Error(t('The engine does not know this feature any more.'))
     if (!now.kind && /"[^"]*plane[^"]*"/.test(JSON.stringify(Object.keys(schema?.properties ?? {})))) now.defs = await planes()
     if (mine !== turn) return
@@ -287,6 +304,7 @@ function shut() {
   if (picking()) endPick(null)
   leavePlaces()
   box.form?.dispose()
+  box.aids?.dispose()
   box.own?.dispose()
   box = null
   handle()
@@ -327,7 +345,7 @@ async function takeBack(now, { quiet = false } = {}) {
   if (session.state.seq === made.seq && now.mark) r = await call('history_restore', { checkpoint: now.mark }, { quiet })
   else if (!session.state.features.some((f) => f.id === made.id)) r = { ok: true }
   else if (made.added) r = await call('reverse_feature_remove', { feature: made.id }, { quiet })
-  else r = await call('reverse_feature_update', { feature: made.id, set: changesOf(made.sent, made.first, now.schema.names?.field) }, { quiet })
+  else r = await call('reverse_feature_update', { feature: made.id, set: changesFor(now.entry ?? now.like, made.sent, made.first, now.schema.names?.field) }, { quiet })
   if (!r.ok) {
     complain([{ text: plainly(r.error) }])
     return false
@@ -347,6 +365,14 @@ async function unpreview(now) {
   handle()
 }
 
+/** For what is read of the part as it is without the feature: a preview made or under way taken back. Whether the part is so now; that of a feature opened again never is. */
+async function untouch(now) {
+  if (now.editing) return false
+  while (now.running && box === now) await new Promise((done) => setTimeout(done, 100))
+  await unpreview(now)
+  return box === now && !now.made
+}
+
 // ---- the box drawn
 
 function drawBox() {
@@ -354,7 +380,7 @@ function drawBox() {
   const head = make('div', { class: 'tb-head' }, now.icon ? picture(now.icon, 18) : null, make('h2', { id: 'tb-title', text: now.title }), make('button', { class: 'ghost tb-x', 'data-help': studioHelp((now.entry ?? now.like)?.tab), 'aria-label': t('Help with this tool'), title: t('Help with this tool, in the guide') }, picture('help', 14)), standsButton('tool', 'tb-x'), make('button', { class: 'ghost tb-x', 'aria-label': t('Close'), title: t('Close (Esc)'), click: () => closeTool() }, picture('close', 14)))
   const tip = make('p', { class: 'tb-tip dim', id: 'tb-tip' })
   drawTip(tip, now.tip)
-  const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan itself, which the part is measured against in this session.') })) : null
+  const warn = changesScan(now.def) ? make('p', { class: 'tb-warn' }, picture('warning', 14), make('span', { text: t('This changes the scan as the tools read it. The scan as opened is kept, and is what the report measures against.') })) : null
   const form = make('div', { class: 'tb-form' })
   const said = make('div', { class: 'tb-say', role: 'status' })
   const answer = make('div', { class: 'tb-answer', hidden: true })
@@ -412,6 +438,7 @@ async function makeOwn(now) {
 function drawForm(from) {
   const now = box
   now.form?.dispose()
+  now.aids?.dispose()
   now.el.form.replaceChildren()
   now.lists = lists()
   if (now.entry?.file) now.el.form.append(fileField(now))
@@ -420,12 +447,15 @@ function drawForm(from) {
     const line = regionLine(now.over, (over) => box === now && openCommand(now.id, { ...held(), ...(over ? { over } : {}) }))
     if (line) now.el.form.append(line)
   }
+  now.aids = aidsFor(now.entry ?? now.like, { kind: now.kind, anew: () => box === now && !now.running && (now.anew = true, run('preview')), editing: now.editing, form: () => now.form, stands: () => Boolean(now.made || now.running), back: () => untouch(now), edge: (e) => (now.edge = e ?? (now.made ? now.edge : null)) })
+  for (const x of now.seen ?? []) now.aids?.keep?.(x.type, x)?.(x.value)
+  now.seen = null
   now.form = schemaForm(now.el.form, now.schema, {
     ...from,
     ...(now.defs ? { defs: now.defs } : {}),
     hints: hintsFor(now.entry ?? now.like, t),
     lists: now.lists,
-    ...(now.entry?.wall ? { below: { [now.entry.wall.field]: wallLine({ sheet: now.entry.wall.sheet, held: () => now.form.value(), put: (v) => now.form.set(now.entry.wall.field, v) }) } } : {}),
+    below: now.aids?.below,
     pick: async (kind, opts) => {
       try {
         const regions = TAKEN.has(opts.wants)
@@ -438,10 +468,17 @@ function drawForm(from) {
       }
     },
     // The faces and edges of a feature that stands already are named as they were before it: by what they are like, not by their number.
-    resolve: (kind, picked) => pickResolver(quietly, { fingerprint: Boolean(now.made) })(kind, picked),
+    resolve: async (kind, picked) => {
+      // As the view has it now: by the time the engine has answered it may have drawn another part.
+      const keep = now.aids?.keep?.(kind, picked)
+      const got = await pickResolver(quietly, { fingerprint: Boolean(now.made) })(kind, picked)
+      if (got) keep?.(got.value)
+      return got
+    },
     onChange: () => changed(now),
   })
   now.at = now.form.value()
+  now.aids?.changed?.()
   // As they are before this box's own step: a pattern's copies are counted on the body it copies.
   now.bodies = session.state?.bodies ?? []
   offered(now)
@@ -483,6 +520,7 @@ function changed(now) {
     say('')
     if (now.others?.length) (now.others = null), emit('said')
   }
+  now.aids?.changed?.()
   handle()
 }
 
@@ -671,7 +709,7 @@ async function run(how) {
   // With the rebuild held, a change to what stands waits for the others.
   if (holding() && now.editing && now.made?.untouched) {
     if (how === 'preview') return say(t('The rebuild is held: OK puts this with the changes that wait.'), { warn: true })
-    const set = changesOf(now.made.sent, now.form.value(), now.schema.names?.field)
+    const set = changesFor(now.like, now.made.sent, now.form.value(), now.schema.names?.field)
     if (Object.keys(set).length) waitWith('reverse_feature_update', { feature: now.editing, set })
     return shut()
   }
@@ -698,10 +736,11 @@ async function run(how) {
     shut()
     return editSketch(made.id, { before })
   }
-  const warnings = [...warningsOf(r.json), ...(await badlyLed(now.kind, now.form.value(), { featureFull, runOf })), ...othersFailed(now, r.json)]
+  const warnings = [...warningsOf(r.json), ...(await badlyLed(now.kind, now.form.value(), { featureFull, runOf })), ...othersFailed(now, r.json), ...(now.note ? [now.note] : [])]
   if (box !== now) return
   // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
   if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
+  if (how === 'preview') now.aids?.stood?.()
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), now.entry?.told?.(r.json), ...warnings].filter(Boolean).join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
   if (how !== 'again' || !changes) now.done = true
@@ -737,6 +776,8 @@ async function run(how) {
 function noForm(now) {
   now.form.dispose()
   now.form = null
+  now.aids?.dispose()
+  now.aids = null
   now.el.form.replaceChildren()
 }
 
@@ -798,27 +839,60 @@ async function build(now) {
       const full = now.made.added ? null : await featureFull(now.made.id)
       if (full) was = Object.fromEntries(Object.keys({ ...was, ...held }).filter((k) => full[k] !== undefined).map((k) => [k, full[k]]))
     }
-    const set = changesOf(was, held, names)
-    if (!elsewhere && !Object.keys(set).length) return { ok: true, json: null }
+    const set = changesFor(now.entry ?? now.like, was, held, names)
+    const same = !Object.keys(set).length && !now.anew
+    // One that did not build before still does not: said, not called a preview.
+    const asItStands = () => {
+      now.made = { ...now.made, failed: failureOf({ feature: session.state.features.find((f) => f.id === now.made.id) }) }
+      return { ok: true, json: null }
+    }
+    if (!elsewhere && same && (!now.entry?.prepare || now.made.form === JSON.stringify(now.form.value()))) return asItStands()
     // A field emptied: the engine takes no "none" for most, so a feature of this box's own is made anew.
-    if (now.made.added && (elsewhere || Object.values(set).includes(null))) {
+    // So is one with something done before it (Thin wall's ends): that is done again too, by what the form holds now.
+    if (now.made.added && (elsewhere || now.entry?.prepare || Object.values(set).includes(null))) {
       if (!(await takeBack(now, { quiet: true }))) return null
-    } else if (!Object.keys(set).length) return { ok: true, json: null }
+    } else if (same) return asItStands()
     else {
+      const asked = now.anew
+      now.anew = false
       await setMark(now)
       const first = now.made.first ?? now.made.sent
-      const seq = session.state.seq
+      const { seq } = session.state
+      // What was done on the part for it before (Thin wall's ends) is done anew by what it is now; refused, neither is left.
+      const back = now.like?.anew ? (await call('history_checkpoint', {})).json?.checkpoint : null
+      const got = now.like?.anew ? await now.like.anew(now.form.value(), { wall: now.made.id, asked }) : null
+      now.note = got?.said ?? ''
+      if (got?.error) return { ok: false, error: got.error }
+      if (!Object.keys(set).length) {
+        // The sketch alone was changed, and that quietly: the view does not show it yet.
+        if (got?.drawn) await refreshShape()
+        if (session.state.seq !== seq) now.made = { ...now.made, first, seq: session.state.seq, untouched: false, failed: failureOf({ result: session.state.features.find((f) => f.id === now.made.id) }) }
+        return { ok: true, json: null }
+      }
       const r = await call('reverse_feature_update', { feature: now.made.id, set })
+      if (!r.ok && got?.drawn) {
+        await call('history_restore', { checkpoint: back }, { quiet: true })
+        now.made = { ...now.made, seq: session.state.seq }
+        return r
+      }
       if (session.state.seq !== seq) now.made = { ...now.made, first, sent: r.ok ? held : now.made.sent, seq: session.state.seq, untouched: false, failed: r.ok ? failureOf(r.json) : now.made.failed }
       return r
     }
   }
   await setMark(now)
+  now.note = ''
+  if (now.entry?.prepare) {
+    const got = await now.entry.prepare(now.form.value())
+    if (got.error) return { ok: false, error: got.error }
+    now.note = got.said ?? ''
+  }
   const before = new Set(session.state.features.map((f) => f.id))
   const r = await call('reverse_feature_add', { feature: held })
   // Stopped, it may stand on the part all the same: it is this box's to change or to take back.
   const id = r.json?.feature?.id ?? session.state.features.find((f) => !before.has(f.id) && f.kind === now.kind)?.id
-  if (id !== undefined) now.made = { id, sent: held, first: held, seq: session.state.seq, added: true, failed: failureOf(r.json) }
+  // Refused, what was done before it is not left on the part.
+  if (id === undefined && now.entry?.prepare) await call('history_restore', { checkpoint: now.mark }, { quiet: true })
+  if (id !== undefined) now.made = { id, sent: held, first: held, form: JSON.stringify(now.form.value()), seq: session.state.seq, added: true, failed: failureOf(r.json) }
   return r
 }
 
@@ -861,6 +935,8 @@ function drawResult(now, r) {
   answer.replaceChildren()
   leavePlaces()
   if (!r) return
+  // The engine holds the edited mesh alone: what it says of the part there is not against the scan as opened.
+  const edited = session.state?.mesh && COMPARES.test(now.def?.name ?? '')
   const review = now.entry?.id === 'review' && r.ok !== false
   const places = review && drawPlaces(answer, r.json)
   const rest = places ? answer.appendChild(make('div')) : answer
@@ -869,8 +945,11 @@ function drawResult(now, r) {
   // What the answer leads to stands above it.
   const on = r.ok === false ? [] : (now.entry?.goOn?.(r.json, now.form?.value()) ?? [])
   if (on.length) rest.prepend(make('div', { class: 'cut-line' }, ...on.map((x) => make('button', { class: 'small', text: x.label, click: () => openCommand(x.id, x.preset) }))))
+  if (edited && r.ok !== false) answer.prepend(make('p', { class: 'small', id: 'tb-edited', text: t('Read against the edited mesh of the scan. The report measures the part against the scan as opened.') }))
   answer.scrollIntoView({ block: 'nearest' })
 }
+/** Tools of the engine's that say how far the part lies from the scan. */
+const COMPARES = /^(reverse_body_(review|compare|volume_compare|compare_in_deviation)|deviation_(measure|hotspots|volume))$/
 
 // ---- where it stands
 

@@ -13,6 +13,7 @@ import { ask, fail } from '../ui.js'
 import { focusBy } from '../windows.js'
 import { wholeFeatures } from './copyform.js'
 import { familyOf } from './featurecopy.js'
+import { guessesUnder, guessNote } from './found.js'
 import { afterMove, dropAfter, grouped, tidied } from './groups.js'
 import { plainly } from './plaintext.js'
 import { on, session } from './session.js'
@@ -32,6 +33,8 @@ export function stateWord(f) {
   if (f.suppressed) return t('suppressed')
   return f.status === 'ok' ? '' : t('not built')
 }
+/** How many ends of a thin wall no longer reach the part it was carried on to (server looseends.js); 0 for all others. */
+const looseOf = (f) => session.shape?.loose?.[f.id] ?? 0
 
 // ---- what is done to one
 
@@ -130,6 +133,20 @@ function lightKin(id) {
   show(null)
   if (id !== null) resting = setTimeout(async () => list.querySelector(`li[data-id="${id}"] .st-row:is(:hover, :focus)`) && show((await kin()).get(id)), 250)
 }
+/** The features made on a line that is only a guess, each with those lines' names: read once for the part as it stands, and only where there is such a line. */
+let weak = { seq: null, of: new Map() }
+let readingWeak = false
+async function readWeak() {
+  const { seq, elements } = session.state ?? {}
+  if (readingWeak || weak.seq === seq || session.busy) return
+  if (!elements?.some((e) => guessNote(e, elements))) return void (weak.of.size && (weak = { seq, of: new Map() }))
+  readingWeak = true
+  const fulls = await wholeFeatures().catch(() => null)
+  readingWeak = false
+  if (!fulls || session.state?.seq !== seq) return
+  weak = { seq, of: new Map([...fulls].map(([id, f]) => [id, guessesUnder(f, elements).map((e) => e.name)]).filter(([, names]) => names.length)) }
+  draw()
+}
 const rollTo = (f) => run('reverse_feature_rollback', { after: f.id })
 export const bringAllBack = () => run('reverse_feature_rollback', { to: null })
 
@@ -204,10 +221,16 @@ function mark() {
 
 function row(f, i) {
   const wait = waitingFor({ feature: f.id })
-  const state = wait ? t('waits') : stateWord(f)
+  const loose = looseOf(f)
+  const on = weak.of.get(f.id)
+  const state = wait ? t('waits') : stateWord(f) || (loose ? t('ends free') : on ? t('on a guess') : '')
+  const why = [
+    loose ? tn(loose, '{n} end of the wall no longer reaches the part: open it to carry it on anew.', '{n} ends of the wall no longer reach the part: open it to carry them on anew.') : '',
+    on ? t('It is made on {name}, which is a guess.', { name: on.join(', ') }) : '',
+  ].filter(Boolean)
   const b = make(
     'button',
-    { class: 'st-row', 'aria-pressed': 'false', title: (f.message && saySizes(plainly(f.message))) || f.name },
+    { class: 'st-row', 'aria-pressed': 'false', title: (f.message && saySizes(plainly(f.message))) || [f.name, ...why].join('\n') },
     make('span', { class: 'st-no', text: String(i + 1) }),
     picture(kindIcon(f.kind)),
     make('span', { class: 'st-name', text: f.name }),
@@ -229,7 +252,7 @@ function row(f, i) {
   }
   const more = make('button', { class: 'ghost st-more', 'aria-haspopup': 'menu', 'aria-label': t('What to do with {name}', { name: f.name }), title: t('More') }, picture('more'))
   more.onclick = () => featureMenu(f, more)
-  const li = make('li', { 'data-id': f.id, class: [f.rolledBack ? 'rolled' : f.status === 'failed' ? 'failed' : f.suppressed || wait?.out ? 'out' : '', wait && 'waits', folds.has(f.id) && 'in-fold'].filter(Boolean).join(' ') || null, draggable: 'true' }, b, more)
+  const li = make('li', { 'data-id': f.id, class: [f.rolledBack ? 'rolled' : f.status === 'failed' ? 'failed' : f.suppressed || wait?.out ? 'out' : loose ? 'loose' : '', wait && 'waits', folds.has(f.id) && 'in-fold'].filter(Boolean).join(' ') || null, draggable: 'true' }, b, more)
   li.addEventListener('pointerenter', () => lightKin(f.id))
   li.addEventListener('pointerleave', () => lightKin(null))
   dragged(li, () => severalWith(f.id))
@@ -384,9 +407,9 @@ export function initHistory(el) {
     else return
     e.preventDefault()
   })
-  on('state', draw)
+  on('state', () => (draw(), readWeak()))
   on('ai', draw)
-  on('busy', drawHold)
+  on('busy', () => (drawHold(), readWeak()))
   on('opened', () => readGroups().then((got) => (groups = groupsWere = got)).then(() => session.state && draw(), () => {}))
   on('ended', (end) => {
     letGo()

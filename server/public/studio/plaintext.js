@@ -68,7 +68,10 @@ const REWORDED = [
   [/^(.+) has no closed region — its pieces have to close a loop, their ends coincident\.$/, (m) => t('{name} has no closed outline. Its lines must meet end to end, all the way round: open it with “Edit the sketch” and close the gaps.', { name: m[1] })],
   [/^Nothing of this feature was fitted this session — name the fields to fit/, () => t('There is nothing here to fit again: it can be done to a round, a chamfer, a draft and an extrusion.')],
   [/^The move moves nothing — /, () => t('Nothing would move: give how far to move or to turn, or tick Copy.')],
+  // A pick lost by a change above it: what it was is said, and what to do.
+  [/^((?:The|A) .+ is gone) \(was: (.+)\)\.$/s, (m) => t('{what} (was: {where}). Pick it again in the feature’s box, or undo the change above it.', { what: m[1], where: m[2] })],
   [/^Reading STEP: .*no shapes found/, () => t('There is no shape in this file to bring in.')],
+  [/^The mesh has edges with more than two triangles on them/, () => t('Some edges of the mesh have more than two triangles on them: press Repair on the Mesh tab first.')],
   [/^The faces beside (.+) at \(.*\) lie along its plane: a loft cannot go on from them\.$/, (m) => t('The faces beside “{name}” lie flat along it, so nothing goes on from them. Take Square there, or leave it empty.', { name: m[1] })],
   // A section's place on a curve, and a curve too tight for it: what puts it right, of which the engine tells a program only.
   [/^(.+?)['’]s plane stands ([\d.]+)° off square to it where it starts, more than the ([\d.]+)° it is turned by\. (.+) starts at /, (m) => t('“{name}” is {off}° off square to the start of “{path}” ({most}° at most). Draw it across the start: “With a sketch across its start” in the curve’s box makes a sketch there.', { name: m[1], off: m[2], most: m[3], path: m[4] })],
@@ -92,6 +95,8 @@ export function plainly(said, { bare = false } = {}) {
   text = text.replace(/(?:plane )?\{ kind: "world", axis: "([xyz])", offset: (-?[\d.]+) \}/g, (_, axis, n) => `${PLANE_OF[axis]} plane at ${axis.toUpperCase()} = ${n} mm`)
   // What was found on trying says it better than what was read off the body before.
   text = text.replace(/^(Read off the body before .*?) What the \w+['’]s tries found: (.*)$/s, '$2 $1')
+  // Its own window for elements, which nobody sees.
+  text = text.replace('check the line in Measure before', 'check that line before')
   // It is drawn in the engine's own view, which nobody sees.
   text = text.replace(/(?: —|,) (?:drawn|marked|outlined) red on the part\b/g, '')
   // Rows or an object as JSON after a colon: what they hold is for a program to choose from.

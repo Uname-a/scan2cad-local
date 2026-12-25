@@ -8,6 +8,7 @@ import { COMMANDS, TABS, available, commandOf } from './commands.js'
 import { keyOfCommand, withKey } from './keys.js'
 import { wantsBody } from './needsbody.js'
 import { held } from './regiontools.js'
+import { fitGroups, shutButton } from './ribbonfold.js'
 import { emit, on, session } from './session.js'
 import { $, keepFor, kept, make, picture, popMenu } from './shell-ui.js'
 import { openCommand, openNow, openTool } from './toolbox.js'
@@ -96,28 +97,21 @@ function drawTools() {
   el.classList.toggle('all', tab === ALL.id)
   if (tab === ALL.id) return drawAll(el)
   el.replaceChildren(
-    ...groupsOf(tab).map(({ name, items }) =>
-      make(
-        'div',
-        { class: 'st-tgroup', role: 'group', 'aria-label': t(name) },
-        make(
-          'div',
-          { class: 'st-tbuttons' },
-          ...items.map((c) => {
-            const b = make('button', { class: 'st-tool', 'data-command': c.id, title: withKey(c.tip ? t(c.tip) : t(c.label), c.id), 'aria-keyshortcuts': keyOfCommand(c.id) || null }, picture(c.icon, 24), make('span', { text: t(c.label) }))
-            b.onclick = () => openCommand(c.id)
-            return b
-          }),
-        ),
-        make('span', { class: 'st-tname', 'aria-hidden': 'true', text: t(name) }),
-      ),
-    ),
+    ...groupsOf(tab).map(({ name, items }) => {
+      const tools = items.map((c) => {
+        const b = make('button', { class: 'st-tool', 'data-command': c.id, title: withKey(c.tip ? t(c.tip) : t(c.label), c.id), 'aria-keyshortcuts': keyOfCommand(c.id) || null }, picture(c.icon, 24), make('span', { text: t(c.label) }))
+        b.onclick = () => openCommand(c.id)
+        return b
+      })
+      return make('div', { class: 'st-tgroup', role: 'group', 'aria-label': t(name) }, make('div', { class: 'st-tbuttons' }, ...tools, shutButton(t(name), tools)), make('span', { class: 'st-tname', 'aria-hidden': 'true', text: t(name) }))
+    }),
   )
   sync()
+  fitGroups(el)
 }
 
 function drawAll(el) {
-  const listed = new Set(COMMANDS.filter(available).map((c) => c.tool))
+  const listed = new Set(COMMANDS.filter(available).flatMap((c) => [c.tool, ...(c.uses ?? [])]))
   const groups = new Map()
   for (const x of session.tools) {
     if (listed.has(x.name)) continue
@@ -134,7 +128,7 @@ function drawAll(el) {
         b.onclick = () => {
           const own = items.filter((x) => !changesScan(x))
           const scan = items.filter(changesScan)
-          popMenu(b, [...own.map(item), ...(scan.length ? [...(own.length ? [{ line: true }] : []), { say: t('These change the scan: what the part is measured against in this session.') }, ...scan.map(item)] : [])], { label: name })
+          popMenu(b, [...own.map(item), ...(scan.length ? [...(own.length ? [{ line: true }] : []), { say: t('These change the scan’s mesh, in a copy: “Use the edited mesh” takes it into use. The scan as opened is kept.') }, ...scan.map(item)] : [])], { label: name })
         }
         return b
       }),
@@ -147,7 +141,7 @@ function sync() {
   const now = openNow()
   for (const b of document.querySelectorAll('#st-tools [data-command]')) {
     const c = commandOf(b.dataset.command)
-    b.setAttribute('aria-pressed', String(now?.id === b.dataset.command || (c?.action === 'select' && !now && held.tool === c.do)))
+    b.setAttribute('aria-pressed', String(now?.id === b.dataset.command || (c?.action === 'select' && (!now || /^mesh-/.test(now.id)) && !held.done && held.tool === c.do)))
     b.disabled = session.busy || !session.state || Boolean(session.ended)
     // One that works on a body, while there is none: it opens and says so, and says so here before it is pressed.
     const wants = c && wantsBody(c)
@@ -174,6 +168,7 @@ export function initRibbon() {
     pickTab(ids[(to + ids.length) % ids.length], true)
   })
   draw()
+  new ResizeObserver(() => fitGroups($('#st-tools'))).observe($('#st-tools'))
   emit('tab', tab)
   on('opened', () => emit('tab', tab))
   on('regions', sync)

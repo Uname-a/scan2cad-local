@@ -17,6 +17,7 @@ import { liesAsDrawn, nearOf, openingCut, playOp, scanCut, sheetOf, vanished } f
 import { ask, fail, notify } from '../ui.js'
 import { findAll } from '../windows.js'
 import { api } from './api.js'
+import { toolButton } from './ribbonfold.js'
 import { call, emit, featureFull, joinSteps, on, refreshShape, save, session, together } from './session.js'
 import { $, popMenu } from './shell-ui.js'
 import { plainly } from './tool-run.js'
@@ -77,7 +78,7 @@ export function editSketch(id = null, { before = null } = {}) {
   if (!f && id !== null) return
   if (!f && !all.length) return notify(t('No sketch yet.'))
   if (!f) {
-    const button = document.querySelector('#st-tools [data-command="sketch-edit"]')
+    const button = toolButton('sketch-edit')
     return popMenu(button ?? { x: innerWidth / 2, y: 140 }, all.map((x) => ({ label: x.name, icon: 'sketch', run: () => editSketch(x.id) })), { label: t('Edit the sketch') })
   }
   if (f.rolledBack) return notify(t('“{name}” is rolled back: bring it back first.', { name: f.name }))

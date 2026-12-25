@@ -62,6 +62,13 @@ export function makeCalls({ plane, offsets, inside = 0, band = null, half = fals
   ]
 }
 
+/** What of a sketch (the engine's, whole) is not the scan's own: { fitted, drawn: pieces, sized: relations and dimensions but joined ends }. */
+export function ownWork({ sketch, fitted = {} }) {
+  const all = sketch?.entities ?? []
+  const of = all.filter((e) => fitted[e.id] !== undefined).length
+  return { fitted: of, drawn: all.length - of, sized: (sketch?.constraints ?? []).filter((c) => c.kind !== 'coincident').length }
+}
+
 /** A fitted piece as places on its sheet; half: only what lies on the side u is counted to. */
 export function piecePlaces(p, half = false) {
   const c = p.center ?? p.c

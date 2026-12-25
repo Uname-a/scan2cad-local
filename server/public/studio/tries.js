@@ -93,7 +93,8 @@ export function tries(host, said, { call, leave }) {
     run,
     form: {
       ready: () => now.laid && !now.busy,
-      make: async () => ({ ok: true, json: null, from: now.steps }),
+      // Nothing laid (a feature opened again and left as it is): no step of the box's to be one with others.
+      make: async () => ({ ok: true, json: null, from: now.laid ? now.steps : session.state.steps }),
       async undo() {
         now.leaving = true
         try {

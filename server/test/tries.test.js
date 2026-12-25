@@ -115,6 +115,15 @@ test('stopped, in a call or between two, nothing of it is tried on and nothing i
   assert.deepEqual([b.stack(), b.host.said], [['c'], ''])
 })
 
+test('nothing tried on, what is kept is no step of its own: those before are not made one with it', async () => {
+  const b = bench()
+  b.run(b.adding('a', 'b', 'c'))
+  await b.let()
+  // A box opened on the part as it stands now, and OK pressed.
+  const again = tries(b.host, b.said, { call: () => assert.fail('nothing is asked'), leave: () => {} })
+  assert.deepEqual(await again.form.make(), { ok: true, json: null, from: 3 })
+})
+
 test('one that does not stand, or is refused, leaves nothing and says why', async () => {
   const b = bench()
   b.run(async (by) => (await by('add', { name: 'a' }), { stands: false, text: 'no opening' }))

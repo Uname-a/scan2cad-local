@@ -660,6 +660,8 @@ async function run(how) {
     return editSketch(made.id, { before })
   }
   const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
+  // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
+  if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
   if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), ...warnings].join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
   if (how !== 'again' || !changes) now.done = true
@@ -784,6 +786,7 @@ async function build(now) {
 /** The place in the engine's history to go back to, taken before the box's first step. */
 async function setMark(now) {
   if (now.made && !now.made.untouched) return
+  now.from = session.state.steps
   now.mark = (await call('history_checkpoint', {})).json?.checkpoint ?? null
 }
 

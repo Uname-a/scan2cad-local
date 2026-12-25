@@ -282,7 +282,7 @@ rounded and patterned, and the speed of the job is the number of clicks from
 | Holes | Hole with its standard forms | By sketch and cut | A plain hole, a thread by its standard, the report's standard sizes; every form as one feature, by its screw or read off the scan (X19) | — |
 | Draft, shell, thicken | Draft about a neutral plane or a parting line, the angle estimated from the mesh; shell, thicken, offset (Plus and Pro) | Draft a face; shell; thicken and offset | Draft (the angle read off the scan), shell, thicken, offset; shell and thicken at the scan's own wall | Several thicknesses in one shell (X22, waits for the engine) |
 | Patterns, mirror | Linear, circular, along a curve (Pro); of faces; mirror | Linear, circular, mirror | Bodies in a row, a grid or round an axis; sketch pieces; mirror; the scan's repeats counted (`scan_pattern`) | Features repeated, along a curve, with gaps, straight from the count (X20) |
-| Faces moved | Delete, move, replace, split face; **Refit**: the faces of a body brought in from CAD fitted to the scan again, tightly, loosely or left | Move, offset, draft a face; a surface extended | Move, delete (healed), offset the body, split by a surface; a feature's own numbers fitted to the scan again | Replace a face by a fitted one in one step, a face split by a sketch, a surface carried on past its edge, a brought-in body's faces refitted (X21) |
+| Faces moved | Delete, move, replace, split face; **Refit**: the faces of a body brought in from CAD fitted to the scan again, tightly, loosely or left | Move, offset, draft a face; a surface extended | Move, delete (healed), replace, split, offset the body, split by a surface; a feature's own numbers fitted to the scan again | A face replaced by a fitted one, a face split, a surface carried on past its edge: built 24 December. A face untrimmed, a brought-in body's faces refitted (X21) |
 | Special | Emboss, helix, spiral, unroll and roll (Pro) | Helix; roll and unroll; flatten with its strain | Wrap (emboss on a cylinder, cone or freeform), unroll, gear, thread, sheet with its flat pattern, a rib or a thin wall along a line (X19) | A rib drawn from the side (X19, the engine's) |
 
 The kinds are nearly all there. Both programs read a round's radius off the
@@ -853,7 +853,8 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   blocked hole) marked. *Done when:* the flange's bolt circle is one hole,
   one click on "Make the pattern", and a part with one of six holes plugged
   shows that copy in red.
-- **X21 · engine · M · P2 · Faces replaced, split and carried on.**
+- **X21 · engine · M · P2 · Faces replaced, split and carried on: all but
+  untrim and refit built 24 December.**
   **Replace a face**: a face of the body swapped for a surface fitted to
   the scan there, the neighbours carried on or cut back to meet it (the
   main window's "Cut the part to this surface" does a special case by a
@@ -871,8 +872,20 @@ sketch on a fitted plane or on a face of the part opens over its cut).
   `reverse_body_describe` refuses `where: { open: true }`, as it first asks its
   faces, so the view reads every edge of the surface instead; and `open: true`
   takes a round sheet's seam for an open edge, so that an Extend of a whole tube
-  by that query is refused. The view leaves the seam out.) The rest
-  of this item is left: replace, split, untrim, refit. **Untrim** a face back to its whole surface. **Refit a brought-in body**: the faces of a STEP imported as
+  by that query is refused. The view leaves the seam out.) **Replace a
+  face** and **Split a face** *built 24 December* (the engine's `replaceFace`
+  and `splitFace`, pinned at `7d8cde7`), on *Modify* and beside a face picked in
+  the view: the face with its rounds, which are healed over first, becomes the
+  surface made last or another; a split goes along a sketch, a surface or a
+  plane. The preview says how far the new face lies off the old one, or how
+  many faces there are now. *Tried* in the window on the housing: a block 12 mm
+  high with a flat roof, the roof clicked, replaced by the dome fitted to the
+  scan (0.016 mm rms): one feature, the roof within 0.05 mm of 87 % of the scan
+  under it, and with the wall at 8, 10, 13.5 and 16 mm it stands at the same
+  dome, a valid solid of 6 faces; its STEP read back closed. A block's side
+  split at 5 mm, its upper half leaned 3° alone, volume as reckoned. (The kernel
+  leans no half whose neighbour in the same plane stays, cut upright.)
+  Left: **Untrim** a face back to its whole surface. **Refit a brought-in body**: the faces of a STEP imported as
   bodies moved onto the scan, each held tightly, loosely or left alone
   (Design X's Refit; `reverse_feature_refit` does it for a feature's own
   numbers today). *Done when:* the housing's

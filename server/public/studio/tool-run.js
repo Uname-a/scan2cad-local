@@ -36,7 +36,7 @@ export function hintsFor(entry, t) {
 
 /** The fields the form starts from: the entry's own and those given (what is picked) over them, but for the hidden ones. */
 export function startFor(entry, given = {}) {
-  const all = { ...entry?.preset, ...given }
+  const all = { ...entry?.preset, ...entry?.now?.(), ...given }
   return Object.fromEntries(Object.entries(all).filter(([k]) => !entry?.hide?.includes(k)))
 }
 

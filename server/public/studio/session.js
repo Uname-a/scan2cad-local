@@ -386,6 +386,7 @@ export function lists() {
   return {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
     bodies: rows(s?.bodies),
+    surfaces: rows(s?.bodies.filter((b) => !b.solid)),
     features: rows(s?.features),
     rounds: rows(s?.features.filter((f) => ['fillet', 'chamfer'].includes(f.kind))),
     networks: rows(s?.features.filter((f) => f.kind === 'network')),

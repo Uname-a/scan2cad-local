@@ -101,6 +101,21 @@ const HELPS = {
   mirror: { name: NAME, body: mark('The body to mirror.'), plane: mark('The plane to mirror it across.'), join: mark('Makes one body of the two. Off, the mirrored one is a body of its own.') },
   'move-face': { name: NAME, body: BODY, faces: FACES, offset: mark('How far the faces move out; a minus moves them in. On a round face it changes the radius.') },
   'delete-face': { name: NAME, body: BODY, faces: mark('The faces to take away: all of the round, the hole or the boss. Press Pick and click them in the view.'), whole: mark('Takes the rest of the round, hole or boss a picked face belongs to as well.') },
+  'replace-face': {
+    name: NAME,
+    body: BODY,
+    faces: mark('The face to replace. A round at its edge is picked with it: the largest face is replaced, the others are healed over first.'),
+    sheet: mark('The surface it becomes. Where it stops short of the body’s sides it is carried on to them.'),
+    keep: mark('Leaves the surface beside the body. Off, it goes into the body.'),
+  },
+  'split-face': {
+    name: NAME,
+    body: BODY,
+    faces: mark('The faces to part. No other is. Press Pick and click them in the view.'),
+    sketchId: mark('A line across the face, or an outline closed on it, carried straight through the body.'),
+    sheet: mark('Where this surface crosses the face. It stays a body.'),
+    plane: mark('Where this plane crosses the face.'),
+  },
   dimension: {
     refs: mark('What is measured, in the order the kind asks: the feature first, then its datums, up to three for a position.'),
     position: mark('Where the drawing has the feature, from its datums, or in the part’s own axes with none.'),

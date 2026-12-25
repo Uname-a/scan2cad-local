@@ -89,6 +89,8 @@ export const STUDIO_TOOLS = [
   ['offset-body', 'Offset the body', 'Modify'],
   ['move-face', 'Move a face', 'Modify'],
   ['delete-face', 'Delete a face', 'Modify'],
+  ['replace-face', 'Replace a face', 'Modify'],
+  ['split-face', 'Split a face', 'Modify'],
   ['move-body', 'Move the body', 'Modify'],
   ['boolean', 'Combine bodies', 'Modify'],
   ['split', 'Split', 'Modify'],

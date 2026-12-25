@@ -664,7 +664,7 @@ async function run(how) {
   const warnings = [...warningsOf(r.json), ...othersFailed(now, r.json)]
   // Its previews are steps of the engine's; to the person all of it is one, for one Undo.
   if (how !== 'preview' && now.kind && now.mark && now.made?.seq === session.state.seq) joinSteps(now.from, session.state.steps)
-  if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), ...warnings].join(' '), { warn: warnings.length > 0 })
+  if (how === 'preview') return say([t('A preview: OK keeps it, Cancel takes it back.'), now.entry?.told?.(r.json), ...warnings].filter(Boolean).join(' '), { warn: warnings.length > 0 })
   const changes = now.kind || now.def?.changes
   if (how !== 'again' || !changes) now.done = true
   if (!changes) {

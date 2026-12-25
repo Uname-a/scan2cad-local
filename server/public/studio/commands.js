@@ -16,6 +16,8 @@
 //   reshape    the schema as the form is to draw it; args turns what the form holds into what the tool takes
 //   start      the first Pick is begun as the box opens
 //   answer     a tool that changes something and whose answer is worth reading: the box stays, showing it
+//   now        fields given at once from the part as it stands: () => { field: value }
+//   told       a preview's own line on what came of it, from the engine's JSON
 //   lead       what its answer comes to, said before the rest: from the engine's JSON, [{ head, rest }]
 //   alone      the lead is all that is shown; what more the engine answered is in the copy
 //   offers     what the feature chosen gives the other fields to choose from, read off the engine: (call, what the form holds) => { lists, marks }
@@ -27,7 +29,7 @@
 
 import { patternOn } from './repeatmaths.js'
 import { mark } from '../i18n.js'
-import { caliperSaid, dimensionSaid, referencesSaid, roundsSaid } from './answersaid.js'
+import { caliperSaid, dimensionSaid, partedSaid, referencesSaid, replacedSaid, roundsSaid } from './answersaid.js'
 import { NETWORK_LISTS, networkOffers } from './networkparts.js'
 import { refitSaid } from './refitsaid.js'
 import { session } from './session.js'
@@ -100,6 +102,9 @@ const hasSize = ({ axis } = {}) => axis?.kind === 'face' || (axis?.kind === 'ele
 /** What is made of numbers alone, or of the scan. */
 const FROM_NUMBERS = /-coords$|^(point-centroid|plane-symmetry)$/
 const madeOfOthers = ({ method } = {}) => Boolean(method) && !FROM_NUMBERS.test(method)
+
+/** The surface made last, of which there is as a rule but one: the one meant. */
+const lastSurface = () => ({ sheet: session.state?.bodies?.findLast((b) => !b.solid)?.id })
 
 /** The regions to fill, each by a point in it: on a scan with no open edge the engine's "all" takes the outside for one and may leave out the only region. */
 const filledAt = (schema) => ({ ...schema, properties: { ...schema.properties, fill: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'A point on the scan, mm.' }, minItems: 1, description: 'A point inside each region the curves close.' } } })
@@ -207,6 +212,8 @@ export const COMMANDS = [
   { id: 'offset-body', tab: 'modify', group: EDGES, label: mark('Offset the body'), icon: 'offsetBody', kind: 'offsetBody', first: ['body', 'distance', 'keep'], tip: mark('Grows a body all round, or shrinks it.') },
   { id: 'move-face', tab: 'modify', group: FACES, label: mark('Move a face'), icon: 'moveFace', kind: 'moveFace', first: ['body', 'faces', 'offset'], needs: 'face', tip: mark('Moves faces out or in; a round one gets a larger or smaller radius.') },
   { id: 'delete-face', tab: 'modify', group: FACES, label: mark('Delete a face'), icon: 'deleteFace', kind: 'deleteFace', first: ['body', 'faces', 'whole'], needs: 'face', tip: mark('Takes faces away and closes the gap: a round, a hole, a boss.') },
+  { id: 'replace-face', tab: 'modify', group: FACES, label: mark('Replace a face'), icon: 'replaceFace', kind: 'replaceFace', first: ['body', 'faces', 'sheet', 'keep'], labels: { faces: mark('Face, and its rounds'), sheet: mark('By the surface'), keep: mark('Keep the surface too') }, lists: { sheet: 'surfaces' }, now: lastSurface, told: replacedSaid, needs: 'face', tip: mark('Makes a face the surface fitted to the scan there: a flat roof becomes the dome it is. The faces round it are carried on, or cut back, to meet it. Fit a surface makes one.') },
+  { id: 'split-face', tab: 'modify', group: FACES, label: mark('Split a face'), icon: 'splitFace', kind: 'splitFace', oneOf: ['sketchId', 'sheet', 'plane'], first: ['body', 'faces', 'sketchId', 'sheet', 'plane'], labels: { sketchId: mark('Along a sketch'), sheet: mark('Or along a surface'), plane: mark('Or along a plane') }, lists: { sheet: 'surfaces' }, told: partedSaid, needs: 'face', tip: mark('Parts a face along a line across it or closed on it, so that one half is picked, moved or given draft alone. The body stays as it is.') },
   { id: 'move-body', tab: 'modify', group: FACES, label: mark('Move the body'), icon: 'moveBody', kind: 'moveBody', oneOf: ['translate', 'rotate', 'copy'], first: ['bodies', 'translate', 'rotate', 'copy'], needs: 'body', tip: mark('Moves and turns bodies, or copies of them.') },
   { id: 'boolean', tab: 'modify', group: FACES, label: mark('Combine bodies'), icon: 'boolean', kind: 'boolean', preset: { op: 'join' }, first: ['op', 'body', 'tool', 'keep'], labels: { tool: mark('With the body') }, tip: mark('Joins bodies, cuts one out of another, or keeps what they share.') },
   { id: 'split', tab: 'modify', group: FACES, label: mark('Split'), icon: 'split', kind: 'split', first: ['body', 'tools', 'keep'], tip: mark('Splits a body with a surface (Sheet makes one) or another body. Keep says which pieces stay: usually all that lie on the scan.') },

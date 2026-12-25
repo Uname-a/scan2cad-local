@@ -4,7 +4,7 @@
 Engine: Banana Scan 7d8cde7 (ScanRuler 0.15.11). Run of 2026-12-24, late: every
 answer as on `365280f`, to the last digit shown.
 
-Seventy-four of the ribbon's tools were each run once to an OK on a made-up part,
+Seventy-six of the ribbon's tools were each run once to an OK on a made-up part,
 and the part was then put back as it was. A tool that cannot do its work would
 stand here with the reason; in this run there is none. The other 31 are not
 tried here: aligning in one box, measuring, writing a STEP, selecting, the
@@ -88,6 +88,8 @@ Both are made in `server/bench/toolpart.js`.
 | Modify | Offset the body | kind `offsetBody` | a block | a larger block |
 | Modify | Move a face | kind `moveFace` | the plate’s side | volume in mm³ 68491.682 |
 | Modify | Delete a face | kind `deleteFace` | the bore | volume in mm³ 67200 |
+| Modify | Replace a face | kind `replaceFace` | a block’s top, by a slope pulled from a line short of its sides | volume in mm³ 6480 |
+| Modify | Split a face | kind `splitFace` | a block’s top, along a line across it | its larger half in mm² 288, volume in mm³ 6048 |
 | Modify | Move the body | kind `moveBody` | a block | height in mm 18 |
 | Modify | Combine bodies | kind `boolean` | the plate and a block | bodies 1 |
 | Modify | Split | kind `split` | the plate, with an open surface across it | volume in mm³ 33600 |

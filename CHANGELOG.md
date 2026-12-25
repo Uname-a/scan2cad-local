@@ -7,6 +7,12 @@ names. The engine is Banana Scan at the commit `engine.json` pins.
 
 ## Unreleased
 
+- **A face replaced, a face split.** *Replace a face* on Studio's Modify tab makes
+  a flat roof the dome fitted to the scan there, in one step that holds when
+  the walls below it change. *Split a face* parts a face along a sketch, a surface
+  or a plane, so that one half can be moved or leaned alone. Both stand beside a
+  face picked in the view too.
+
 - **Whole in FreeCAD and Fusion.** What the FreeCAD macro and the Fusion script
   cannot build, a thread, a freeform body, in Fusion a helical gear, now comes in
   as the body it made, at its place in the history, and the steps after it are

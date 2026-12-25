@@ -7,8 +7,10 @@
 
 import { t } from '../i18n.js'
 import { fail, notify } from '../ui.js'
+import { foundIn, foundSaid, guessed, pulledOf, turnedOf } from './found.js'
 import { SHAPE, fitThere, kindOf, lying, nameOf, now, pickRegions, pickedRegions, regionCommand, regionOf, verticesOf } from './regions.js'
-import { call, session } from './session.js'
+import { call, joinSteps, session } from './session.js'
+import { dot, unit } from './surfit.js'
 import { plainly } from './tool-run.js'
 import { setPicked } from './view.js'
 
@@ -37,22 +39,61 @@ const free = (name) => {
   for (let n = 2; ; n++) if (!names.has(`${name} ${n}`)) return `${name} ${n}`
 }
 
+/** The app's own reading of a region's axis and the fit's, further apart than this: one of the two has it wrong, degrees. */
+const APART_DEG = 1.5
+const apart = (a, b) => (Math.acos(Math.min(1, Math.abs(dot(unit(a), unit(b))))) * 180) / Math.PI
+
 const lines = new Map()
-/** The axis a region is turned about, or the way it is pulled, as a line; made once. */
-export async function lineOf(r) {
-  const key = JSON.stringify([r.id, r.kind, r.triangles, r.at, session.state.scan?.pose])
+/** A line a region was given, made once: again where the region or the scan is another. */
+async function once(r, how, fn) {
+  const key = JSON.stringify([how, r.id, r.kind, r.triangles, r.at, session.state.scan?.pose])
   const there = session.state.elements.find((e) => e.id === lines.get(key) && e.fit)
   if (there) return there
-  const l = lying(r)
-  const pulled = r.kind === 'pulled'
-  const e = pulled ? await lineAt({ at: l.seed, dir: l.dir, length: spanOf(r), name: free(t('Direction of {name}', { name: nameOf(r) })) }) : await axisLine(l)
+  const e = await fn()
   if (e) lines.set(key, e.id)
   return e
 }
-/** An axis through its region, not off beside it where the axis happens to be given. */
+/** Said as it is made where the line is only a guess. */
+export function sayGuess(e) {
+  if (foundIn(e)?.guess) notify(`${e.name}: ${foundSaid(e)}`, { bad: true })
+  return e
+}
+
+/**
+ * The axis a region is turned about, or the way it is pulled, as a line; made once. The engine finds it on the region's
+ * points; of a round, a cone or a ring it is the axis of that shape fitted, nearer on a short arc of it: 0.00 to 0.07° off
+ * where the true axis is known, against 0.05 to 0.47° found.
+ */
+export function lineOf(r) {
+  if (['round', 'cone', 'ring'].includes(r.kind)) return shapeAxis(r)
+  const pulled = r.kind === 'pulled'
+  const name = pulled ? t('Direction of {name}', { name: nameOf(r) }) : t('Axis of {name}', { name: nameOf(r) })
+  return once(r, 'found', async () => sayGuess(await madeOf((pulled ? pulledOf : turnedOf)(await verticesOf([r.id]), free(name)))))
+}
+/**
+ * A shape's own axis. On a sliver of a round, 30° of it and less, the fit can go astray by tens of degrees where the cut
+ * into regions, which has the faces beside it, does not: the two are held against each other, and where they are apart the
+ * line is the region's, as numbers and called a guess.
+ */
+function shapeAxis(r) {
+  return once(r, 'shape', async () => {
+    const l = lying(r)
+    const { steps, elements } = session.state
+    const e = await fitThere(SHAPE[r.kind], [r.id], { quiet: true }).catch(() => null)
+    const way = e?.fit?.axis ?? e?.fit?.normal
+    if (way && apart(way, l.axis) <= APART_DEG) return axisOf(e)
+    // The shape gone astray, where it was made for this alone.
+    if (e && !elements.some((x) => x.id === e.id)) await call('element_remove', { element: e.id }, { quiet: true })
+    const own = await axisLine(l)
+    if (session.state.steps > steps + 1) joinSteps(steps, session.state.steps)
+    notify(t('The axis of {name} is only a guess: the scan shows too little of this face to tell it. Check it before anything is made on it.', { name: nameOf(r) }), { bad: true })
+    return own
+  })
+}
+/** The app's own reading, through its region and not off beside it where the axis happens to be given. */
 function axisLine(l) {
   const k = l.axis.reduce((s, v, i) => s + v * (l.seed[i] - l.at[i]), 0)
-  return lineAt({ at: l.at.map((v, i) => v + k * l.axis[i]), dir: l.axis, length: Math.max(1, spanOf(l)), name: free(t('Axis of {name}', { name: nameOf(l) })) })
+  return lineAt({ at: l.at.map((v, i) => v + k * l.axis[i]), dir: l.axis, length: Math.max(1, spanOf(l)), name: free(guessed(t('Axis of {name}', { name: nameOf(l) }))) })
 }
 
 /** The element a region stands for: its shape fitted to all of it, or for a turned or pulled one its line. */
@@ -117,7 +158,7 @@ const lastSketch = () => session.state.features.filter((f) => f.kind === 'sketch
 /** open(id, preset): a ribbon tool's box (toolbox.js), handed in for toolbox.js itself needs this module. */
 function offers(open) {
   const fit = (label, icon) => ({ label, icon, run: on(async (r) => show(await elementOf(r))) })
-  const axis = { label: t('Axis'), icon: 'refLine', run: on(async (r) => show(r.kind === 'turned' ? await lineOf(r) : await axisOf(await elementOf(r)))) }
+  const axis = { label: t('Axis'), icon: 'refLine', run: on(async (r) => show(await lineOf(r))) }
   const wizard = (id, label, icon) => ({ label, icon, run: on((r, all) => open(id, { regions: all.map((x) => x.id) })) })
   return {
     flat: [

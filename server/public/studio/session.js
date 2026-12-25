@@ -310,7 +310,8 @@ export const asked = (fn) =>
  */
 export async function call(tool, args = {}, { quiet = false, step = false } = {}) {
   const run = () => api('studio/call', { body: { tool, args, ...(step ? { step } : {}) } })
-  if (toolDef(tool)?.changes === false) {
+  // The planes along a curve with none made only tell where it runs: read, as the view does each curve it draws.
+  if (toolDef(tool)?.changes === false || (tool === 'reverse_plane_along_path' && args.create === false)) {
     session.reading++
     emit('busy')
     try {
@@ -359,6 +360,14 @@ export const buildVariant = (variant) =>
     return r
   })
 
+/** Read on the part as it stood before one of its features, and the part put back: { feature, round: { body, between } } → { read }, { feature, rays } → { hits }; or { error }. */
+export const readBefore = (what) =>
+  changing('before', async () => {
+    const r = await api('studio/before', { body: what })
+    take(r.state)
+    return r
+  })
+
 /** The part as it stands, built, read and shown in the view: the /shape answer, or null where it could not be (session.shapeError says why). */
 export async function refreshShape() {
   if (session.busy) return null
@@ -389,6 +398,11 @@ export function lists() {
   const rows = (list) => (list ?? []).map(({ id, name, kind }) => ({ id, name, ...(kind ? { kind } : {}) }))
   return {
     sketches: rows(s?.features.filter((f) => f.kind === 'sketch')),
+    curves: rows(s?.features.filter((f) => f.kind === 'curve')),
+    // What leads a sweep, a loft or a pattern; and what cuts a body or a surface, and a face: a curve cuts a surface it lies on.
+    paths: rows(s?.features.filter((f) => f.kind === 'curve' || f.kind === 'sketch')),
+    cutters: rows([...(s?.bodies ?? []), ...(s?.features.filter((f) => f.kind === 'curve') ?? [])]),
+    sheets: rows([...(s?.bodies.filter((b) => !b.solid) ?? []), ...(s?.features.filter((f) => f.kind === 'curve') ?? [])]),
     bodies: rows(s?.bodies),
     surfaces: rows(s?.bodies.filter((b) => !b.solid)),
     features: rows(s?.features),

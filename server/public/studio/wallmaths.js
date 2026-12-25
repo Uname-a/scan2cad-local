@@ -25,7 +25,7 @@ const unit = (a) => {
   return a.map((x) => x / n)
 }
 /** A triangle's way, as long as twice its area. */
-const wayOf = (P, o) => {
+export const wayOf = (P, o) => {
   const [ux, uy, uz, vx, vy, vz] = [P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2], P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2]]
   return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
 }
@@ -40,9 +40,26 @@ function smooth({ tree, P }, at, way, reach) {
   return Math.hypot(...sum) > 0 ? unit(sum) : way
 }
 
+/** The way the skin looks where a ray met it, its noise evened out. */
+export function skinWay(scan, { triangle, point }) {
+  scan.reach ??= reachOf(scan.P)
+  return smooth(scan, point, unit(wayOf(scan.P, 9 * triangle)), scan.reach)
+}
+/** As far as noise reaches: about the size of the scan's own triangles, three times over. */
+function reachOf(P) {
+  const n = Math.floor(P.length / 9)
+  let [all, some] = [0, 0]
+  for (let t = 0; t < n; t++) {
+    const a = Math.hypot(...wayOf(P, 9 * t)) / 2
+    all += a
+    some += a > 0
+  }
+  return 3 * Math.sqrt((2 * all) / Math.max(1, some))
+}
+
 /**
  * How thick the scan is at places spread evenly over its skin: mm each, NaN where no skin lies behind that looks the other way.
- * near: only places within this of those points (flat, three numbers each) are looked in from: { P, within }.
+ * near: only places within this of those points (flat, three numbers each) are looked in from: { P, within }; with N, the ways the part looks there, only the skin that looks about that way.
  */
 export function thicknesses(scan, { near = null, places = PLACES } = {}) {
   const { P } = scan
@@ -89,9 +106,17 @@ function through(scan, o, i, many, reach) {
 function close(P, o, near) {
   if (!near) return true
   const [x, y, z] = [0, 1, 2].map((k) => (P[o + k] + P[o + 3 + k] + P[o + 6 + k]) / 3)
-  const Q = near.P
+  const { P: Q, N } = near
+  near.box ??= [0, 1, 2].map((k) => {
+    let [low, high] = [Infinity, -Infinity]
+    for (let i = k; i < Q.length; i += 3) (low = Math.min(low, Q[i])), (high = Math.max(high, Q[i]))
+    return [low - near.within, high + near.within]
+  })
+  if ([x, y, z].some((v, k) => v < near.box[k][0] || v > near.box[k][1])) return false
   const r2 = near.within ** 2
-  for (let i = 0; i < Q.length; i += 3) if ((Q[i] - x) ** 2 + (Q[i + 1] - y) ** 2 + (Q[i + 2] - z) ** 2 <= r2) return true
+  const w = N && wayOf(P, o)
+  const long = N && Math.hypot(...w)
+  for (let i = 0; i < Q.length; i += 3) if ((Q[i] - x) ** 2 + (Q[i + 1] - y) ** 2 + (Q[i + 2] - z) ** 2 <= r2 && (!N || w[0] * N[i] + w[1] * N[i + 1] + w[2] * N[i + 2] > 0.7 * long)) return true
   return false
 }
 

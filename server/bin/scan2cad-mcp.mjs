@@ -146,7 +146,7 @@ export function toolList() {
     { name: 'scan2cad_tree', description: 'A finished part\'s parameters, features and sketch dimensions, each with its id, for scan2cad_set.', inputSchema: { type: 'object', properties: { job: { type: 'string' } } } },
     {
       name: 'scan2cad_set',
-      description: 'Change a finished part\'s numbers and rebuild it: { type: "parameter", id, expression }, { type: "feature", id, value }, { type: "dimension", sketch, id, value }, or a feature added: { type: "add", kind: "fillet" | "chamfer" | "hole", at: [x, y, z] (on the edge, or on the flat face drilled), size (radius, distance or diameter, mm), depth? (a hole; none drills through) }. Answers when it is measured and exported.',
+      description: 'Change a finished part\'s numbers and rebuild it: { type: "parameter", id, expression }, { type: "feature", id, value }, { type: "dimension", sketch, id, value } (sketch: the sketch\'s id, or that of the feature the dimension is listed under), or a feature added: { type: "add", kind: "fillet" | "chamfer" | "hole", at: [x, y, z] (on the edge, or on the flat face drilled), size (radius, distance or diameter, mm), depth? (a hole; none drills through) }. Answers when it is measured and exported.',
       inputSchema: { type: 'object', properties: { job: { type: 'string' }, edits: { type: 'array', items: { type: 'object' }, minItems: 1 } }, required: ['edits'] },
     },
     {
@@ -215,7 +215,8 @@ export function treeWords({ tree, edits = [] } = {}) {
   for (const p of tree?.parameters ?? []) lines.push(`parameter ${p.id}: ${p.name} = ${p.expression}${p.value !== undefined ? ` (${p.value}${p.unit ? ` ${p.unit}` : ''})` : ''}`)
   for (const f of tree?.features ?? []) {
     lines.push(`feature ${f.id}: ${f.name} (${f.kind}${f.status && f.status !== 'ok' ? `, ${f.status}` : ''})${f.value !== undefined ? ` ${f.label} ${f.value}${f.unit ? ` ${f.unit}` : ''}${f.editable === false ? ' (follows an expression)' : ''}` : ''}`)
-    for (const d of f.dimensions ?? []) lines.push(`  dimension ${d.id} of sketch ${f.id}: ${d.label} ${d.value}${d.unit ? ` ${d.unit}` : ''}${d.editable === false ? ` = ${d.expr}` : ''}`)
+    if (f.loose) lines.push(`  ${f.loose} of the ends of this wall no longer ${f.loose === 1 ? 'reaches' : 'reach'} the part it was carried on to`)
+    for (const d of f.dimensions ?? []) lines.push(`  dimension ${d.id} of ${f.kind === 'sketch' ? 'sketch' : 'feature'} ${f.id}: ${d.label} ${d.value}${d.unit ? ` ${d.unit}` : ''}${d.editable === false ? ` = ${d.expr}` : ''}`)
   }
   if (!lines.length) lines.push('Nothing in this part has a number to change.')
   if (edits.length) lines.push(`Changed so far: ${edits.length}.`)

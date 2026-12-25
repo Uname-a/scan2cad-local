@@ -20,8 +20,8 @@ const io = through(quietly)
 export const line = (...rest) => make('div', { class: 'cut-line' }, ...rest)
 const isPicked = (b) => picked()?.type === 'body' && picked().id === b.id
 
-/** What a box tries on the part (tries.js), by the engine's calls. */
-export const trying = (host, said) => tries(host, said, { call: quietly, leave: () => endPick(null) })
+/** What a box tries on the part (tries.js), by the engine's calls. stop: Cancel ends the call under way too. */
+export const trying = (host, said, stop = null) => tries(host, said, { call: quietly, leave: () => endPick(null), stop })
 
 /** Which of some pieces stay, and which go, a place on each (closing.js closeUp). */
 const chosenOf = ({ list, on }) => ({ at: list.flatMap((p, i) => (on.has(i) ? [p.at] : [])), off: list.flatMap((p, i) => (on.has(i) ? [] : [p.at])) })
@@ -165,10 +165,13 @@ export function sideForm(el, host) {
   // A solid first, by a surface: what this is mostly for.
   const first = bodies.find(isPicked) ?? bodies.find((b) => b.solid) ?? bodies[0]
   const body = choice('cs-body', bodies, first)
-  const by = choice('cs-by', bodies, bodies.findLast((b) => !b.solid && b !== first) ?? bodies.find((b) => b !== first))
+  // A surface is also cut along a curve that lies on it.
+  const curves = session.state.features.filter((f) => f.kind === 'curve' && f.status !== 'failed' && !f.suppressed && !f.rolledBack)
+  const by = choice('cs-by', [...bodies, ...curves], bodies.findLast((b) => !b.solid && b !== first) ?? (first?.solid ? null : curves.at(-1)) ?? bodies.find((b) => b !== first))
+  const may = () => bodies.length > 1 || (bodies.some((b) => !b.solid) && curves.length > 0)
   const look = make('button', { class: 'small', id: 'cs-look', text: t('Show the pieces'), click: () => show() })
-  if (bodies.length > 1) el.append(make('div', { class: 'cut-form cl-form' }, line(make('label', { for: body.id, text: t('Cut') }), body), line(make('label', { for: by.id, text: t('With') }), by), under, line(look), said))
-  else host.say(t('This takes a body or a surface, and another to cut it with.'), { bad: true })
+  if (may()) el.append(make('div', { class: 'cut-form cl-form' }, line(make('label', { for: body.id, text: t('Cut') }), body), line(make('label', { for: by.id, text: t('With') }), by), under, line(look), said))
+  else host.say(t('This takes a body or a surface, and another to cut it with, or for a surface a curve on it.'), { bad: true })
 
   async function show() {
     const mine = ++turn
@@ -178,6 +181,7 @@ export function sideForm(el, host) {
     host.sync()
     host.say('')
     if (body.value === by.value) return host.say(t('Take two that are not the same.'), { bad: true })
+    if (curves.some((f) => String(f.id) === by.value) && bodies.find((b) => String(b.id) === body.value)?.solid) return host.say(t('A curve cuts a surface alone: a solid is cut with a surface or another body.'), { bad: true })
     said.textContent = t('Working it out…')
     const r = await piecesOf({ body: Number(body.value), tools: [Number(by.value)] }, quietly)
     if (gone || mine !== turn) return
@@ -188,11 +192,11 @@ export function sideForm(el, host) {
     host.sync()
     pieces.show([set])
   }
-  if (bodies.length > 1) show().catch((err) => gone || host.say(err.message, { bad: true }))
+  if (may()) show().catch((err) => gone || host.say(err.message, { bad: true }))
   return {
     ready: () => Boolean(right()),
-    enter: () => bodies.length > 1 && show(),
-    focus: () => (bodies.length > 1 ? body : el).focus(),
+    enter: () => may() && show(),
+    focus: () => (may() ? body : el).focus(),
     async make() {
       const from = session.state.steps
       const r = await cutKeeping({ body: Number(body.value), tools: [Number(by.value)], keep: { at: chosenOf(set).at } }, io)

@@ -390,6 +390,7 @@ test('an engine’s message loses its tools, its JSON and its kernel’s errors,
   assert.equal(plainly('Sketch the profile square to it — the plane { kind: "world", axis: "x", offset: 20 } is square to it there.'), 'Sketch the profile square to it — the YZ plane at X = 20 mm is square to it there.')
   assert.equal(plainly('Name the numbers (angleDeg, extent.to).'), 'Name the numbers (angle, “Extent › To”).')
   assert.match(plainly('The offsetBody is missing something it needs — see the feature’s fields.'), /^Something it needs is missing/)
+  assert.equal(plainly('The face given a wall of 4.00 mm is gone (was: plane 1200 mm² at (30.0, 0.0, 15.0)).'), 'The face given a wall of 4.00 mm is gone (was: plane 1200 mm² at (30.0, 0.0, 15.0)). Pick it again in the feature’s box, or undo the change above it.')
   assert.match(plainly('Reading the faces: out of memory: the WebAssembly memory could not grow'), /^The engine ran out of memory/)
   assert.equal(plainly('The edge does not round at 50 mm — drawn red on the part. Try less.'), 'The edge does not round at 50 mm. Try less.')
   // A person's own words are left: a file, a name in quotes.
@@ -404,6 +405,17 @@ test('what the scan’s, the review’s and the import’s tools say, put plainl
   assert.equal(plainly('not compared yet — reverse.body.volume_compare: how much material is wrong'), 'not compared yet.')
   assert.equal(shortHelp('T, ± mm; the plan’s T by default.'), '')
   assert.equal(labelOf('withinT'), 'Within tolerance')
+})
+
+test('a section that does not stand on its path, and a path too tight for it, are told with what puts them right (PARITY.md X17)', () => {
+  const start = 'Row line starts at (-55, 5, 8) and leaves along (1, 0, 0) — reverse.plane.along_path { path: { curve } } gives the plane square to it there.'
+  assert.match(plainly(`Fat's plane stands 21.0° off square to it where it starts, more than the 15° it is turned by. ${start}`), /^“Fat” is 21\.0° off square to the start of “Row line” \(15° at most\)\. .*“With a sketch across its start”/)
+  assert.match(plainly(`Fat's plane lies 9 mm off it where it starts, more than the profile's own reach of 3 mm. ${start}`), /^“Fat” lies 9 mm from the start of “Row line”\. .*“With a sketch across its start”/)
+  assert.match(plainly(`Fat's profile stands 9 mm aside of it where it starts and reaches only 3 mm. ${start}`), /^“Fat” lies 9 mm from the start of “Row line”\. /)
+  assert.match(plainly('Way bends to a radius of 16.14 mm at (13.4, 10.7, 15) and the section reaches 27.51 mm to the inside of it: it would fold through itself there. A smaller profile, or a gentler path.'), /^“Way” bends to a radius of 16\.14 mm, the section reaches 27\.51 mm inwards\. Take a smaller section .*“One smooth curve”.* It is at \(13\.4, 10\.7, 15\)\.$/)
+  assert.equal(plainly('The face has 2 rims: this is the longest. A point beside another picks that one (near).'), 'The face has 2 rims: this is the longest. A click beside another picks that one.')
+  assert.equal(plainly('The surface ends 31.43 mm from the curve at (-45, 11, 8): there is nothing to carry it on over.'), 'The surface ends 31.43 mm from the curve at (-45, 11, 8). Take a smaller distance or the other side, or a curve further from the edge.')
+  assert.match(plainly('Way turns a corner of 7.0° at (1, 2, 3): a section cannot follow it round. Round the corner — a curve’s smooth: true runs through it — or sweep each side of it on its own and join them.'), /^“Way” turns a corner of 7\.0° at \(1, 2, 3\), .*“One smooth curve”/)
 })
 
 test('an answer as a person reads it: no tool of the engine’s, no guide to read and no plan to set, what was given left as it is', () => {

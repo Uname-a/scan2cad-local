@@ -89,11 +89,12 @@ const said = (f) => (inches() && (f.said ?? f.help) ? { 'data-said': '' } : {})
 /**
  * The form of a schema drawn into el.
  * opts: { value: the fields of a feature being edited, start: fields given beforehand to something new, hints (formmodel's, and
- *   first: [keys] shown first in that order, the others under "More"; oneOfWhen(value): whether one of oneOf is wanted now), defs,
+ *   first: [keys] shown first in that order, the others under "More"; oneOfWhen(value): whether one of oneOf is wanted now;
+ *   choose: { label, of: [{ key, label, without: [keys] }] }: fields of which it has but one, chosen by its word; without: what is not for that one), defs,
  *   lists: { sketches, bodies, features, elements, parameters, sections, dimensions } of [{ id, name, kind? }],
  *   pick(kind, { multiple, hint }) → Promise (studio/view.js pick; null when given up),
  *   resolve(kind, picked) → Promise: a picked face or edge found on the engine's body (formmodel's pickResolver); null when it is not there,
- *   onChange() }
+ *   below: { path: (path) => what stands under that field, the same each time it is drawn; 'walls.*.thickness': a row's }, onChange() }
  * Returns { value(), problems(), show(problems), set(path, v), focus(), dispose(), changes() }.
  */
 export function schemaForm(el, schema, opts = {}) {
@@ -111,6 +112,20 @@ export function schemaForm(el, schema, opts = {}) {
   let alive = true
   let count = 0
   const newId = () => `${id}-${++count}`
+  // Of the fields the hints choose between, the one shown. The others, and what is not for it, are out of the form; what was in them is put aside.
+  const choose = opts.hints?.choose
+  let turned = choose && (choose.of.find((x) => raw[x.key]?.length) ?? choose.of[0])
+  const aside = {}
+  const putAway = () => (choose ? [...choose.of.filter((x) => x !== turned).map((x) => x.key), ...(turned.without ?? [])] : [])
+  function turnTo(to) {
+    turned = to
+    const away = putAway()
+    for (const k of away) if (raw[k] !== undefined) (aside[k] = raw[k]), delete raw[k]
+    for (const k of Object.keys(aside)) if (!away.includes(k)) (raw[k] ??= aside[k]), delete aside[k]
+    // One that always has so many rows has them from the start.
+    raw[turned.key] ??= startField(fields.find((f) => f.key === turned.key))
+  }
+  if (choose) turnTo(turned)
 
   const root = h('div', { class: 'sform' })
   root.addEventListener('keydown', (e) => {
@@ -127,7 +142,7 @@ export function schemaForm(el, schema, opts = {}) {
   /** The field that is wanted only because of another, as the form last stood. */
   let wanted = null
   /** The fields of which one is wanted, as the form stands. */
-  const oneOf = () => (!opts.hints?.oneOfWhen || opts.hints.oneOfWhen(valueOf(fields, raw)) ? opts.hints?.oneOf : [])
+  const oneOf = () => (choose ? [turned.key] : !opts.hints?.oneOfWhen || opts.hints.oneOfWhen(valueOf(fields, raw)) ? opts.hints?.oneOf : [])
 
   function changed(path) {
     if (!alive) return
@@ -168,14 +183,14 @@ export function schemaForm(el, schema, opts = {}) {
       if (v instanceof Kept) jsonBox(f, box, at, path, { bare, name })
       else (DRAW[f.kind] ?? jsonBox)(f, box, at, path, { bare, name })
       // What the tool puts under this field, the same each time it is drawn.
-      const below = opts.below?.[path]?.()
+      const below = (opts.below?.[path] ?? opts.below?.[path.replace(/\.\d+(?=\.|$)/g, '.*')])?.(path)
       if (below) box.append(below)
     }
     fill()
     return box
   }
 
-  const star = (f) => (f.required || f.asked ? h('span', { class: f.required ? 'sf-need' : 'sf-need sf-asked', 'aria-hidden': 'true', hidden: !f.required && !oneOf()?.length }, ' *') : null)
+  const star = (f) => (f.required || f.asked || (choose && f.path === turned.key) ? h('span', { class: f.required ? 'sf-need' : 'sf-need sf-asked', 'aria-hidden': 'true', hidden: !f.required && !oneOf()?.length }, ' *') : null)
   const labelled = (f, name, forId) => h('label', { for: forId, title: helpOf(f), class: 'sf-label' }, unitWord(name), star(f))
   const common = (f, bare, name) => ({ title: helpOf(f), ...said(f), ...(bare ? { 'aria-label': name } : {}), ...(f.required ? { 'aria-required': 'true' } : {}) })
   const unit = (f) => (f.unit ? h('span', { class: 'sf-unit' }, f.unit === 'mm' ? unitWord() : f.unit) : !inches() ? null : isLength(f) ? h('span', { class: 'sf-unit' }, unitWord()) : ['number', 'expression'].includes(f.kind) && EITHER.has(f.key) ? h('span', { class: 'sf-unit' }, t('mm or °')) : null)
@@ -325,13 +340,32 @@ export function schemaForm(el, schema, opts = {}) {
   function groupBody(f, at, path) {
     const shown = f.fields.filter((x) => !x.hidden && !x.fixed)
     const out = []
+    const away = path ? [] : putAway()
     for (const x of shown) {
+      if (away.includes(x.key)) continue
+      if (!path && x.key === turned?.key) out.push(chooser())
       // An element by its number has a name field beside it: a choice from the list covers both.
       const byId = x.key === 'name' && f.fields.find((y) => y.key === 'id' && y.list && lists[y.list])
       if (byId && !at.get()?.name) continue
       out.push(draw(x, child(at, x.key), path ? `${path}.${x.key}` : x.key))
     }
     return out
+  }
+
+  /** Which of the fields the hints choose between is shown. */
+  function chooser() {
+    const nid = newId()
+    const select = h('select', { id: nid, onchange: () => {
+      turnTo(choose.of[Number(select.value)])
+      drawAll()
+      changed(turned.key)
+      find(`#${CSS.escape(root.querySelector('[data-choose]').id)}`)?.focus()
+    } }, ...choose.of.map((x, i) => h('option', { value: String(i) }, x.label)))
+    select.dataset.choose = ''
+    select.value = String(choose.of.indexOf(turned))
+    const box = h('div', { class: 'sf-field sf-choice' })
+    line(box, h('label', { for: nid, class: 'sf-label' }, choose.label), select)
+    return box
   }
 
   function groupBox(f, box, at, path, { bare, name }) {
@@ -400,14 +434,16 @@ export function schemaForm(el, schema, opts = {}) {
     const again = () => spots.get(path)?.redraw()
     const list = h('div', { class: 'sf-rows', role: 'group', ...(bare ? { 'aria-label': name } : { 'aria-labelledby': nid }) })
     rows.forEach((_, i) => {
-      const rowName = `${name} ${i + 1}`
+      // Always so many rows: each is there for something of its own, which the tool may have a word for.
+      const word = locked && opts.hints?.rows?.[f.path]?.[i]
+      const rowName = word || `${name} ${i + 1}`
       const remove = small('close', t('Remove row {n}', { n: i + 1 }), () => {
         at.get().splice(i, 1)
         again()
         changed(path)
         ;(list.isConnected ? list : box).querySelector('button')?.focus()
       })
-      list.append(h('div', { class: 'sf-row' }, draw(f.item, row(i), `${path}.${i}`, { bare: true, name: rowName }), locked ? null : remove))
+      list.append(h('div', { class: 'sf-row' }, draw(f.item, row(i), `${path}.${i}`, { bare: !word, name: rowName }), locked ? null : remove))
     })
     const add =
       locked && rows.length === f.rows.min
@@ -698,7 +734,7 @@ export function schemaForm(el, schema, opts = {}) {
     value,
     /** Resolves once a pick that has ended is in its field (the engine is asked for its face or edge first): false where that failed. */
     picked: () => taken,
-    problems: () => problemsOf(fields, raw, oneOf()),
+    problems: () => problemsOf(fields.filter((f) => !putAway().includes(f.key)), raw, oneOf()),
     /** What is hardly meant (slips.js slipsOf). */
     slips: (about) => slipsOf(fields, raw, about),
     /** A pair the wrong way round (a least above its greatest) exchanged, and said there. */
@@ -714,15 +750,18 @@ export function schemaForm(el, schema, opts = {}) {
     /** Set the field at a path ('radius', 'extent.to', 'edges.0') to a value; undefined empties it. */
     set(path, v) {
       const spot = spots.get(path)
-      if (spot) spot.put(v)
+      // "fit" in the number's box would be an expression of that name.
+      const word = fields.find((f) => f.key === path && f.kind === 'either')?.variants.some((x) => x.field.fixed && same(x.field.fixed.value, v))
+      if (spot && !word) spot.put(v)
       else {
         raw = rawOf(fields, setIn(value(), path, v))
+        if (choose) turnTo(choose.of.find((x) => x.key === path.split('.')[0]) ?? turned)
         drawAll()
       }
       changed(path)
     },
-    /** Drawn again, what it holds kept: its lists have changed. */
-    redraw: () => drawAll(),
+    /** Drawn again, what it holds kept: its lists have changed. path: that field alone. */
+    redraw: (path) => (path === undefined ? drawAll() : spots.get(path)?.redraw()),
     focus() {
       ;[...root.querySelectorAll('input, select, textarea, button')].find((x) => !x.disabled && x.getClientRects().length)?.focus()
     },

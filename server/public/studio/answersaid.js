@@ -6,7 +6,7 @@
 
 import { t, tn } from '../i18n.js'
 import { num } from '../format.js'
-import { lenAsIs, lenText, saySizes, tu } from '../lengths.js'
+import { areaNum, lenAsIs, lenText, saySizes, tu, unitWord } from '../lengths.js'
 import { plainly } from './plaintext.js'
 import { offBy, restsOnWords, whyNone } from './trustwords.js'
 
@@ -62,6 +62,19 @@ export function replacedSaid(json) {
 
 /** Faces split: how many pieces there are of them now. */
 export const partedSaid = (json) => (json?.result?.parted ? tn(json.result.parted.pieces.length, 'It is one face still.', 'It is {n} faces now.') : '')
+
+/** A face untrimmed: how large its surface is now, what went of its edges, and how far it was carried on. */
+export function untrimmedSaid(json) {
+  const r = json?.result?.untrimmed
+  if (!r) return ''
+  const [area, from] = [r.area, r.from].map((v) => `${areaNum(v, v < 10 ? 2 : 0)} ${unitWord('mm²')}`)
+  return [
+    t('The surface is {area}, where the face is {from}.', { area, from }),
+    r.holes ? tn(r.holes, 'One hole is closed.', '{n} holes are closed.') : '',
+    r.outer === 'kept' ? t('Its outer edge is as it was.') : r.by > 0 ? (r.outer === 'part' ? t('It goes on past the edges picked by {by}.', { by: lenText(r.by, 2) }) : t('It goes on past the face by {by}.', { by: lenText(r.by, 2) })) : '',
+    r.toPoint ? t('The cone ends in its point.') : '',
+  ].filter(Boolean).join(' ')
+}
 
 /** What the engine's sentence says beyond the sizes, which are said here with their unit: earlier rounds in the way, a crash. */
 const MORE = [/\bBuilds at (?:none tried|[\d., ]+)\. ?/, /\bFails at [\d., ]+\. ?/, /\bNot tried, out of time: [\d., ]+\. ?/, /\bNothing was kept; .*$/]

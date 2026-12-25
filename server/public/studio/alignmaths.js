@@ -114,3 +114,13 @@ export function unitSlip(a, b) {
   }
   return null
 }
+
+/** Pairs left further apart than this, mm, and so many times as far as any other, are not one place clicked twice. */
+const ODD_APART = 2
+const ODD_TIMES = 5
+/** Which of the pairs, by how far each is left apart once laid closely, was clicked wrong: its number from 0, or null. */
+export function oddPair(apart) {
+  const most = Math.max(...apart)
+  const others = apart.filter((_, i) => i !== apart.indexOf(most))
+  return apart.length > 2 && most > ODD_APART && most > ODD_TIMES * Math.max(...others) ? apart.indexOf(most) : null
+}

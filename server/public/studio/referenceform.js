@@ -11,10 +11,10 @@
 import { num } from '../format.js'
 import { t } from '../i18n.js'
 import { len, tu, unitWord } from '../lengths.js'
-import { unitSlip } from './alignmaths.js'
+import { oddPair, unitSlip } from './alignmaths.js'
 import { drawAnswer } from './answer.js'
 import { change, hold, light, placeOf, referenceAt, referenceNow, rimOf, sendReference, takeAway } from './reference.js'
-import { call, session } from './session.js'
+import { call, on, session, stop } from './session.js'
 import { make } from './shell-ui.js'
 import { plainly } from './tool-run.js'
 import { endPick, pick, viewer } from './view.js'
@@ -33,8 +33,8 @@ const UNITS = { mm: () => t('millimetres'), cm: () => t('centimetres'), m: () =>
 
 /** The box's form (toolbox.js OWN). */
 export function referenceForm(el, host) {
-  /** from: the steps there were before the box; first: the engine's mark then, base: its mark before the scan was laid; laid: how it lies (studiolay.js), or null; pairs; faces: their numbers; turn: goes up with each way begun, so that the picks of the one before it end. */
-  const now = { from: session.state?.steps ?? 0, first: null, base: null, laid: null, compared: null, how: null, pairs: [], faces: [], turn: 0, gone: false, busy: null, moves: session.state?.features?.length ? 'reference' : 'scan' }
+  /** from: the steps there were before the box; first: the engine's mark then, base: its mark before the scan was laid; laid: how it lies (studiolay.js), or null; pairs; faces: their numbers; turn: goes up with each way begun, so that the picks of the one before it end; own: the steps are this box's own just now; seq: the part's, as this box last saw it. */
+  const now = { own: false, seq: session.state?.seq, from: session.state?.steps ?? 0, first: null, base: null, laid: null, compared: null, how: null, pairs: [], faces: [], turn: 0, gone: false, busy: null, moves: session.state?.features?.length ? 'reference' : 'scan' }
   const file = make('input', { type: 'file', accept: '.step,.stp,.stl,.ply,.obj,.3mf', hidden: true, 'aria-label': t('The reference’s file') })
   const choose = make('button', { class: 'small', click: () => file.click() })
   const away = make('button', { class: 'small', text: t('Take it away'), click: () => step(t('Taking it away…'), () => takeAway()) })
@@ -75,21 +75,25 @@ export function referenceForm(el, host) {
     file.value = ''
     if (f) step(t('Reading {name}…', { name: f.name }), () => sendReference(f))
   }
+  /** What the box has under way, one after the other: Cancel waits for it, stopped. */
+  let doing = Promise.resolve()
   /** Another reference, or none: what was laid on the last goes, and it is asked for in its place. */
-  async function step(words, fn) {
+  function step(words, fn) {
     if (now.busy) return
     host.say('')
     begin(null)
     busy(words)
-    try {
-      await marked()
-      await relay()
-      await fn()
-    } catch (err) {
-      told(err)
-    }
-    now.base = null
-    busy(null)
+    doing = doing.then(async () => {
+      try {
+        await marked()
+        await relay()
+        if (!now.gone) await fn()
+      } catch (err) {
+        told(err)
+      }
+      now.base = null
+      busy(null)
+    })
   }
   /** The engine's mark, taken before the first thing the box does. */
   async function marked() {
@@ -122,8 +126,9 @@ export function referenceForm(el, host) {
     for (const o of of.options) o.disabled = o.value === 'part' && !session.state?.bodies?.some((x) => x.solid)
     closeRow.hidden = !now.pairs.length
     const g = now.laid
-    said.textContent = now.busy ?? (g ? tu('{share} % of the scan lies within ±{tol} mm of it; typically {rms} mm off.', { share: num(g.within, 1), tol: len(session.T, 2), rms: len(g.rms, 3) }) : n ? t('Nothing is moved yet.') : '')
-    const notes = !g || now.busy ? [] : [g.near < 60 ? t('Only {share} % of the scan lies near the reference at all: is it the same part, laid the right way?', { share: num(g.near, 0) }) : g.within < g.near / 2 ? tu('Less than half of what is near it lies within ±{tol} mm: look whether it lies the right way round, or lay it by pairs of points.', { tol: len(session.T, 2) }) : null, g.mirrored ? t('Its mirror image would lie closer ({a} % against {b} %): is the reference the part of the other hand?', { a: num(g.mirrored, 0), b: num(g.within, 0) }) : null, g.ambiguous || g.unsure ? t('It lies nearly as well another way round: look, or lay it by pairs of points.') : null, g.pairs ? tu('The pairs are left {list} mm apart.', { list: g.pairs.map((v) => len(v, 2)).join(', ') }) : null]
+    said.textContent = now.busy ?? (g ? tu('{share} % of the scan lies within ±{tol} mm of it; typically {rms} mm off.', { share: num(g.within, 1), tol: len(session.T, 2), rms: len(g.rms, 3) }) : n?.laid ? t('The scan lies on it as it was laid.') : n ? t('Nothing is moved yet.') : '')
+    const odd = g?.pairs ? oddPair(g.pairs) : null
+    const notes = !g || now.busy ? [] : [g.near < 60 ? t('Only {share} % of the scan lies near the reference at all: is it the same part, laid the right way?', { share: num(g.near, 0) }) : g.within < g.near / 2 ? tu('Less than half of what is near it lies within ±{tol} mm: look whether it lies the right way round, or lay it by pairs of points.', { tol: len(session.T, 2) }) : null, g.mirrored ? t('Its mirror image would lie closer ({a} % against {b} %): is the reference the part of the other hand?', { a: num(g.mirrored, 0), b: num(g.within, 0) }) : null, g.either ? t('Its mirror image would lie about as close: the scan alone does not tell whether the reference is the part of this hand or of the other.') : null, g.ambiguous || g.unsure ? t('It lies nearly as well another way round: look, or lay it by pairs of points.') : null, g.pairs ? tu('The pairs are left {list} mm apart.', { list: g.pairs.map((v) => len(v, 2)).join(', ') }) : null, odd !== null ? t('Pair {n} is far further apart than the others: its two places are not the same one.', { n: odd + 1 }) : null]
     list.replaceChildren(...notes.filter(Boolean).map((text) => make('li', { text })))
     drawCompared()
     host.sync()
@@ -136,18 +141,20 @@ export function referenceForm(el, host) {
   // ---- compared
 
   /** The scan, or the part, read against it as they stand. */
-  async function comparing() {
+  function comparing() {
     if (now.busy) return
     host.say('')
     now.compared = null
     busy(t('Reading it against the reference…'))
-    try {
-      now.compared = (await change({ compare: of.value })).compared
-    } catch (err) {
-      told(err)
-    }
-    busy(null)
-    answer.scrollIntoView?.({ block: 'nearest' })
+    doing = doing.then(async () => {
+      try {
+        now.compared = (await change({ compare: of.value })).compared
+      } catch (err) {
+        told(err)
+      }
+      busy(null)
+      answer.scrollIntoView?.({ block: 'nearest' })
+    })
   }
   function drawCompared() {
     const c = now.compared
@@ -156,7 +163,8 @@ export function referenceForm(el, host) {
     const title = c.of === 'scan' ? t('The scan against the reference') : t('The part against the reference')
     if (!c.near) return drawAnswer(answer, { ok: true, json: null, text: '', images: [] }, { title, lead: [{ head: t('None of it lies near enough to the reference to be read.') }], alone: true })
     const { low, high } = c.range
-    const head = tu('{share} % lies within ±{tol} mm of the reference', { share: num(c.within, 1), tol: len(c.tolerance, 2) })
+    const share = { share: num(c.within, 1), tol: len(c.tolerance, 2) }
+    const head = c.of === 'scan' ? tu('{share} % of its points lie within ±{tol} mm of the reference', share) : tu('{share} % of its surface lies within ±{tol} mm of the reference', share)
     const text = [tu('Typically {rms} mm off with its furthest places counted, from {min} to {max} mm.', { rms: len(c.rms, 3), min: len(c.min, 2), max: len(c.max, 2) }), c.near < 99 ? t('{share} % is too far from it to be read.', { share: num(100 - c.near, 1) }) : null, tu('Red stands {high} mm out of the reference or more, blue {low} mm inside it.', { high: len(high, 2), low: len(Math.abs(low), 2) })].filter(Boolean).join(' ')
     drawAnswer(answer, { ok: true, json: null, text: '', images: c.image ? [c.image] : [] }, { title, lead: [{ head, rest: text }], alone: true })
   }
@@ -275,8 +283,7 @@ export function referenceForm(el, host) {
 
   // ---- laid
 
-  let laying = Promise.resolve()
-  const lay = (how) => (laying = laying.then(() => one(how)).catch(told).finally(() => busy(null)))
+  const lay = (how) => (doing = doing.then(() => one(how)).catch(told).finally(() => busy(null)))
   async function one(how) {
     if (now.gone) return
     host.say('')
@@ -290,9 +297,14 @@ export function referenceForm(el, host) {
     if (!now.gone) viewer().fit()
   }
   async function backTo(mark) {
-    const r = await quietly('history_restore', { checkpoint: mark })
-    if (!r.ok) throw new Error(plainly(r.error))
-    if (session.state?.features?.length) await host.shape()
+    now.own = true
+    try {
+      const r = await quietly('history_restore', { checkpoint: mark })
+      if (!r.ok) throw new Error(plainly(r.error))
+      if (session.state?.features?.length) await host.shape()
+    } finally {
+      now.own = false
+    }
   }
   /** The scan, and the reference, as they lay before the box laid one on the other. */
   async function relay() {
@@ -300,6 +312,20 @@ export function referenceForm(el, host) {
     await backTo(now.base)
     now.laid = null
   }
+
+  // Undone, taken away or moved by another than this box: what it says of it is over.
+  const others = on('state', () => {
+    const { seq = now.seq, steps } = session.state ?? {}
+    if (seq === now.seq) return
+    now.seq = seq
+    if (now.busy || now.own || now.gone) return
+    // Undone past the box's own beginning, there is nothing of it to go back to.
+    if (steps < now.from) Object.assign(now, { from: steps, first: null })
+    now.base = now.laid = now.compared = null
+    if (now.how && !session.state.reference) begin(null)
+    else dress()
+  })
+  const redressed = on('reference', () => !now.gone && !now.busy && dress())
 
   dress()
   if (host.preset?.compare && referenceNow()) comparing()
@@ -309,13 +335,24 @@ export function referenceForm(el, host) {
     // As it is seen: the steps made stand.
     make: async () => ({ from: now.from }),
     async undo() {
-      await laying
-      if (now.first && session.state?.steps > now.from) await backTo(now.first)
-      return true
+      // Nothing more of it is begun or said; what is under way is stopped, which leaves the part as it was before it.
+      now.gone = true
+      try {
+        if (now.busy) await stop()
+        await doing
+        if (now.first && session.state?.steps > now.from) await backTo(now.first)
+        return true
+      } catch (err) {
+        now.gone = false
+        dress()
+        throw err
+      }
     },
     focus: () => choose.focus(),
     dispose() {
       now.gone = true
+      others()
+      redressed()
       endPick(null)
       viewer()?.setMarks([])
       light([])

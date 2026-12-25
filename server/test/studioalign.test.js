@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { PARTS, makeScan } from '../bench/parts.js'
 import { applyRot, rotationOf } from '../bench/shapes.js'
 import { pickMesh } from '../public/mesh/meshpick.js'
-import { WAYS, datumArgs, meetingEdge, mirrorArgs, notesOf, straightEdge, unitSlip, waysLeft } from '../public/studio/alignmaths.js'
+import { WAYS, datumArgs, meetingEdge, mirrorArgs, notesOf, oddPair, straightEdge, unitSlip, waysLeft } from '../public/studio/alignmaths.js'
 import { sheetOf } from '../public/studio/meshgraph.js'
 import { mirrorPlane, mirrors } from '../public/studio/mirrorplane.js'
 import { poseIn } from '../src/studioscan.js'
@@ -91,4 +91,6 @@ test('two sizes a unit apart: which is too small, and what its file may be in', 
   assert.deepEqual(unitSlip([600, 400, 200], [60, 40, 20]), { unit: 'cm', small: 'b' })
   // A part seen in part is no unit.
   assert.equal(unitSlip([60, 40, 20], [20, 40, 20]), null)
+  // Seen: three pairs on a charger, the third a wrong one, and all right.
+  assert.deepEqual([oddPair([0.2, 0.15, 30.98]), oddPair([0.2, 0.15, 0.2]), oddPair([0.01, 0.01, 0.4]), oddPair([9, 12, 21])], [2, null, null, null])
 })
